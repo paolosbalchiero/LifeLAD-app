@@ -1,7 +1,7 @@
 import { createGitHub, createStore, GitHubError } from '../store/index.js';
-import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
+import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, postponeMission, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { missionsTop, searchBox, results, contactPage } from './missions.js';
-import { agendaPage, daySheet } from './agenda.js';
+import { agendaPage, moveHtml } from './agenda.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, toggleQueue, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
@@ -45,10 +45,13 @@ let resLimit = 30;
 let stillOpen = false;
 let showClosed = false;
 let openStories = new Set();
-let weekOff = 0;
 let monthOff = 0;
-let agDay = null;
 let showLog = false;
+let agView = 'list';
+let nextOpen = false;
+let lateOpen = null;
+let calDay = null;
+let moveId = null;
 let askQueue = [];
 let askTot = 0;
 let drag = null;
@@ -242,47 +245,50 @@ const paintMissions = today => {
   if (!contactId) paintResults();
 };
 
+// Agenda (tavola 9): selettore Agenda | Calendario; il giorno del calendario si apre sotto il mese.
 const paintAgenda = today => {
-  const ctx = { missions: store.all('missions'), wanted: new Set(today.wanted.missions) };
-  document.getElementById('body').innerHTML = agendaPage(agendaBoard(snapshot(), Date.now(), { week: weekOff, month: monthOff }), ctx);
-  paintDay(today);
+  const st = snapshot(), now = Date.now();
+  const b = agendaBoard(st, now, { month: monthOff });
+  if (lateOpen && !b.late.ids.includes(lateOpen) && !(calDay && dayDetail(st, calDay, now).late.includes(lateOpen))) lateOpen = null;
+  const ctx = { missions: store.all('missions'), wanted: new Set(today.wanted.missions), lateOpen, showLog };
+  const dd = agView === 'cal' ? dayDetail(st, calDay || b.day, now) : null;
+  document.getElementById('body').innerHTML = agendaPage(b, ctx, { view: agView, nextOpen, dd });
+  paintMove(b);
 };
 
-const paintDay = (today = current) => {
+// Sposta: il foglietto con Oggi / Domani / Dopo l'impegno / un giorno a scelta.
+const paintMove = (b = null) => {
   const slot = document.getElementById('daySlot');
   if (!slot) return;
-  if (!agDay || !today) {
-    if (slot.innerHTML) slot.innerHTML = '';
-    if (!openId) document.documentElement.classList.remove('sheet-open');
-    return;
-  }
-  const old = slot.querySelector('.dsheet');
-  const keep = old ? old.scrollTop : 0;
-  const dd = dayDetail(snapshot(), agDay, Date.now());
-  slot.innerHTML = daySheet(dd, { missions: store.all('missions'), wanted: new Set(today.wanted.missions), today: today.day, showLog });
-  slot.querySelector('.dsheet').scrollTop = keep;
-  document.documentElement.classList.add('sheet-open');
+  const m = moveId && store.all('missions')[moveId];
+  if (!m) { if (slot.innerHTML) slot.innerHTML = ''; return; }
+  const board = b || agendaBoard(snapshot(), Date.now(), { month: monthOff });
+  slot.innerHTML = moveHtml(m, { today: board.day, next: board.next });
 };
 
-const openDay = d => {
-  agDay = d;
+const doMove = day => {
+  const id = moveId;
+  moveId = null;
+  const r = runAction(s => postponeMission(s, id, day));
+  lateOpen = null;
+  paint();
+  paintMove();
+  if (r) showToast(t('ag.moved', { d: new Date(`${day}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' }) }), r.undo);
+};
+
+const pickDay = d => {
+  calDay = d;
   showLog = false;
-  history.pushState({ day: d }, '');
-  paintDay();
-};
-
-const shutDay = (fromHistory = false) => {
-  if (!agDay) return;
-  agDay = null;
-  paintDay();
-  if (!fromHistory && history.state?.day) history.back();
+  lateOpen = null;
+  if (agView !== 'cal') { agView = 'cal'; const m = (Number(d.slice(0, 4)) - Number(todayIso().slice(0, 4))) * 12 + Number(d.slice(5, 7)) - Number(todayIso().slice(5, 7)); monthOff = m; window.scrollTo(0, 0); }
+  paint();
 };
 
 const goTab = next => {
   if (next === tab && !contactId) return;
   tab = next;
   contactId = null;
-  agDay = null;
+  moveId = null;
   if (history.state?.contact) history.replaceState(null, '');
   render();
   window.scrollTo(0, 0);
@@ -304,7 +310,7 @@ const paintSheet = () => {
   const m = openId && missions[openId];
   if (!m) {
     if (slot.innerHTML) slot.innerHTML = '';
-    if (!agDay) document.documentElement.classList.remove('sheet-open');
+    document.documentElement.classList.remove('sheet-open');
     return;
   }
   const st = snapshot();
@@ -378,10 +384,12 @@ root.addEventListener('touchcancel', endDrag);
 
 window.addEventListener('popstate', () => {
   if (openId) shutSheet(true);
-  else if (agDay) shutDay(true);
   else if (contactId) { contactId = null; paint(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && openId) shutSheet(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (moveId) { moveId = null; paintMove(); } else if (openId) shutSheet();
+});
 
 const showToast = (text, undo = null) => {
   const el = document.getElementById('toast');
@@ -563,11 +571,16 @@ root.addEventListener('click', e => {
   else if (act === 'open') openSheet(el.dataset.id);
   else if (act === 'openStory') { openSheet(el.dataset.id); sheetTab = 'story'; paintSheet(); }
   else if (act === 'nav') goTab(el.dataset.tab);
-  else if (act === 'day') openDay(el.dataset.day);
-  else if (act === 'dayShut') shutDay();
-  else if (act === 'showLog') { showLog = !showLog; paintDay(); }
-  else if (act === 'wk') { weekOff += Number(el.dataset.d); paint(); }
+  else if (act === 'day') pickDay(el.dataset.day);
+  else if (act === 'showLog') { showLog = !showLog; paint(); }
   else if (act === 'mo') { monthOff += Number(el.dataset.d); paint(); }
+  else if (act === 'agView') { agView = el.dataset.v; lateOpen = null; if (agView === 'cal' && !calDay) monthOff = 0; paint(); }
+  else if (act === 'nextToggle') { nextOpen = !nextOpen; paint(); }
+  else if (act === 'lateRow') { lateOpen = lateOpen === el.dataset.id ? null : el.dataset.id; paint(); }
+  else if (act === 'move') { moveId = el.dataset.id; paintMove(); }
+  else if (act === 'moveShut') { moveId = null; paintMove(); }
+  else if (act === 'moveTo') doMove(el.dataset.day);
+  else if (act === 'moveToPick') { const v = document.getElementById('moveDay')?.value; if (v) doMove(v); }
   else if (act === 'rmEntry') { const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e)); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
   else if (act === 'contact') openContact(el.dataset.c);
   else if (act === 'contactBack') { if (history.state?.contact) history.back(); else { contactId = null; paint(); } }

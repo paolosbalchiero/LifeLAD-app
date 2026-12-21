@@ -1,55 +1,100 @@
-// La schermata Agenda (docs/design.md, tavola 7, A con la settimana di B): impegni, scadenze, giorni.
+// La schermata Agenda rifatta (docs/design.md, grill-me del 21/12, tavola 9): selettore Agenda | Calendario.
+// Agenda: il prossimo impegno (che si espande), Saltati e scaduti, le prossime due settimane. Calendario: il mese.
 import { gameDay, addDays, weekStart, minuteOfDay, calendarDay } from './dates.js';
 import { isDone } from './missions.js';
 import { flattenLog } from './progress.js';
-import { entryContact } from './rules.js';
+import { entryContact, estimate } from './rules.js';
+import { wanted } from './wanted.js';
+import { distanceKm, walkMinutes } from './planner.js';
 
 export const TIMELINE_DAYS = 14;
 const XP_STEPS = [60, 150, 300];
 export const xpLevel = xp => !xp ? 0 : xp < XP_STEPS[0] ? 1 : xp < XP_STEPS[1] ? 2 : xp < XP_STEPS[2] ? 3 : 4;
+// Tempo libero per recuperare: al massimo 330 minuti di missioni al giorno (come il planner), dalle 9 alle 23:30,
+// con un'ora libera prima dell'impegno.
+export const DAY_CAP_MIN = 330;
+const DAY_FROM = 9 * 60, DAY_TO = 23 * 60 + 30, BEFORE_EVENT = 60;
 
 const strip = ({ id, ...data }) => data;
 const dayDiff = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
+const hm = min => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+const toMin = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const live = m => m.status !== 'done' && !m.repeat && !m.again;
 
 const parts = (state, nowMs) => {
   const day = gameDay(nowMs);
+  const today = calendarDay(nowMs);
+  const nowTime = hm(minuteOfDay(nowMs));
   const missions = Object.values(state.missions);
   const events = missions.filter(m => m.type === 'evento' && m.when)
-    .map(m => ({ id: m.id, day: m.when.slice(0, 10), time: m.when.slice(11, 16), mins: Number(m.mins) || 60, done: isDone(m, day) }))
+    .map(m => ({ id: m.id, day: m.when.slice(0, 10), time: m.when.slice(11, 16), mins: Number(m.mins) || 0, done: isDone(m, day) }))
     .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
+  const passed = e => e.day < today || (e.day === today && e.time < nowTime);
   const dues = missions.filter(m => m.due && m.type !== 'evento' && !isDone(m, day));
   const entries = flattenLog(state.log || {});
   const xpByDay = {};
   for (const e of entries) xpByDay[e.day] = (xpByDay[e.day] || 0) + (e.xp || 0);
-  return { day, events, dues, entries, xpByDay };
+  // Saltati: impegni passati non chiusi. Scaduti: scadenze superate di missioni aperte, non ripetibili.
+  const missed = events.filter(e => !e.done && passed(e)).map(e => state.missions[e.id]);
+  const overdue = dues.filter(m => live(m) && m.due < day);
+  return { day, today, nowTime, events, passed, dues, entries, xpByDay, missed, overdue };
 };
 
 const cell = (p, d) => ({
   day: d,
   xp: p.xpByDay[d] || 0,
   level: xpLevel(p.xpByDay[d] || 0),
-  events: p.events.filter(e => e.day === d && !e.done).map(e => e.time),
-  dues: p.dues.filter(m => m.due === d).length
+  events: p.events.filter(e => e.day === d && !e.done && !p.passed(e)).map(e => e.time),
+  dues: d >= p.day ? p.dues.filter(m => m.due === d).length : 0,
+  late: p.overdue.filter(m => m.due === d).length + p.missed.filter(m => m.when.slice(0, 10) === d).length
 });
 
-export const agendaBoard = (state, nowMs, { week = 0, month = 0 } = {}) => {
+const freeBefore = (p, nowMs, ev) => {
+  let tot = 0;
+  for (let d = p.today; d <= ev.day; d = addDays(d, 1)) {
+    const from = Math.max(DAY_FROM, d === p.today ? minuteOfDay(nowMs) : DAY_FROM);
+    const to = Math.min(DAY_TO, d === ev.day ? toMin(ev.time) - BEFORE_EVENT : DAY_TO);
+    tot += Math.min(DAY_CAP_MIN, Math.max(0, to - from));
+  }
+  return tot;
+};
+
+export const agendaBoard = (state, nowMs, { month = 0 } = {}) => {
   const p = parts(state, nowMs);
-  const today = calendarDay(nowMs);
-  const nowTime = `${String(Math.floor(minuteOfDay(nowMs) / 60)).padStart(2, '0')}:${String(minuteOfDay(nowMs) % 60).padStart(2, '0')}`;
-  const upcoming = p.events.filter(e => !e.done && (e.day > today || (e.day === today && e.time >= nowTime)));
+  const upcoming = p.events.filter(e => !e.done && !p.passed(e));
   const nextEv = upcoming[0];
-  const next = nextEv ? {
-    ...nextEv,
-    inDays: dayDiff(today, nextEv.day),
-    before: p.dues.filter(m => m.due <= nextEv.day).sort((a, b) => a.due.localeCompare(b.due) || (a.createdAt || 0) - (b.createdAt || 0)).map(m => m.id),
-    late: p.dues.filter(m => m.due < p.day).length
-  } : null;
-  const timeline = Array.from({ length: TIMELINE_DAYS }, (_, i) => addDays(today, i)).map(d => ({
+  let next = null;
+  if (nextEv) {
+    const m = state.missions[nextEv.id];
+    const places = state.places || {};
+    const place = m.placeId && places[m.placeId];
+    const home = Object.values(places).find(x => x.home);
+    next = {
+      ...nextEv,
+      inDays: dayDiff(p.today, nextEv.day),
+      where: place?.name || m.place || '',
+      walk: (() => {
+        const to = place?.lat != null ? place : m.lat != null ? m : null;
+        return home?.lat != null && to ? walkMinutes(distanceKm({ lat: Number(home.lat), lon: Number(home.lon) }, { lat: Number(to.lat), lon: Number(to.lon) })) : null;
+      })(),
+      ready: (m.steps || []).map((s, i) => ({ i, t: s.t, min: Number(s.min) || 0, done: !!s.done })).filter(s => !s.done),
+      // Da chiudere prima: il prerequisito aperto e le missioni aperte della sua storyline.
+      before: Object.values(state.missions)
+        .filter(x => x.id !== m.id && x.type !== 'evento' && live(x) && (x.id === m.prereqId || (m.story && x.story === m.story)))
+        .sort((a, b) => (a.due || '9').localeCompare(b.due || '9') || (a.createdAt || 0) - (b.createdAt || 0))
+        .map(x => x.id),
+      links: [...(m.links || []), ...(m.link ? [{ u: m.link }] : [])].map(l => l.u).filter(u => /^https?:\/\//.test(u || ''))
+    };
+  }
+  const w = new Set(wanted(state.missions, p.entries, p.day).missions);
+  const dateOf = m => m.type === 'evento' ? m.when.slice(0, 10) : m.due;
+  const lateList = [...p.missed, ...p.overdue]
+    .sort((a, b) => (w.has(b.id) - w.has(a.id)) || dateOf(b).localeCompare(dateOf(a)) || (a.createdAt || 0) - (b.createdAt || 0));
+  const timeline = Array.from({ length: TIMELINE_DAYS }, (_, i) => addDays(p.today, i)).map(d => ({
     day: d,
     events: upcoming.filter(e => e.day === d).map(e => e.id),
     dues: p.dues.filter(m => m.due === d).map(m => m.id)
-  })).filter(x => x.day === today || x.events.length || x.dues.length);
-  const ws = addDays(weekStart(p.day), 7 * week);
+  })).filter(x => x.day === p.today || x.events.length || x.dues.length);
   const base = new Date(`${p.day.slice(0, 7)}-01T12:00:00Z`);
   base.setUTCMonth(base.getUTCMonth() + month);
   const first = `${base.getUTCFullYear()}-${String(base.getUTCMonth() + 1).padStart(2, '0')}-01`;
@@ -59,10 +104,15 @@ export const agendaBoard = (state, nowMs, { week = 0, month = 0 } = {}) => {
     cells.push({ ...cell(p, d), out: d.slice(0, 7) !== first.slice(0, 7) });
   }
   return {
-    day: p.day, today, next,
-    counts: { upcoming: upcoming.length, dues: p.dues.length },
+    day: p.day, today: p.today, next,
+    late: {
+      ids: lateList.map(m => m.id),
+      mins: lateList.reduce((s, m) => s + estimate(m), 0),
+      free: nextEv ? freeBefore(p, nowMs, nextEv) : null,
+      need: next ? lateList.filter(m => next.before.includes(m.id)).map(m => m.id) : []
+    },
+    counts: { upcoming: upcoming.length, late: lateList.length },
     timeline,
-    week: { start: ws, days: Array.from({ length: 7 }, (_, i) => cell(p, addDays(ws, i))) },
     month: { first, cells }
   };
 };
@@ -78,11 +128,25 @@ export const dayDetail = (state, d, nowMs) => {
     past: d < p.day,
     isToday: d === p.day,
     xp: p.xpByDay[d] || 0,
-    events: p.events.filter(e => e.day === d).map(e => ({ id: e.id, time: e.time, mins: e.mins, done: e.done })),
-    dues: p.dues.filter(m => m.due === d).map(m => m.id),
+    events: p.events.filter(e => e.day === d && (e.done || !p.passed(e))).map(e => ({ id: e.id, time: e.time, mins: e.mins, done: e.done })),
+    dues: d >= p.day ? p.dues.filter(m => m.due === d).map(m => m.id) : [],
+    late: [...p.missed.filter(m => m.when.slice(0, 10) === d), ...p.overdue.filter(m => m.due === d)].map(m => m.id),
     mins,
     closed,
     entries
+  };
+};
+
+// Sposta: una nuova data. Per un impegno cambia il giorno e tiene l'orario.
+export const postponeMission = (state, id, newDay) => {
+  const m = state.missions[id];
+  if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(newDay || '')) return null;
+  const data = m.type === 'evento' && m.when ? { ...strip(m), when: `${newDay}${m.when.slice(10)}` } : { ...strip(m), due: newDay };
+  if (m.type === 'evento' && m.due) data.due = newDay;
+  return {
+    writes: [{ coll: 'missions', id, data, message: `Spostata al ${newDay}: ${m.title}` }],
+    summary: { kind: 'move', day: newDay },
+    undo: { missions: { [id]: strip(m) } }
   };
 };
 

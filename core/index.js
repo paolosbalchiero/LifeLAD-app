@@ -12,3 +12,4 @@ export * from './mission.js';
 export * from './board.js';
 export * from './agenda.js';
 export * from './superseded.js';
+export * from './text.js';
