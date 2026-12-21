@@ -47,3 +47,16 @@ test('gameDay ends at 5 in Rome', () => {
 test('ladState', () => {
   for (const c of cases('lad-state')) assert.equal(ladState(c.in), c.expect, JSON.stringify(c.in));
 });
+
+import { planDay } from '../core/index.js';
+
+test('planDay matches the dashbored planner', () => {
+  const c = cases('planner');
+  const missions = Object.fromEntries(Object.entries(c.missions).map(([k, v]) => [k, { ...v, id: k }]));
+  for (const e of c.expect) {
+    const [h, m] = e.time;
+    const nowMs = Date.parse(`${c.day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+01:00`);
+    const items = planDay({ missions, day: c.day, nowMin: h * 60 + m, nowMs, wantedIds: e.wantedIds, mainId: c.mainId, weekStoryId: c.weekStoryId });
+    assert.deepEqual(items, e.items, e.time.join(':'));
+  }
+});

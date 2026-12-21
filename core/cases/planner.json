@@ -1,0 +1,367 @@
+{
+ "day": "2026-12-21",
+ "times": [
+  [
+   10,
+   30
+  ],
+  [
+   5,
+   0
+  ],
+  [
+   16,
+   20
+  ],
+  [
+   21,
+   50
+  ]
+ ],
+ "mainId": "main1",
+ "weekStoryId": "st2",
+ "missions": {
+  "ev1": {
+   "title": "Call",
+   "type": "evento",
+   "when": "2026-12-21T15:00",
+   "mins": 60,
+   "status": "open",
+   "contact": "agenzia"
+  },
+  "main1": {
+   "title": "Principale",
+   "type": "secondaria",
+   "energy": 2,
+   "mins": 45,
+   "status": "open",
+   "contact": "banca"
+  },
+  "w1": {
+   "title": "Scaduta",
+   "type": "secondaria",
+   "energy": 1,
+   "mins": 30,
+   "due": "2026-12-19",
+   "status": "open",
+   "contact": "safehouse"
+  },
+  "st1": {
+   "title": "Storia",
+   "type": "storia",
+   "energy": 3,
+   "mins": 60,
+   "status": "open",
+   "contact": "officina"
+  },
+  "st2": {
+   "title": "Storia della settimana",
+   "type": "storia",
+   "energy": 3,
+   "mins": 90,
+   "status": "open",
+   "contact": "officina"
+  },
+  "h2": {
+   "title": "Rifare il letto",
+   "type": "free",
+   "energy": 1,
+   "mins": 5,
+   "status": "open",
+   "contact": "safehouse"
+  },
+  "k1": {
+   "title": "Kit della sera",
+   "type": "free",
+   "energy": 1,
+   "mins": 10,
+   "status": "open",
+   "contact": "palestra"
+  },
+  "wait1": {
+   "title": "In attesa",
+   "type": "secondaria",
+   "mins": 30,
+   "status": "open",
+   "contact": "crew",
+   "steps": [
+    {
+     "t": "Aspettare la risposta",
+     "done": false
+    }
+   ]
+  },
+  "ch1": {
+   "title": "A pezzi",
+   "type": "secondaria",
+   "energy": 2,
+   "mins": 60,
+   "status": "open",
+   "contact": "banca",
+   "steps": [
+    {
+     "t": "a",
+     "min": 10
+    },
+    {
+     "t": "b",
+     "min": 15
+    },
+    {
+     "t": "Aspettare risposta"
+    },
+    {
+     "t": "c"
+    }
+   ]
+  },
+  "bl1": {
+   "title": "Bloccata",
+   "type": "secondaria",
+   "mins": 20,
+   "status": "open",
+   "contact": "crew",
+   "prereqId": "main1"
+  },
+  "txt1": {
+   "title": "Serve qualcosa",
+   "type": "secondaria",
+   "mins": 20,
+   "status": "open",
+   "contact": "crew",
+   "prereqText": "che arrivi il pacco"
+  },
+  "f1": {
+   "title": "Veloce 1",
+   "type": "free",
+   "energy": 1,
+   "mins": 15,
+   "status": "open",
+   "contact": "crew"
+  },
+  "f2": {
+   "title": "Veloce 2",
+   "type": "free",
+   "energy": 1,
+   "mins": 15,
+   "status": "open",
+   "contact": "crew"
+  },
+  "f3": {
+   "title": "Veloce 3",
+   "type": "free",
+   "energy": 1,
+   "mins": 15,
+   "status": "open",
+   "contact": "crew"
+  },
+  "f4": {
+   "title": "Veloce 4",
+   "type": "free",
+   "energy": 1,
+   "mins": 15,
+   "status": "open",
+   "contact": "crew"
+  },
+  "done1": {
+   "title": "Fatta",
+   "type": "secondaria",
+   "mins": 20,
+   "status": "done",
+   "contact": "crew"
+  },
+  "rep1": {
+   "title": "Ogni giorno",
+   "type": "free",
+   "mins": 10,
+   "status": "open",
+   "repeat": "daily",
+   "lastDone": "2026-12-21",
+   "contact": "palestra"
+  },
+  "sos1": {
+   "title": "Emergenza",
+   "type": "free",
+   "mins": 5,
+   "status": "open",
+   "sos": true,
+   "contact": "palestra"
+  }
+ },
+ "expect": [
+  {
+   "time": [
+    10,
+    30
+   ],
+   "wantedIds": [
+    "w1"
+   ],
+   "items": [
+    {
+     "id": "k1",
+     "start": 1320,
+     "end": 1330
+    },
+    {
+     "id": "main1",
+     "start": 840,
+     "end": 885
+    },
+    {
+     "id": "w1",
+     "start": 1140,
+     "end": 1170
+    },
+    {
+     "id": "st2",
+     "start": 645,
+     "end": 735
+    },
+    {
+     "id": "h2",
+     "start": 750,
+     "end": 755
+    },
+    {
+     "id": "st1",
+     "start": 960,
+     "end": 1020
+    },
+    {
+     "id": "ch1",
+     "start": 1035,
+     "end": 1060
+    },
+    {
+     "id": "f1",
+     "start": 1185,
+     "end": 1200
+    }
+   ]
+  },
+  {
+   "time": [
+    5,
+    0
+   ],
+   "wantedIds": [
+    "w1"
+   ],
+   "items": [
+    {
+     "id": "k1",
+     "start": 1320,
+     "end": 1330
+    },
+    {
+     "id": "main1",
+     "start": 840,
+     "end": 885
+    },
+    {
+     "id": "w1",
+     "start": 1140,
+     "end": 1170
+    },
+    {
+     "id": "st2",
+     "start": 600,
+     "end": 690
+    },
+    {
+     "id": "h2",
+     "start": 705,
+     "end": 710
+    },
+    {
+     "id": "st1",
+     "start": 960,
+     "end": 1020
+    },
+    {
+     "id": "ch1",
+     "start": 1035,
+     "end": 1060
+    },
+    {
+     "id": "f1",
+     "start": 1185,
+     "end": 1200
+    }
+   ]
+  },
+  {
+   "time": [
+    16,
+    20
+   ],
+   "wantedIds": [
+    "w1"
+   ],
+   "items": [
+    {
+     "id": "k1",
+     "start": 1320,
+     "end": 1330
+    },
+    {
+     "id": "main1",
+     "start": 990,
+     "end": 1035
+    },
+    {
+     "id": "w1",
+     "start": 1140,
+     "end": 1170
+    },
+    {
+     "id": "st2",
+     "start": 1185,
+     "end": 1275
+    },
+    {
+     "id": "h2",
+     "start": 1050,
+     "end": 1055
+    },
+    {
+     "id": "st1",
+     "start": 1335,
+     "end": 1395
+    },
+    {
+     "id": "ch1",
+     "start": 1080,
+     "end": 1105
+    },
+    {
+     "id": "f1",
+     "start": 1290,
+     "end": 1305
+    }
+   ]
+  },
+  {
+   "time": [
+    21,
+    50
+   ],
+   "wantedIds": [
+    "w1"
+   ],
+   "items": [
+    {
+     "id": "k1",
+     "start": 1320,
+     "end": 1330
+    },
+    {
+     "id": "main1",
+     "start": 1335,
+     "end": 1380
+    }
+   ]
+  }
+ ]
+}
