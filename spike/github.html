@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LifeLAD · prova GitHub</title>
+<style>
+:root{--bg:#fff;--ink:#141518;--ink2:#5A5D66;--warm:#F0EFEB;--line:#E4E3DE;--ok:#17B35A;--okl:#B4EFC9;--okt:#0A4A2A;--no:#F2392C;--wl:#FFF1C7;--wt:#5C3D00}
+@media (prefers-color-scheme:dark){:root{--bg:#16171A;--ink:#F4F4F2;--ink2:#9A9CA3;--warm:#26272B;--line:#3A3B40;--okl:#0F4A2C;--okt:#B4EFC9;--wl:#5C3D00;--wt:#FFF1C7}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,sans-serif;padding:18px;padding-top:max(18px,env(safe-area-inset-top));max-width:560px;margin:auto}
+h1{font-size:28px;font-weight:900;margin:8px 0 14px}
+h2{font-size:17px;font-weight:800;margin:0 0 4px}
+.mono,.row small,input{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.card{background:var(--warm);border-radius:18px;padding:14px;margin:0 0 10px}
+label{display:block;font-size:12px;color:var(--ink2);margin:8px 0 4px}
+input[type=password],input[type=text]{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg);color:var(--ink)}
+.chk{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px}
+button{width:100%;height:52px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);font:700 16px system-ui,sans-serif;margin:6px 0}
+button.sec{background:var(--warm);color:var(--ink)}
+button:disabled{opacity:.4}
+.row{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.hex{flex:0 0 22px;height:22px;margin-top:1px}
+.row>div{min-width:0;flex:1}
+.row b{display:block;font-size:14px}
+.row small{color:var(--ink2);display:block;word-break:break-word;margin-top:2px}
+#warn{display:none;background:var(--wl);color:var(--wt);border:1px solid var(--wt);border-radius:12px;padding:10px 12px;font-size:14px;margin:0 0 10px}
+</style>
+</head>
+<body>
+<h1>Prova GitHub</h1>
+
+<div class="card">
+  <label for="repo">Repository</label>
+  <input id="repo" type="text" value="paolosbalchiero/lifelad" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <label for="tok">Chiave</label>
+  <input id="tok" type="password" autocomplete="off" placeholder="github_pat_…">
+  <div class="chk"><input id="keep" type="checkbox"><span>Ricorda su questo dispositivo</span></div>
+</div>
+
+<div id="warn"></div>
+<button id="run">Fai le prove</button>
+<button id="clean" class="sec" disabled>Togli il file di prova</button>
+
+<div class="card" id="out" style="margin-top:12px"></div>
+<p class="mono" id="foot" style="color:var(--ink2)"></p>
+
+<script>
+const BRANCH='main', PROVA='dati/prove/spike.json';
+const $=s=>document.querySelector(s);
+const tokIn=$('#tok'), keep=$('#keep');
+const saved=localStorage.getItem('lifelad.spike.tok');
+if(saved){tokIn.value=saved;keep.checked=true}
+const device=/iPhone|iPad/.test(navigator.userAgent)?'iPhone':/Mac/.test(navigator.userAgent)?'Mac':'altro';
+let rate='';
+
+const hex=c=>`<svg class="hex" viewBox="0 0 24 24"><path d="M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75Z" fill="${c}"/></svg>`;
+const COL={ok:'var(--ok)',no:'var(--no)',run:'var(--line)',info:'var(--ink2)'};
+function line(state,title,detail){
+  const d=document.createElement('div');d.className='row';
+  d.innerHTML=hex(COL[state])+`<div><b></b><small></small></div>`;
+  d.querySelector('b').textContent=title;d.querySelector('small').textContent=detail||'';
+  $('#out').appendChild(d);return d;
+}
+function set(d,state,title,detail){d.querySelector('path').setAttribute('fill',COL[state]);d.querySelector('b').textContent=title;d.querySelector('small').textContent=detail||''}
+
+const dec=b64=>new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\n/g,'')),c=>c.charCodeAt(0)));
+function enc(s){const b=new TextEncoder().encode(s);let bin='';for(let i=0;i<b.length;i+=0x8000)bin+=String.fromCharCode(...b.subarray(i,i+0x8000));return btoa(bin)}
+
+async function gh(method,path,body,extra){
+  const repo=$('#repo').value.trim();
+  const t0=performance.now();
+  const r=await fetch(`https://api.github.com/repos/${repo}${path}`,{method,cache:'no-store',
+    headers:{'Authorization':'Bearer '+tokIn.value.trim(),'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(body?{'Content-Type':'application/json'}:{}),...(extra||{})},
+    body:body?JSON.stringify(body):undefined});
+  const ms=Math.round(performance.now()-t0);
+  const rem=r.headers.get('x-ratelimit-remaining'),lim=r.headers.get('x-ratelimit-limit');
+  if(rem)rate=`${rem}/${lim} richieste rimaste quest'ora`;
+  let j=null;try{j=r.status===304?null:await r.json()}catch(_){}
+  return {status:r.status,ok:r.ok,ms,j,etag:r.headers.get('etag')};
+}
+const why=r=>`HTTP ${r.status}${r.j&&r.j.message?' · '+r.j.message:''}`;
+const getFile=p=>gh('GET',`/contents/${p}?ref=${BRANCH}&t=${Date.now()}`);
+
+async function run(){
+  $('#out').innerHTML='';$('#warn').style.display='none';
+  if(!tokIn.value.trim()){$('#warn').textContent='Incolla la chiave.';$('#warn').style.display='block';return}
+  if(keep.checked)localStorage.setItem('lifelad.spike.tok',tokIn.value.trim());else localStorage.removeItem('lifelad.spike.tok');
+  $('#run').disabled=true;
+  try{
+    let d=line('run','1 · Lettura');
+    let r=await getFile('dati/collezioni/missions.jsonl');
+    if(!r.ok){set(d,'no','1 · Lettura non riuscita',why(r));return}
+    const txt=dec(r.j.content), rows=txt.split('\n').filter(Boolean).map(JSON.parse);
+    const open=rows.filter(x=>x.data&&x.data.status==='open').length;
+    set(d,'ok','1 · Lettura riuscita',`missions.jsonl · ${(r.j.size/1024).toFixed(0)} kB · ${rows.length} missioni, ${open} aperte · ${r.ms} ms`);
+
+    d=line('run','2 · Scrittura e rilettura');
+    let cur=await getFile(PROVA);
+    const prev=cur.ok?JSON.parse(dec(cur.j.content)):null;
+    const payload={prova:'fase 0',n:(prev&&prev.n||0)+1,dispositivo:device,quando:new Date().toISOString()};
+    let w=await gh('PUT',`/contents/${PROVA}`,{message:`[spike] Prova di scrittura ${payload.n} da ${device}`,content:enc(JSON.stringify(payload,null,1)+'\n'),branch:BRANCH,...(cur.ok?{sha:cur.j.sha}:{})});
+    if(!w.ok){set(d,'no','2 · Scrittura non riuscita',why(w));return}
+    let back=await getFile(PROVA);
+    const same=back.ok&&JSON.parse(dec(back.j.content)).n===payload.n;
+    set(d,same?'ok':'no',same?'2 · Scrittura e rilettura riuscite':'2 · Riletto un valore vecchio',`scrittura ${w.ms} ms · rilettura ${back.ms} ms · prova n. ${payload.n} · commit ${w.j.commit.sha.slice(0,7)}`);
+
+    d=line('run','3 · Due scritture insieme');
+    const oldSha=w.j.content.sha;
+    const a=await gh('PUT',`/contents/${PROVA}`,{message:`[spike] Scrittura A da ${device}`,content:enc(JSON.stringify({...payload,n:payload.n+1,scrittura:'A'},null,1)+'\n'),branch:BRANCH,sha:oldSha});
+    const b=await gh('PUT',`/contents/${PROVA}`,{message:`[spike] Scrittura B da ${device}`,content:enc(JSON.stringify({...payload,n:payload.n+1,scrittura:'B'},null,1)+'\n'),branch:BRANCH,sha:oldSha});
+    const caught=a.ok&&!b.ok&&(b.status===409||b.status===422);
+    set(d,caught?'ok':'no',caught?'3 · Conflitto riconosciuto':'3 · Conflitto non riconosciuto',`A: HTTP ${a.status} · B con la versione vecchia: ${why(b)}`);
+
+    d=line('run','4 · Novità senza scaricare');
+    const c1=await gh('GET',`/commits/${BRANCH}`);
+    if(!c1.ok){set(d,'no','4 · Lettura dell\'ultimo commit non riuscita',why(c1));return}
+    const before=rate;
+    const c2=await gh('GET',`/commits/${BRANCH}`,null,c1.etag?{'If-None-Match':c1.etag}:{});
+    set(d,'ok','4 · Ultimo commit letto',`${c1.j.sha.slice(0,7)} · ${new Date(c1.j.commit.committer.date).toLocaleString('it-IT')} · seconda richiesta: HTTP ${c2.status} in ${c2.ms} ms · prima ${before||'?'}, dopo ${rate||'?'}`);
+
+    line('info','Fatto',`dispositivo: ${device}`);
+    $('#clean').disabled=false;
+  }catch(e){line('no','Errore',String(e&&e.message||e))}
+  finally{$('#run').disabled=false;$('#foot').textContent=rate}
+}
+
+async function clean(){
+  $('#clean').disabled=true;
+  const cur=await getFile(PROVA);
+  if(!cur.ok){line('info','Il file di prova non c\'è già più',why(cur));return}
+  const r=await gh('DELETE',`/contents/${PROVA}`,{message:'[spike] Tolgo il file di prova',sha:cur.j.sha,branch:BRANCH});
+  line(r.ok?'ok':'no',r.ok?'File di prova tolto':'File di prova non tolto',r.ok?`commit ${r.j.commit.sha.slice(0,7)}`:why(r));
+  $('#foot').textContent=rate;
+}
+$('#run').onclick=run;$('#clean').onclick=clean;
+</script>
+</body>
+</html>
