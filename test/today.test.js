@@ -143,3 +143,55 @@ test('log goes to the game day: before 5 it is still yesterday', () => {
   const r = closeMission(base(), 'c', late, { rand });
   assert.ok(r.writes.some(w => w.coll === 'log' && w.id === DAY));
 });
+
+import { missionView, reopenMission, toggleQueue, unlockMission, blockReason } from '../core/index.js';
+
+test('missionView: steps, story, linked missions, queue, timer', () => {
+  const s = base();
+  s.missions.a.story = 'EP'; s.missions.c.story = 'EP'; s.missions.c.createdAt = 1; s.missions.a.createdAt = 2;
+  s.game = { queue: { day: DAY, ids: ['a'] }, timer: { active: true, missionId: 'a', start: T0 } };
+  const v = missionView(s, 'a', T0);
+  assert.equal(v.current, 0);
+  assert.deepEqual(v.story, { name: 'EP', list: ['c', 'a'], done: 0 });
+  assert.equal(v.linked[0].id, 'b', 'same person first');
+  assert.deepEqual(v.linked[0].link, { kind: 'people', value: 'Mario' });
+  assert.equal(v.linked[0].combo, 10);
+  assert.ok(v.inQueue);
+  assert.ok(v.running);
+  assert.deepEqual(missionView(s, 'x', T0).blocked, { kind: 'prereq', id: 'a', title: 'Mix del brano' });
+  assert.deepEqual(blockReason({ prereqText: 'Arriva il pacco' }, {}, T0), { kind: 'text', text: 'Arriva il pacco' });
+});
+
+test('reopen removes the last close and its combo, undo puts them back', () => {
+  let s = apply(base(), closeMission(base(), 'a', T0, { rand }).writes);
+  s = apply(s, closeMission(s, 'b', T0 + 10 * MIN, { rand }).writes);
+  const r = reopenMission(s, 'b', T0 + 11 * MIN);
+  const s2 = apply(s, r.writes);
+  assert.equal(s2.missions.b.status, 'open');
+  assert.deepEqual(entries(s2).map(e => e.missionId), ['a']);
+  assert.equal(r.summary.xp, -15);
+  const s3 = apply(s2, undoWrites(s2, r.undo));
+  assert.equal(s3.missions.b.status, 'done');
+  assert.deepEqual(entries(s3).map(e => [e.missionId, e.kind]), [['a', 'mission'], ['b', 'mission'], ['b', 'bonus']]);
+  assert.equal(reopenMission(base(), 'a', T0), null, 'open missions cannot reopen');
+});
+
+test('queue toggles for today and starts fresh on a new day', () => {
+  let s = base();
+  s.game = { queue: { day: '2026-12-16', ids: ['zz'] } };
+  const r = toggleQueue(s, 'a', T0);
+  s = apply(s, r.writes);
+  assert.deepEqual(s.game.queue, { day: DAY, ids: ['a'], id: 'queue' });
+  s = apply(s, toggleQueue(s, 'a', T0).writes);
+  assert.deepEqual(s.game.queue.ids, []);
+  const back = apply(s, undoWrites(s, r.undo));
+  assert.deepEqual(back.game.queue.ids, ['zz']);
+});
+
+test('unlock clears a text block', () => {
+  const s = base();
+  s.missions.t = { id: 't', title: 'Pacco', status: 'open', prereqText: 'Arriva il pacco' };
+  const s2 = apply(s, unlockMission(s, 't').writes);
+  assert.equal(s2.missions.t.unlocked, true);
+  assert.equal(unlockMission(s2, 't'), null);
+});

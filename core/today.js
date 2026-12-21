@@ -241,6 +241,14 @@ export const undoWrites = (state, undo) => {
         : { coll: 'log', id: undo.day, op: 'delete', message: 'Annullato nel registro' });
     }
   }
+  if (undo.restore?.entries?.length) {
+    const doc = docOf(state, 'log', undo.restore.day);
+    const entries = [...(doc?.entries || []), ...undo.restore.entries].sort((a, b) => a.t - b.t);
+    writes.push({ coll: 'log', id: undo.restore.day, op: 'set', data: { ...(doc ? strip(doc) : {}), entries }, message: 'Ripristinato nel registro' });
+  }
   if (undo.timer !== undefined && undo.timer !== null) writes.push({ coll: 'game', id: 'timer', op: 'set', data: undo.timer, message: 'Timer ripristinato' });
+  if (undo.game && 'queue' in undo.game) {
+    writes.push(undo.game.queue ? { coll: 'game', id: 'queue', op: 'set', data: undo.game.queue, message: 'Coda ripristinata' } : { coll: 'game', id: 'queue', op: 'delete', message: 'Coda ripristinata' });
+  }
   return writes;
 };
