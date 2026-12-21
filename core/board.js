@@ -1,0 +1,94 @@
+// La schermata Missioni (docs/design.md, tavola 6, A con "manca 1"): storyline, contatti, ricerca.
+import { gameDay } from './dates.js';
+import { isBlocked, isDone } from './missions.js';
+import { wanted } from './wanted.js';
+import { flattenLog } from './progress.js';
+import { missionContact, contactLevels, LAD_CONTACTS } from './rules.js';
+
+export const MOVING_DAYS = 7;
+export const NEAR_END = 2;
+
+const context = (state, nowMs) => {
+  const day = gameDay(nowMs);
+  const missions = state.missions;
+  const w = new Set(wanted(missions, flattenLog(state.log || {}), day).missions);
+  const blocked = m => isBlocked(m, missions, nowMs);
+  // Prima le ricercate, poi le sbloccate, poi la scadenza più vicina, poi le più vecchie.
+  const priority = (a, b) => (w.has(b.id) - w.has(a.id)) || (blocked(a) - blocked(b)) ||
+    (a.due || '9999').localeCompare(b.due || '9999') || (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id));
+  return { day, missions, w, blocked, priority, open: m => !isDone(m, day) };
+};
+
+export const storylines = (state, nowMs) => {
+  const cx = context(state, nowMs);
+  const groups = {};
+  for (const m of Object.values(cx.missions)) if (m.story) (groups[m.story] ??= []).push(m);
+  return Object.entries(groups).map(([name, list]) => {
+    list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
+    const open = list.filter(cx.open);
+    const count = c => open.filter(m => missionContact(m) === c).length;
+    const contact = open.map(missionContact).filter(Boolean).sort((a, b) => count(b) - count(a))[0] ?? missionContact(list[0]);
+    const done = list.filter(m => m.status === 'done').length;
+    const next = [...open].sort(cx.priority)[0] ?? null;
+    return {
+      name, contact, contacts: [...new Set(open.map(missionContact).filter(Boolean))], ids: list.map(m => m.id), total: list.length, done, open: open.length,
+      last: Math.max(0, ...list.map(m => Number(m.doneAt) || 0)),
+      next: next?.id ?? null,
+      due: open.map(m => m.due).filter(Boolean).sort()[0] || '',
+      wanted: open.filter(m => cx.w.has(m.id)).length,
+      left: done && open.length <= NEAR_END ? open.length : 0
+    };
+  }).filter(s => s.open);
+};
+
+export const missionsBoard = (state, nowMs) => {
+  const cx = context(state, nowMs);
+  const all = storylines(state, nowMs);
+  const recent = s => nowMs - s.last < MOVING_DAYS * 864e5;
+  const moving = all.filter(recent).sort((a, b) => b.last - a.last);
+  const still = all.filter(s => !recent(s)).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || b.wanted - a.wanted || b.total - a.total);
+  const open = Object.values(cx.missions).filter(cx.open);
+  const levels = contactLevels(flattenLog(state.log || {}));
+  const contacts = LAD_CONTACTS.map(c => {
+    const mine = open.filter(m => missionContact(m) === c);
+    return { id: c, open: mine.length, wanted: mine.filter(m => cx.w.has(m.id)).length, stories: all.filter(s => s.contacts.includes(c)).length, ...levels[c] };
+  });
+  return {
+    day: cx.day, moving, still, contacts,
+    counts: { open: open.length, blocked: open.filter(cx.blocked).length, repeat: open.filter(m => m.repeat).length, stories: all.length }
+  };
+};
+
+export const contactBoard = (state, contact, nowMs) => {
+  const cx = context(state, nowMs);
+  const mine = Object.values(cx.missions).filter(m => missionContact(m) === contact);
+  const open = mine.filter(cx.open).sort(cx.priority);
+  const stories = storylines(state, nowMs).filter(s => open.some(m => m.story === s.name))
+    .sort((a, b) => b.last - a.last || b.done - a.done)
+    .map(s => ({ ...s, mine: open.filter(m => m.story === s.name).map(m => m.id) }));
+  const level = contactLevels(flattenLog(state.log || {}))[contact];
+  return {
+    id: contact, ...level,
+    open: open.length,
+    next: open.find(m => !cx.blocked(m))?.id ?? null,
+    stories,
+    loose: open.filter(m => !m.story).map(m => m.id),
+    blocked: open.filter(cx.blocked).length,
+    closed: mine.filter(m => m.status === 'done').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).map(m => m.id)
+  };
+};
+
+// Cerca: testo nel titolo, nei passi, nelle note, nelle persone e nella storyline; filtri come in dashbored.
+export const findMissions = (state, nowMs, { q = '', blocked = false, repeat = false, done = false } = {}) => {
+  const cx = context(state, nowMs);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const text = m => [m.title, m.notes, m.people, m.story, ...(m.steps || []).map(s => s.t)].join(' ').toLowerCase();
+  if (!words.length && !blocked && !repeat && !done) return [];
+  return Object.values(cx.missions)
+    .filter(m => done ? m.status === 'done' : cx.open(m))
+    .filter(m => !blocked || cx.blocked(m))
+    .filter(m => !repeat || m.repeat)
+    .filter(m => words.every(x => text(m).includes(x)))
+    .sort(done ? (a, b) => (b.doneAt || 0) - (a.doneAt || 0) : cx.priority)
+    .map(m => m.id);
+};

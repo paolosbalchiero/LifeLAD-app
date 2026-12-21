@@ -9,3 +9,4 @@ export * from './planner.js';
 export * from './rules.js';
 export * from './today.js';
 export * from './mission.js';
+export * from './board.js';
