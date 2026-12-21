@@ -23,7 +23,7 @@ const dueRow = (m, wanted) => {
 
 const hexDay = (c, { today, out = false, sel = false }) => `<button class="hd${c.day === today ? ' today' : ''}${out ? ' out' : ''}${sel ? ' sel' : ''}" data-act="day" data-day="${c.day}" aria-label="${esc(cap(weekday(c.day)))}${c.xp ? `, +${c.xp} XP` : ''}${c.events.length ? `, ${t('ag.eventsN', { n: c.events.length })}` : ''}${c.dues ? `, ${t('ag.duesN', { n: c.dues })}` : ''}">
   <svg viewBox="0 0 24 24" class="dh l${c.day <= today ? c.level : 0}" aria-hidden="true"><path d="${HEX}"/><text x="12" y="15.5" text-anchor="middle">${Number(c.day.slice(8, 10))}</text></svg>
-  <span class="marks">${c.events.map(() => '<i class="me"></i>').join('')}${c.dues ? '<i class="md"></i>' : ''}</span></button>`;
+  <span class="marks">${c.events.map(() => '<i class="mk-ev"></i>').join('')}${c.dues ? '<i class="mk-dl"></i>' : ''}</span></button>`;
 
 export const agendaPage = (b, { missions, wanted }) => {
   const n = b.next;
@@ -49,7 +49,7 @@ export const agendaPage = (b, { missions, wanted }) => {
     <div class="wstrip">${b.week.days.map(c => `<div class="wd"><span class="mono">${wdShort(c.day)}</span>${hexDay(c, { today: b.day })}<span class="mono xs">${c.day < b.day ? (c.xp ? `+${c.xp}` : '·') : c.events[0] ?? (c.dues ? t('ag.duesShort', { n: c.dues }) : '')}</span></div>`).join('')}</div></section>
   <section class="blk amo"><div class="sech"><h3>${esc(monthName)}</h3><span class="arrows"><button data-act="mo" data-d="-1" aria-label="${t('ag.prev')}">${glyph.back}</button><button data-act="mo" data-d="1" aria-label="${t('ag.nextW')}">${glyph.back}</button></span></div>
     <div class="mgrid">${b.month.cells.slice(0, 7).map(c => `<span class="mono wdh">${wdShort(c.day)}</span>`).join('')}${b.month.cells.map(c => hexDay(c, { today: b.day, out: c.out })).join('')}</div>
-    <div class="legend mono muted"><span><svg viewBox="0 0 24 24" class="dh l3"><path d="${HEX}"/></svg>${t('ag.xpDone')}</span><span><i class="me"></i>${t('ag.fixed')}</span><span><i class="md"></i>${t('ag.dueWord')}</span></div></section>`;
+    <div class="legend mono muted"><span><svg viewBox="0 0 24 24" class="dh l3"><path d="${HEX}"/></svg>${t('ag.xpDone')}</span><span><i class="mk-ev"></i>${t('ag.fixed')}</span><span><i class="mk-dl"></i>${t('ag.dueWord')}</span></div></section>`;
 };
 
 export const daySheet = (dd, { missions, wanted, today, showLog }) => {

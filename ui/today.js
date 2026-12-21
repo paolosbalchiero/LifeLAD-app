@@ -108,7 +108,7 @@ export const daySection = (today, missions, claudeUrl, expanded = false) => {
   const list = today.nowBlock ? [{ ...today.nowBlock, kind: 'now' }, ...today.items].sort((a, b) => a.start - b.start || (a.kind === 'now' ? -1 : 0)) : today.items;
   const html = list.map(i => row(i, missions, today.day)).filter(Boolean);
   const extra = html.length - PHONE_ROWS;
-  const rows = html.map((r, k) => k >= PHONE_ROWS && !expanded ? r.replace('<li class="', '<li class="more ') : r).join('');
+  const rows = html.map((r, k) => k >= PHONE_ROWS && !expanded ? r.replace('<li class="', '<li class="xtra ') : r).join('');
   return `<section class="daysec">
     <div class="sech"><h3>${title}</h3><a class="redo mono" href="${esc(claudeUrl)}" target="_blank" rel="noopener">${t('redo')}</a></div>
     ${rows ? `<ol class="dayline">${rows}</ol>` : `<p class="mono muted">${t('dayEmpty')}</p>`}

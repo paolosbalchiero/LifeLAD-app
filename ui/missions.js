@@ -34,7 +34,7 @@ export const missionRow = (m, { day, missions, nowMs, wanted }) => {
 const storyCard = (s, { day, missions }, big) => {
   const next = s.next && missions[s.next];
   const left = s.left ? `<span class="left">${s.left === 1 ? t('missingOne') : t('missingN', { n: s.left })}</span>` : '';
-  return `<div class="scard fam-${FAMILY[s.contact]}${big ? '' : ' small'}"${next ? ` data-act="openStory" data-id="${esc(next.id)}"` : ''} role="button" tabindex="0" aria-label="${esc(s.name)}">
+  return `<div class="scard fam-${FAMILY[s.contact]}${big ? '' : ' mini'}"${next ? ` data-act="openStory" data-id="${esc(next.id)}"` : ''} role="button" tabindex="0" aria-label="${esc(s.name)}">
     <div class="srow1">${tag(s.contact, 'tc')}<span class="mono">${s.wanted ? `<span class="wst">${star}</span>${s.wanted} · ` : ''}${dueText(s.due, day, big)}</span></div>
     <div class="sname"><b>${esc(s.name)}</b><span class="mono">${s.done}/${s.total}</span></div>
     <div class="sprog">${hexes(s.total, s.done, big ? 16 : 10)}${left}</div>
