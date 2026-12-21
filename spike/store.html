@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LifeLAD · prova store</title>
+<style>
+:root{--bg:#fff;--ink:#141518;--ink2:#5A5D66;--warm:#F0EFEB;--line:#E4E3DE;--ok:#17B35A;--no:#F2392C}
+@media (prefers-color-scheme:dark){:root{--bg:#16171A;--ink:#F4F4F2;--ink2:#9A9CA3;--warm:#26272B;--line:#3A3B40}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:560px;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,sans-serif;padding:18px;padding-top:max(18px,env(safe-area-inset-top))}
+h1{font-size:28px;font-weight:900;margin:8px 0 14px}
+.card{background:var(--warm);border-radius:18px;padding:14px;margin:0 0 10px}
+label{display:block;font-size:12px;color:var(--ink2);margin:0 0 4px}
+input{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg);color:var(--ink);font:12px ui-monospace,Menlo,monospace}
+button{width:100%;height:52px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);font:700 16px system-ui,sans-serif;margin:6px 0}
+button:disabled{opacity:.4}
+.row{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.hex{flex:0 0 22px;height:22px}
+.row>div{min-width:0;flex:1}
+.row b{display:block;font-size:14px}
+.row small{display:block;color:var(--ink2);font:12px ui-monospace,Menlo,monospace;word-break:break-word;margin-top:2px}
+</style>
+</head>
+<body>
+<h1>Prova store</h1>
+<div class="card"><label for="tok">Chiave</label><input id="tok" type="password" autocomplete="off" placeholder="github_pat_…"></div>
+<button id="run">Fai le prove</button>
+<div class="card" id="out" style="margin-top:12px"></div>
+<script type="module">
+import { createGitHub, createStore } from '../store/index.js';
+import { progress } from '../core/index.js';
+
+const $ = s => document.querySelector(s);
+const KEY = 'lifelad.spike.tok';
+$('#tok').value = localStorage.getItem(KEY) || '';
+const COLLS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
+const device = /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Mac/.test(navigator.userAgent) ? 'Mac' : 'altro';
+const COL = { ok: 'var(--ok)', no: 'var(--no)', run: 'var(--line)' };
+const line = (state, title, detail = '') => {
+  const d = document.createElement('div');
+  d.className = 'row';
+  d.innerHTML = `<svg class="hex" viewBox="0 0 24 24"><path d="M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75Z" fill="${COL[state]}"/></svg><div><b></b><small></small></div>`;
+  d.querySelector('b').textContent = title;
+  d.querySelector('small').textContent = detail;
+  $('#out').append(d);
+  return (s, t, x = '') => { d.querySelector('path').setAttribute('fill', COL[s]); d.querySelector('b').textContent = t; d.querySelector('small').textContent = x; };
+};
+const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+
+$('#run').onclick = async () => {
+  const token = $('#tok').value.trim();
+  if (!token) return;
+  localStorage.setItem(KEY, token);
+  $('#out').innerHTML = '';
+  $('#run').disabled = true;
+  const gh = () => createGitHub({ owner: 'paolosbalchiero', repo: 'lifelad', token });
+  try {
+    let set = line('run', '1 · Lettura di tutte le collezioni');
+    const t0 = performance.now();
+    const real = createStore({ github: gh(), storage: mem(), collections: COLLS });
+    await real.load();
+    if (real.status.state !== 'ready') { set('no', '1 · Lettura non riuscita', `${real.status.state} · ${real.status.error}`); return; }
+    const n = Object.keys(real.all('missions')).length;
+    const open = Object.values(real.all('missions')).filter(m => m.status === 'open').length;
+    set('ok', '1 · Lettura riuscita', `${COLLS.length} collezioni · ${n} missioni, ${open} aperte · ${Math.round(performance.now() - t0)} ms`);
+
+    set = line('run', '2 · Punti calcolati dal nucleo');
+    const logDocs = Object.fromEntries(Object.entries(real.all('log')).map(([id, d]) => [id, d]));
+    const p = progress(logDocs, today(), real.all('spend'));
+    set(p.total === 2522 ? 'ok' : 'no', `2 · XP totali ${p.total}`, `atteso 2522 · streak ${p.streak}, migliore ${p.bestStreak} · oggi ${p.today}`);
+
+    set = line('run', '3 · Due dispositivi scrivono insieme');
+    const opts = { collections: ['prova'], dir: 'dati/prove' };
+    const ga = gh();
+    const a = createStore({ github: ga, storage: mem(), ...opts });
+    const b = createStore({ github: gh(), storage: mem(), ...opts });
+    await a.load(); await b.load();
+    const t1 = performance.now();
+    await a.set('prova', 'da-a', { chi: 'A', dispositivo: device, quando: new Date().toISOString() }, `[spike] Store: scrittura A da ${device}`);
+    await b.set('prova', 'da-b', { chi: 'B', dispositivo: device, quando: new Date().toISOString() }, `[spike] Store: scrittura B da ${device}`);
+    const c = createStore({ github: gh(), storage: mem(), ...opts });
+    await c.load();
+    const both = c.doc('prova/da-a') && c.doc('prova/da-b');
+    set(both ? 'ok' : 'no', both ? '3 · Tutte e due le scritture ci sono' : '3 · Una scrittura è andata persa', `B partiva da una versione vecchia · ${Math.round(performance.now() - t1)} ms · stato ${b.status.state}`);
+
+    set = line('run', '4 · Novità viste dall\'altro dispositivo');
+    await a.sync();
+    set(a.doc('prova/da-b') ? 'ok' : 'no', a.doc('prova/da-b') ? '4 · A vede la scrittura di B' : '4 · A non vede la scrittura di B', `richieste rimaste ${ga.info.rateRemaining ?? '?'}${ga.info.tokenExpires ? ' · chiave valida fino al ' + ga.info.tokenExpires : ''}`);
+
+    set = line('run', '5 · Pulizia');
+    await c.remove('prova', 'da-a', '[spike] Store: tolgo la prova A');
+    await c.remove('prova', 'da-b', '[spike] Store: tolgo la prova B');
+    set(c.status.pending === 0 ? 'ok' : 'no', '5 · Documenti di prova tolti', `stato ${c.status.state} · dispositivo ${device}`);
+  } catch (e) {
+    line('no', 'Errore', String(e?.message || e));
+  } finally {
+    $('#run').disabled = false;
+  }
+};
+</script>
+</body>
+</html>
