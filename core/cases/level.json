@@ -1,0 +1,12 @@
+[
+  { "xp": 0, "expect": { "level": 1, "inLevel": 0, "toNext": 100 } },
+  { "xp": 99, "expect": { "level": 1, "inLevel": 99, "toNext": 100 } },
+  { "xp": 100, "expect": { "level": 2, "inLevel": 0, "toNext": 150 } },
+  { "xp": 249, "expect": { "level": 2, "inLevel": 149, "toNext": 150 } },
+  { "xp": 250, "expect": { "level": 3, "inLevel": 0, "toNext": 200 } },
+  { "xp": 315, "expect": { "level": 3, "inLevel": 65, "toNext": 200 } },
+  { "xp": 450, "expect": { "level": 4, "inLevel": 0, "toNext": 250 } },
+  { "xp": 700, "expect": { "level": 5, "inLevel": 0, "toNext": 300 } },
+  { "xp": 1000, "expect": { "level": 6, "inLevel": 0, "toNext": 350 } },
+  { "xp": 1350, "expect": { "level": 7, "inLevel": 0, "toNext": 400 } }
+]

@@ -1,0 +1,9 @@
+[
+  { "minutes": 0, "expect": 0 },
+  { "minutes": 0.5, "expect": 0 },
+  { "minutes": 14, "expect": 0 },
+  { "minutes": 15, "expect": 10 },
+  { "minutes": 29, "expect": 10 },
+  { "minutes": 30, "expect": 20 },
+  { "minutes": 210, "expect": 140 }
+]

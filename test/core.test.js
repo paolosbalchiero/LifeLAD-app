@@ -1,0 +1,34 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { level, missionXp, timeXp, addDays, weekStart, progress } from '../core/index.js';
+
+const cases = name => JSON.parse(readFileSync(new URL(`../core/cases/${name}.json`, import.meta.url)));
+
+const pick = (actual, expected) => {
+  if (expected === null || typeof expected !== 'object' || Array.isArray(expected)) return actual;
+  return Object.fromEntries(Object.keys(expected).map(k => [k, pick(actual?.[k], expected[k])]));
+};
+
+test('level', () => {
+  for (const c of cases('level')) assert.deepEqual(level(c.xp), c.expect, `xp ${c.xp}`);
+});
+
+test('missionXp', () => {
+  for (const c of cases('mission-xp')) assert.equal(missionXp(c.mission), c.expect, JSON.stringify(c.mission));
+});
+
+test('timeXp', () => {
+  for (const c of cases('time-xp')) assert.equal(timeXp(c.minutes), c.expect, `${c.minutes} min`);
+});
+
+test('dates', () => {
+  const d = cases('dates');
+  for (const c of d.addDays) assert.equal(addDays(c.day, c.n), c.expect, `${c.day} ${c.n}`);
+  for (const c of d.weekStart) assert.equal(weekStart(c.day), c.expect, c.day);
+});
+
+test('progress', () => {
+  const p = cases('progress');
+  for (const c of p.cases) assert.deepEqual(pick(progress(p.log, c.today, p.spend), c.expect), c.expect, c.today);
+});

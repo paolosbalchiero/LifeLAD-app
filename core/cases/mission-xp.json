@@ -1,0 +1,10 @@
+[
+  { "mission": { "type": "free" }, "expect": 10 },
+  { "mission": { "type": "secondaria" }, "expect": 25 },
+  { "mission": { "type": "evento" }, "expect": 25 },
+  { "mission": { "type": "storia" }, "expect": 50 },
+  { "mission": { "type": "free", "boss": true }, "expect": 100 },
+  { "mission": { "type": "storia", "boss": false }, "expect": 50 },
+  { "mission": { "type": "sconosciuto" }, "expect": 25 },
+  { "mission": {}, "expect": 25 }
+]

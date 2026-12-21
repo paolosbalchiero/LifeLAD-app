@@ -1,0 +1,29 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { progress } from '../core/index.js';
+
+const dir = process.env.LIFELAD_DATI;
+const docs = name => Object.fromEntries(
+  readFileSync(join(dir, 'collezioni', `${name}.jsonl`), 'utf8').split('\n').filter(Boolean)
+    .map(line => JSON.parse(line)).map(d => [d.id, d.data])
+);
+
+test('matches stato.json from the private data', { skip: !dir || !existsSync(join(dir ?? '', 'stato.json')) }, () => {
+  const s = JSON.parse(readFileSync(join(dir, 'stato.json'), 'utf8'));
+  const p = progress(docs('log'), s.riferimento_oggi, docs('spend'));
+  assert.equal(p.total, s.xp_totali);
+  assert.equal(p.credits, s.crediti);
+  assert.equal(p.spent, s.xp_spesi);
+  assert.equal(p.today, s.xp_oggi);
+  assert.equal(p.streak, s.streak_attuale);
+  assert.equal(p.bestStreak, s.streak_migliore);
+  assert.deepEqual(p.activeDays, s.giorni_attivi);
+  assert.equal(p.week.start, s.xp_settimana_corrente.dal);
+  assert.equal(p.week.total, s.xp_settimana_corrente.totale);
+  assert.deepEqual(p.week.byContact, s.xp_settimana_corrente.per_contatto);
+  for (const [c, x] of Object.entries(s.contatti)) {
+    assert.deepEqual(p.contacts[c], { xp: x.xp, minutes: x.minuti_in_sessione, level: x.livello, inLevel: x.xp_nel_livello, toNext: x.xp_per_il_prossimo }, c);
+  }
+});
