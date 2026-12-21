@@ -1,0 +1,140 @@
+// Home "Oggi" (docs/design.md, tavola 4, alternativa D): solo disegno, nessuna scrittura.
+import { FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep } from '../core/index.js';
+import { t, lang } from './i18n.js';
+import { icon, glyph } from './draw.js';
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hm = min => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+const dm = day => `${Number(day.slice(8, 10))}/${Number(day.slice(5, 7))}`;
+const HEX = 'M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75Z';
+
+export const familyOf = m => FAMILY[missionContact(m)] ?? null;
+
+const tag = (c, cls = '') => `<span class="tag ${cls}">${icon(c, 'ic')}${esc(t(`contact.${c}`))}</span>`;
+
+const weightMark = m => {
+  const w = weight(m);
+  if (m.boss) return `<span class="wt" aria-label="${t('boss')}">${icon('boss', 'ic s12')}</span>`;
+  if (w === 'E') return `<span class="wt">${icon('evento', 'ic s12')}</span>`;
+  return `<span class="wt" aria-label="${t('weight', { n: w })}">${[1, 2, 3].map(i => `<svg class="w${i <= w ? ' on' : ''}" viewBox="0 0 24 24"><path d="${HEX}"/></svg>`).join('')}</span>`;
+};
+
+const whenLabel = (m, day) => {
+  if (m.type === 'evento' && m.when) return m.when.slice(0, 10) === day ? m.when.slice(11, 16) : `${dm(m.when)} · ${m.when.slice(11, 16)}`;
+  if (!m.due) return '';
+  if (m.due < day) return t('overdue', { d: dm(m.due) });
+  if (m.due === day) return t('dueToday');
+  if (m.due === addDays(day, 1)) return t('dueTomorrow');
+  return t('dueBy', { d: dm(m.due) });
+};
+
+const metaLine = (m, extra = '') => `<span class="mono meta">${weightMark(m)}<span>${estimate(m)} min</span><span>+${closeXp(m)} XP</span>${extra}</span>`;
+
+const clock = ms => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60, ss = s % 60;
+  return (h ? `${h}:${String(mm).padStart(2, '0')}` : `${mm}`) + `:${String(ss).padStart(2, '0')}`;
+};
+
+export const timerClock = timer => timer ? clock(Date.now() - timer.start) : '';
+
+const stepBlock = m => {
+  const steps = m.steps || [];
+  const i = steps.findIndex(s => !s.done);
+  if (i < 0) return '';
+  const s = steps[i];
+  const wait = isWaitStep(s);
+  const done = steps.filter(x => x.done).length;
+  return `<div class="step">
+    <button class="tick${wait ? ' wait' : ''}" data-act="step" data-id="${esc(m.id)}" data-i="${i}" aria-label="${wait ? t('waitArrived') : t('stepDone')}">${wait ? glyph.clock : ''}</button>
+    <span class="stxt"><span class="mono">${wait ? t('waiting') : done ? t('nextStep', { n: i + 1, tot: steps.length }) : t('firstStep')}</span><b>${esc(s.t)}</b></span>
+  </div>`;
+};
+
+export const nowCard = (m, { day, timer }) => {
+  if (!m) return `<div class="now empty"><b>${t('nothingNow')}</b></div>`;
+  const c = missionContact(m);
+  const running = timer && timer.missionId === m.id;
+  return `<article class="now fam-${FAMILY[c]}" aria-label="${t('now')}">
+    <div class="row1">${tag(c)}<span class="mono">${esc(whenLabel(m, day))}</span></div>
+    <h2 class="ntitle">${esc(m.title)}</h2>
+    ${metaLine(m)}
+    ${stepBlock(m)}
+    <div class="btns">
+      ${running
+        ? `<button class="go" data-act="stop"><span class="mono clk" id="clock">${timerClock(timer)}</span><span>${t('stop')}</span></button>`
+        : `<button class="go" data-act="start" data-id="${esc(m.id)}">${glyph.play}<span>${t('start')}</span></button>`}
+      <button class="done" data-act="close" data-id="${esc(m.id)}">${glyph.check}<span>${t('done')}</span></button>
+    </div>
+  </article>`;
+};
+
+const linkWhy = link => {
+  if (!link) return '';
+  if (link.kind === 'people') return t('why.people', { v: link.value });
+  if (link.kind === 'place') return link.value ? t('why.place', { n: link.value }) : t('why.samePlace');
+  if (link.kind === 'ctx') return t('why.ctx', { v: t(`ctx.${link.value}`) });
+  return t('why.story', { v: link.value });
+};
+
+const row = (i, missions, day) => {
+  const m = i.id && missions[i.id];
+  const dur = i.end - i.start;
+  if (i.kind === 'walk' || i.kind === 'pause' || (i.kind === 'during' && !m)) {
+    const label = i.kind === 'walk' ? t('walk') : i.kind === 'pause' ? t('pause') : t('content');
+    return `<li class="thin${i.kind === 'during' ? ' sub' : ''}"><span class="mono tt">${hm(i.start)}</span><span class="dot" aria-hidden="true"></span><span class="mono">${label} · ${dur} min</span></li>`;
+  }
+  if (!m) return '';
+  const c = missionContact(m);
+  if (i.kind === 'now') {
+    return `<li class="thin nowrow fam-${FAMILY[c]}"><span class="mono tt">${hm(i.start)}</span><span class="dot" aria-hidden="true"></span><span class="mono"><b>${t('now')}</b> · ${esc(m.title)} · ${dur} min</span></li>`;
+  }
+  const sub = i.kind === 'chain' || i.kind === 'during';
+  const combo = i.kind === 'chain' && i.combo ? `<span class="mono combo">+${comboXp(i.combo)} ${t('combo')}</span>` : '';
+  const why = i.kind === 'chain' ? linkWhy(i.link) : i.kind === 'during' ? t('during') : '';
+  const fixed = i.kind === 'event';
+  return `<li class="blk fam-${FAMILY[c]}${sub ? ' sub' : ''}">
+    <span class="mono tt">${hm(i.start)}</span>
+    <span class="bar" aria-hidden="true"></span>
+    <span class="bc"><span class="bt">${tag(c, 'tc')}${why ? `<span class="mono why">${esc(why)}</span>` : ''}${combo}</span><b>${esc(m.title)}</b><span class="mono meta">${fixed ? icon('evento', 'ic s12') + `<span>${t('event')}</span>` : weightMark(m)}<span>${dur} min</span>${fixed ? '' : `<span>+${closeXp(m)} XP</span>`}</span></span>
+    ${fixed ? '' : `<button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${esc(t('startThis', { v: m.title }))}">${glyph.play}</button>`}
+  </li>`;
+};
+
+export const PHONE_ROWS = 5;
+
+export const daySection = (today, missions, claudeUrl, expanded = false) => {
+  const title = today.planDayId !== today.day ? t('tomorrowDay') : t('theDay');
+  const list = today.nowBlock ? [{ ...today.nowBlock, kind: 'now' }, ...today.items].sort((a, b) => a.start - b.start || (a.kind === 'now' ? -1 : 0)) : today.items;
+  const html = list.map(i => row(i, missions, today.day)).filter(Boolean);
+  const extra = html.length - PHONE_ROWS;
+  const rows = html.map((r, k) => k >= PHONE_ROWS && !expanded ? r.replace('<li class="', '<li class="more ') : r).join('');
+  return `<section class="daysec">
+    <div class="sech"><h3>${title}</h3><a class="redo mono" href="${esc(claudeUrl)}" target="_blank" rel="noopener">${t('redo')}</a></div>
+    ${rows ? `<ol class="dayline">${rows}</ol>` : `<p class="mono muted">${t('dayEmpty')}</p>`}
+    ${extra > 0 && !expanded ? `<button class="moreday" data-act="moreDay">${t('wholeDay', { n: extra })}</button>` : ''}
+  </section>`;
+};
+
+export const queueSection = (today, missions) => {
+  if (!today.queue.length) return '';
+  return `<section><div class="sech"><h3>${t('then')}</h3><span class="mono muted">${t('fromClaude')}</span></div><ol class="dayline">${today.queue.map(id => {
+    const m = missions[id];
+    const c = missionContact(m);
+    return `<li class="blk fam-${FAMILY[c]}"><span class="mono tt"></span><span class="bar" style="height:30px"></span><span class="bc">${tag(c, 'tc')}<b>${esc(m.title)}</b>${metaLine(m)}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${t('startThis', { v: m.title })}">${glyph.play}</button></li>`;
+  }).join('')}</ol></section>`;
+};
+
+export const contactTiles = contacts => `<section><div class="sech"><h3>${t('contacts')}</h3></div><div class="tiles">${contacts.map(c =>
+  `<div class="tile fam-${FAMILY[c.id]}" aria-label="${esc(t('tileLabel', { name: t(`contact.${c.id}`), lv: c.level, n: c.open, xp: c.inLevel, need: c.toNext }))}">
+    <span class="tn">${icon(c.id, 'ic s13')}${esc(t(`contact.${c.id}`))}</span>
+    <span class="mono lv">Lv ${c.level} · ${c.open}</span>
+    <span class="lbar"><i style="width:${Math.round(100 * c.inLevel / c.toNext)}%"></i></span>
+  </div>`).join('')}</div></section>`;
+
+export const wantedLine = w => w.stars ? `<p class="wanted"><span class="stars" aria-hidden="true">${glyph.star.repeat(w.stars)}</span><span class="mono muted">${t('wanted')} · ${t('missionsN', { n: w.missions.length })}${w.priority ? ' · ' + t('firstThese') : ''}</span></p>` : '';
+
+export const dayTitle = day => new Date(`${day}T12:00:00`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'long', day: 'numeric' }).replace(/^\w/, c => c.toUpperCase());
+
+const NAV = ['today', 'missions', 'agenda', 'map'];
+export const navItems = cls => NAV.map((k, i) => `<button class="${cls}${i === 0 ? ' on' : ''}"${i ? ' disabled aria-disabled="true"' : ' aria-current="page"'}><svg class="nh" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg><span>${t(`nav.${k}`)}</span></button>`).join('');

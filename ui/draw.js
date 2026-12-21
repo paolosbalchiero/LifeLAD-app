@@ -20,6 +20,9 @@ export const glyph = {
   back: '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   close: '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   warning: `<svg class="gl warn" viewBox="0 0 24 24" aria-hidden="true"><path d="M${hex(12, 12, 10.5)}Z" fill="#FFC21A"/><path d="M12 7v6.2" stroke="#141518" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1.4" fill="#141518"/></svg>`,
+  play: '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7Z" fill="currentColor"/></svg>',
+  check: '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  clock: '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   star: `<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M${hex(12, 12, 10)}Z" fill="currentColor"/></svg>`
 };
 

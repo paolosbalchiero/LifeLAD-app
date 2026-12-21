@@ -1,7 +1,8 @@
 import { createGitHub, createStore, GitHubError } from '../store/index.js';
-import { progress, flattenLog, wanted, gameDay, ladState, addDays } from '../core/index.js';
+import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
-import { lad, glyph, STATE_ANIM } from './draw.js';
+import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
+import { nowCard, daySection, queueSection, contactTiles, wantedLine, dayTitle, navItems, familyOf, timerClock } from './today.js';
 
 const COLLECTIONS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
 const CONFIG_KEY = 'lifelad.config';
@@ -22,8 +23,17 @@ let error = '';
 let busy = false;
 let sheet = false;
 let signOutArmed = false;
-let shownState = null;
+let shownLad = null;
 let syncTimer = null;
+let lastUndo = null;
+let toastTimer = null;
+let celebrate = null;
+let current = null;
+let paintedMinute = -1;
+let dayOpen = false;
+const PIN_KEY = 'lifelad.pin';
+const getPin = () => JSON.parse(localStorage.getItem(PIN_KEY) || 'null');
+const setPin = id => localStorage.setItem(PIN_KEY, JSON.stringify({ day: gameDay(Date.now()), id }));
 
 const fmtDate = (iso, opts = { day: 'numeric', month: 'long' }) => new Date(iso).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', opts);
 const fmtTime = iso => new Date(iso).toLocaleTimeString(lang() === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -54,7 +64,7 @@ const screens = {
   welcome: () => `<section class="stack welcome grow">
     <div class="brand">${lad({ state: 'pronto', anim: 'hop', size: 88, label: 'Lad' })}<span class="mono">LifeLAD</span></div>
     <h1>${t('welcomeTitle')}</h1>
-    <button class="bigcard" data-act="start"><b>${t('connectTitle')}</b><span class="muted">${t('connectText')}</span></button>
+    <button class="bigcard" data-act="begin"><b>${t('connectTitle')}</b><span class="muted">${t('connectText')}</span></button>
     <div class="grow"></div>
     <div class="langs">${LANGS.map(l => `<button class="pill${l === lang() ? ' on' : ''}" data-act="lang" data-lang="${l}">${l.toUpperCase()}</button>`).join('')}</div>
   </section>`,
@@ -89,19 +99,19 @@ const screens = {
     ${errorLine()}
   </section>`,
 
-  home: () => `<section class="stack grow">
-    <div class="top"><span class="mono small muted" id="dataAt"></span>
-      <span><span id="warnSlot"></span><button class="iconbtn" data-act="settings" aria-label="${t('settings')}">${glyph.gear}</button></span></div>
-    <div id="warnPop"></div>
-    <div class="hero"><button id="ladSlot" data-act="replay" aria-label="Lad"></button><p class="day" id="day"></p>
-      <p class="wantedline mono" id="wantedLine"></p></div>
-    <div class="stats">
-      <div class="stat"><span class="mono small muted">${t('xpToday')}</span><b id="xpToday">–</b></div>
-      <div class="stat"><span class="mono small muted">${t('streak')}</span><b id="streak">–</b></div>
-      <div class="stat"><span class="mono small muted">${t('wanted')}</span><b id="stars">–</b></div>
-    </div>
-    <p class="mono small muted status" id="status" style="margin-top:14px"></p>
-  </section>${sheet ? settingsSheet() : ''}`
+  home: () => `<div class="home">
+    <aside class="side"><div id="sideLad" class="sidelad"></div><nav class="sidenav" aria-label="LifeLAD">${navItems('si')}</nav><span class="mono small muted sidefoot" id="sideData"></span></aside>
+    <section class="main">
+      <div class="top"><span class="mono small muted" id="dataAt"></span>
+        <span><span id="warnSlot"></span><button class="iconbtn" data-act="settings" aria-label="${t('settings')}">${glyph.gear}</button></span></div>
+      <div id="warnPop"></div>
+      <div class="head"><button id="ladSlot" class="ladbtn" data-act="replay" aria-label="Lad"></button><div><h1 id="day"></h1><div id="wantedSlot"></div></div></div>
+      <p class="mono small muted status" id="status"></p>
+      <div id="body" class="body"></div>
+    </section>
+    <nav class="pillnav" aria-label="LifeLAD">${navItems('ni')}</nav>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>${sheet ? settingsSheet() : ''}`
 };
 
 const settingsSheet = () => {
@@ -119,39 +129,124 @@ const settingsSheet = () => {
   </div></div>`;
 };
 
+const snapshot = () => ({
+  missions: store.all('missions'), log: store.all('log'), game: store.all('game'),
+  weeks: store.all('weeks'), places: store.all('places')
+});
+
+const claudeUrl = () => `https://claude.ai/code/new?repo=${encodeURIComponent(config.repo)}&q=${encodeURIComponent(t('claudeAsk'))}`;
+
+const ladHtml = (size, today) => {
+  const fam = celebrate ? celebrate.family : today?.now ? familyOf(store.all('missions')[today.now.id] || {}) : null;
+  const state = today?.lad ?? 'pronto';
+  const anim = celebrate ? FAMILY_ANIM[celebrate.family] : STATE_ANIM[state];
+  return { key: `${state}|${fam}|${celebrate?.at ?? ''}|${lang()}`, html: lad({ state, family: fam, anim, size, label: 'Lad' }) };
+};
+
 const paint = () => {
   if (view !== 'home' || !store) return;
   const st = store.status;
   const $ = id => document.getElementById(id);
-  if (!$('day')) return;
-  const day = todayIso();
-  const log = store.all('log');
+  if (!$('body')) return;
   const missions = store.all('missions');
   const loaded = Object.keys(missions).length > 0;
-  $('dataAt').textContent = st.lastSync ? t('dataAt', { date: fmtDate(st.lastSync), time: fmtTime(st.lastSync) }) : t('noData');
-  $('day').textContent = new Date(`${day}T12:00:00`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'long', day: 'numeric' }).replace(/^\w/, c => c.toUpperCase());
+  const dataAt = st.lastSync ? t('dataAt', { date: fmtDate(st.lastSync), time: fmtTime(st.lastSync) }) : t('noData');
+  $('dataAt').textContent = dataAt;
+  $('sideData').textContent = dataAt;
   const d = daysLeft();
   const warn = st.state === 'auth' ? t('keyBroken') : d !== null && d <= WARN_DAYS ? t('keyExpiring', { n: Math.max(d, 0) }) : '';
   $('warnSlot').innerHTML = warn ? `<button class="iconbtn" data-act="warn" aria-label="${esc(warn)}">${glyph.warning}</button>` : '';
   $('warnSlot').dataset.text = warn;
   $('status').textContent = st.state === 'ready' && !st.pending ? '' : t(`status.${st.state}`) + (st.pending ? ' · ' + t('pending', { n: st.pending }) : '');
+  $('day').textContent = dayTitle(todayIso());
   if (!loaded) return;
-  const p = progress(log, day);
-  const w = wanted(missions, flattenLog(log), day);
-  const state = ladState({ activeToday: p.activeDays.includes(day), stars: w.stars });
-  $('xpToday').textContent = p.today;
-  $('streak').textContent = p.streak;
-  $('stars').innerHTML = w.stars ? `<span class="stars">${glyph.star.repeat(w.stars)}</span>` : '0';
-  $('wantedLine').textContent = w.priority ? `${t('wanted')} · ${t('missionsN', { n: w.missions.length })} · ${t('firstThese')}` : '';
-  if (state !== shownState) {
-    $('ladSlot').innerHTML = lad({ state, anim: STATE_ANIM[state], size: 112, label: 'Lad' });
-    shownState = state;
+  const today = buildToday({ ...snapshot(), nowMs: Date.now(), pin: getPin() });
+  current = today;
+  paintedMinute = Math.floor(Date.now() / 60000);
+  $('day').textContent = dayTitle(today.day);
+  $('wantedSlot').innerHTML = wantedLine(today.wanted);
+  const nowM = today.now ? missions[today.now.id] : null;
+  $('body').innerHTML = `<div class="colnow">${nowCard(nowM, { day: today.day, timer: today.timer })}${queueSection(today, missions)}</div>
+    <div class="colday">${daySection(today, missions, claudeUrl(), dayOpen)}</div>
+    <div class="colcon">${contactTiles(today.contacts)}</div>`;
+  const small = ladHtml(64, today);
+  if (small.key !== shownLad) {
+    $('ladSlot').innerHTML = small.html;
+    $('sideLad').innerHTML = ladHtml(56, today).html;
+    shownLad = small.key;
   }
 };
 
+const showToast = (text, undo = null) => {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  lastUndo = undo;
+  el.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-act="undo">${t('undo')}</button>` : ''}`;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.classList.remove('on'); lastUndo = null; }, undo ? 7000 : 3000);
+};
+
+const applyWrites = writes => {
+  for (const w of writes) {
+    if (w.op === 'delete') store.remove(w.coll, w.id, w.message);
+    else store.set(w.coll, w.id, w.data, w.message);
+  }
+};
+
+const runAction = fn => {
+  const r = fn(snapshot());
+  if (r) applyWrites(r.writes);
+  return r;
+};
+
+const doClose = id => {
+  const r = runAction(s => closeMission(s, id, Date.now()));
+  if (!r) return;
+  const fam = familyOf(store.all('missions')[id] || {});
+  const name = t(`contact.${r.summary.contact}`);
+  celebrate = { family: fam, at: Date.now() };
+  shownLad = null;
+  paint();
+  setTimeout(() => { celebrate = null; shownLad = null; paint(); }, 2600);
+  showToast(r.summary.combo ? t('gainedCombo', { xp: r.summary.xp, name, n: r.summary.combo }) : t('gained', { xp: r.summary.xp, name }), r.undo);
+};
+
+const doStop = () => {
+  const r = runAction(s => stopTimer(s, Date.now()));
+  if (!r) return;
+  showToast(r.summary.mins >= 1 ? t('timeLogged', { xp: r.summary.xp, n: r.summary.mins }) : t('tooShort'), r.undo);
+};
+
+const doStart = id => {
+  setPin(id);
+  const r = runAction(s => startTimer(s, id, Date.now()));
+  if (r) window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+const doStep = (id, i) => {
+  setPin(id);
+  const r = runAction(s => toggleStep(s, id, i, Date.now()));
+  if (r?.summary.xp) showToast(t('started', { xp: r.summary.xp }), r.undo);
+};
+
+const doUndo = () => {
+  if (!lastUndo) return;
+  applyWrites(undoWrites(snapshot(), lastUndo));
+  lastUndo = null;
+  showToast(t('undone'));
+};
+
+setInterval(() => {
+  if (view !== 'home' || !store || document.visibilityState !== 'visible') return;
+  if (Math.floor(Date.now() / 60000) !== paintedMinute) paint();
+  const c = document.getElementById('clock');
+  if (c && current?.timer) c.textContent = timerClock(current.timer);
+}, 1000);
+
 const render = () => {
   root.innerHTML = view === 'step' ? screens[`step${step}`]() : screens[view]();
-  shownState = null;
+  shownLad = null;
   paint();
 };
 
@@ -202,7 +297,7 @@ root.addEventListener('click', e => {
   const act = el.dataset.act;
   if (act !== 'signOut') signOutArmed = false;
   if (act === 'lang') { setLang(el.dataset.lang); render(); }
-  else if (act === 'start') { view = 'step'; step = 1; error = ''; render(); }
+  else if (act === 'begin') { view = 'step'; step = 1; error = ''; render(); }
   else if (act === 'back') { error = ''; if (step === 1) go(config ? 'home' : 'welcome'); else { step -= 1; render(); } }
   else if (act === 'next') { step = 2; render(); }
   else if (act === 'check') checkKey();
@@ -211,12 +306,19 @@ root.addEventListener('click', e => {
   else if (act === 'closeSheet') { sheet = false; render(); }
   else if (act === 'refresh') store?.sync();
   else if (act === 'replay') replayLad();
+  else if (act === 'close') doClose(el.dataset.id);
+  else if (act === 'start') doStart(el.dataset.id);
+  else if (act === 'stop') doStop();
+  else if (act === 'step') doStep(el.dataset.id, Number(el.dataset.i));
+  else if (act === 'undo') doUndo();
+  else if (act === 'moreDay') { dayOpen = true; paint(); }
   else if (act === 'warn') { const p = document.getElementById('warnPop'); p.innerHTML = p.innerHTML ? '' : `<p class="pop">${esc(document.getElementById('warnSlot').dataset.text)}</p>`; }
   else if (act === 'changeKey') { sheet = false; draft = { ...draft, repo: config.repo, token: '' }; view = 'step'; step = 1; render(); }
   else if (act === 'signOut') {
     if (!signOutArmed) { signOutArmed = true; render(); return; }
     localStorage.removeItem(CONFIG_KEY);
     localStorage.removeItem('lifelad.store');
+    localStorage.removeItem(PIN_KEY);
     config = null; store = null; sheet = false; signOutArmed = false; clearInterval(syncTimer);
     go('welcome');
   }
