@@ -1,6 +1,7 @@
 import { createGitHub, createStore, GitHubError } from '../store/index.js';
-import { missionsBoard, contactBoard, findMissions, FAMILY } from '../core/index.js';
+import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry } from '../core/index.js';
 import { missionsTop, searchBox, results, contactPage } from './missions.js';
+import { agendaPage, daySheet } from './agenda.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, toggleQueue, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
@@ -44,6 +45,10 @@ let resLimit = 30;
 let stillOpen = false;
 let showClosed = false;
 let openStories = new Set();
+let weekOff = 0;
+let monthOff = 0;
+let agDay = null;
+let showLog = false;
 const PIN_KEY = 'lifelad.pin';
 const getPin = () => JSON.parse(localStorage.getItem(PIN_KEY) || 'null');
 const setPin = id => localStorage.setItem(PIN_KEY, JSON.stringify({ day: gameDay(Date.now()), id }));
@@ -120,9 +125,10 @@ const screens = {
       <div id="warnPop"></div>
       <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="replay" aria-label="Lad"></button><div><h1 id="day"></h1><div id="wantedSlot"></div></div></div>
       <p class="mono small muted status" id="status"></p>
-      <div id="body" class="body${tab === 'today' ? '' : ' mis'}"></div>
+      <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : ' ag'}"></div>
     </section>
     <nav class="pillnav" aria-label="LifeLAD">${navItems('ni', tab)}</nav>
+    <div id="daySlot"></div>
     <div id="sheetSlot"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>${sheet ? settingsSheet() : ''}`
@@ -184,7 +190,8 @@ const paint = () => {
     $('body').innerHTML = `<div class="colnow">${nowCard(nowM, { day: today.day, timer: today.timer })}${queueSection(today, missions)}</div>
     <div class="colday">${daySection(today, missions, claudeUrl(), dayOpen)}</div>
     <div class="colcon">${contactTiles(today.contacts)}</div>`;
-  } else paintMissions(today);
+  } else if (tab === 'missions') paintMissions(today);
+  else paintAgenda(today);
   paintSheet();
   const small = ladHtml(64, today);
   if (small.key !== shownLad) {
@@ -230,10 +237,47 @@ const paintMissions = today => {
   if (!contactId) paintResults();
 };
 
+const paintAgenda = today => {
+  const ctx = { missions: store.all('missions'), wanted: new Set(today.wanted.missions) };
+  document.getElementById('body').innerHTML = agendaPage(agendaBoard(snapshot(), Date.now(), { week: weekOff, month: monthOff }), ctx);
+  paintDay(today);
+};
+
+const paintDay = (today = current) => {
+  const slot = document.getElementById('daySlot');
+  if (!slot) return;
+  if (!agDay || !today) {
+    if (slot.innerHTML) slot.innerHTML = '';
+    if (!openId) document.documentElement.classList.remove('sheet-open');
+    return;
+  }
+  const old = slot.querySelector('.dsheet');
+  const keep = old ? old.scrollTop : 0;
+  const dd = dayDetail(snapshot(), agDay, Date.now());
+  slot.innerHTML = daySheet(dd, { missions: store.all('missions'), wanted: new Set(today.wanted.missions), today: today.day, showLog });
+  slot.querySelector('.dsheet').scrollTop = keep;
+  document.documentElement.classList.add('sheet-open');
+};
+
+const openDay = d => {
+  agDay = d;
+  showLog = false;
+  history.pushState({ day: d }, '');
+  paintDay();
+};
+
+const shutDay = (fromHistory = false) => {
+  if (!agDay) return;
+  agDay = null;
+  paintDay();
+  if (!fromHistory && history.state?.day) history.back();
+};
+
 const goTab = next => {
   if (next === tab && !contactId) return;
   tab = next;
   contactId = null;
+  agDay = null;
   if (history.state?.contact) history.replaceState(null, '');
   render();
   window.scrollTo(0, 0);
@@ -255,7 +299,7 @@ const paintSheet = () => {
   const m = openId && missions[openId];
   if (!m) {
     if (slot.innerHTML) slot.innerHTML = '';
-    document.documentElement.classList.remove('sheet-open');
+    if (!agDay) document.documentElement.classList.remove('sheet-open');
     return;
   }
   const st = snapshot();
@@ -289,6 +333,7 @@ const shutSheet = (fromHistory = false) => {
 
 window.addEventListener('popstate', () => {
   if (openId) shutSheet(true);
+  else if (agDay) shutDay(true);
   else if (contactId) { contactId = null; paint(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && openId) shutSheet(); });
@@ -447,6 +492,12 @@ root.addEventListener('click', e => {
   else if (act === 'open') openSheet(el.dataset.id);
   else if (act === 'openStory') { openSheet(el.dataset.id); sheetTab = 'story'; paintSheet(); }
   else if (act === 'nav') goTab(el.dataset.tab);
+  else if (act === 'day') openDay(el.dataset.day);
+  else if (act === 'dayShut') shutDay();
+  else if (act === 'showLog') { showLog = !showLog; paintDay(); }
+  else if (act === 'wk') { weekOff += Number(el.dataset.d); paint(); }
+  else if (act === 'mo') { monthOff += Number(el.dataset.d); paint(); }
+  else if (act === 'rmEntry') { const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e)); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
   else if (act === 'contact') openContact(el.dataset.c);
   else if (act === 'contactBack') { if (history.state?.contact) history.back(); else { contactId = null; paint(); } }
   else if (act === 'filter') { filters[el.dataset.f] = !filters[el.dataset.f]; resLimit = 30; paintSearch(); paintResults(); }
