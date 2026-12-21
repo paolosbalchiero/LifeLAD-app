@@ -14,3 +14,8 @@ export const level = xp => {
   }
   return { level: value, inLevel: rest, toNext: need };
 };
+
+export const COMBO_WINDOW_MIN = 30;
+export const COMBO_MAX_POSITION = 4;
+
+export const comboXp = position => position >= 2 ? 10 * (Math.min(position, COMBO_MAX_POSITION) - 1) : 0;

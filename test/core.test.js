@@ -48,7 +48,7 @@ test('ladState', () => {
   for (const c of cases('lad-state')) assert.equal(ladState(c.in), c.expect, JSON.stringify(c.in));
 });
 
-import { planDay } from '../core/index.js';
+import { planDay, LEGACY_RULES } from '../core/index.js';
 
 test('planDay matches the dashbored planner', () => {
   const c = cases('planner');
@@ -56,7 +56,8 @@ test('planDay matches the dashbored planner', () => {
   for (const e of c.expect) {
     const [h, m] = e.time;
     const nowMs = Date.parse(`${c.day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+01:00`);
-    const items = planDay({ missions, day: c.day, nowMin: h * 60 + m, nowMs, wantedIds: e.wantedIds, mainId: c.mainId, weekStoryId: c.weekStoryId });
+    const items = planDay({ missions, day: c.day, nowMin: h * 60 + m, nowMs, wantedIds: e.wantedIds, mainId: c.mainId, weekStoryId: c.weekStoryId, rules: LEGACY_RULES })
+      .map(i => ({ id: i.id || i.hint, start: i.start, end: i.end }));
     assert.deepEqual(items, e.items, e.time.join(':'));
   }
 });

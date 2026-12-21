@@ -188,6 +188,7 @@
    "contact": "palestra"
   }
  },
+ "rules": "legacy",
  "expect": [
   {
    "time": [
