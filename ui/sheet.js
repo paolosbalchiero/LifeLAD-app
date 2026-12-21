@@ -30,6 +30,7 @@ const nextStep = (m, v) => {
 
 const buttons = (m, v, timer) => {
   if (v.done) return `<div class="btns"><span class="mono closed">${glyph.check}${t('sheet.closed')}</span><button class="done" data-act="reopen">${t('sheet.reopen')}</button></div>`;
+  if (v.blocked?.kind === 'prereq') return `<div class="btns"><button class="done" data-act="close" data-id="${esc(m.id)}" data-force="1">${glyph.check}<span>${t('sheet.doneAnyway')}</span></button></div>`;
   if (v.blocked) return '';
   return `<div class="btns">${v.running
     ? `<button class="go" data-act="stop"><span class="mono clk" id="sheetClock">${timerClock(timer)}</span><span>${t('stop')}</span></button>`
@@ -52,7 +53,8 @@ const storyList = (missions, m, v) => `<div class="sech"><h3>${esc(v.story.name)
   <ol class="story">${v.story.list.map(id => {
     const x = missions[id];
     const me = id === m.id;
-    return `<li class="${x.status === 'done' ? 'd' : me ? 'me' : ''} fam-${FAMILY[missionContact(x)]}"${me ? '' : ` data-act="open" data-id="${esc(id)}"`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg><span>${esc(x.title)}</span>${me ? `<span class="mono">${t('sheet.thisOne')}</span>` : x.due ? `<span class="mono muted">${dm(x.due)}</span>` : '<span></span>'}</li>`;
+    const side = me ? `<span class="mono">${t('sheet.thisOne')}</span>` : x.dropped ? `<span class="mono muted">${t('sheet.dropped')}</span>` : x.due ? `<span class="mono muted">${dm(x.due)}</span>` : '<span></span>';
+    return `<li class="${x.status === 'done' ? 'd' : me ? 'me' : ''} fam-${FAMILY[missionContact(x)]}"${me ? '' : ` data-act="open" data-id="${esc(id)}"`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg><span>${esc(x.title)}</span>${side}</li>`;
   }).join('')}</ol>`;
 
 const notesBlock = m => {
@@ -89,9 +91,9 @@ export const sheetHtml = ({ m, v, missions, places, timer, tab }) => {
   const fam = FAMILY[c];
   const showStory = tab === 'story' && v.story.name;
   return `<div class="veil msheet-veil" data-act="shut"><div class="msheet" role="dialog" aria-modal="true" aria-label="${esc(m.title)}" data-act="noop">
-    <span class="grab" aria-hidden="true"></span>
+    <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="shut" aria-label="${t('close')}">${glyph.close}</button></div>
     <div class="shtop fam-${fam}">
-      <div class="row1">${tag(c)}<span class="mono due">${v.wanted ? `${glyph.star} ` : ''}${esc(whenLabel(m, v.day))}</span><button class="x" data-act="shut" aria-label="${t('close')}">${glyph.close}</button></div>
+      <div class="row1">${tag(c)}<span class="mono due">${v.wanted ? `${glyph.star} ` : ''}${esc(whenLabel(m, v.day))}</span></div>
       <h2 class="stitle">${esc(m.title)}</h2>
       ${metaLine(m)}
       ${blockLine(v.blocked, v.day)}
@@ -109,3 +111,31 @@ export const sheetHtml = ({ m, v, missions, places, timer, tab }) => {
     ${v.done ? '' : `<div class="sfoot"><button class="pill2" data-act="queue" aria-pressed="${v.inQueue}">${v.inQueue ? glyph.check : glyph.plus}<span>${v.inQueue ? t('sheet.inQueue') : t('sheet.toQueue')}</span></button></div>`}
   </div></div>`;
 };
+
+// Domanda dopo una chiusura (e riquadro "Da sistemare"): una missione precedente è ancora aperta.
+const settleWhy = (o, missions) => {
+  const x = missions[o.id], by = missions[o.by];
+  return o.why === 'prereq' ? t('ask.prereq', { v: by.title }) : t('ask.story', { s: x.story, d: dm((x.when || '').slice(0, 10) || x.due) });
+};
+
+export const askHtml = (o, missions, { n, tot }) => {
+  const x = missions[o.id];
+  const c = missionContact(x);
+  return `<div class="veil ask-veil" data-act="askSkip"><div class="ask fam-${FAMILY[c]}" role="alertdialog" aria-modal="true" aria-labelledby="askT" data-act="noop">
+    <div class="row1">${tag(c)}${tot > 1 ? `<span class="mono">${t('sheet.ofN', { a: n, b: tot })}</span>` : ''}</div>
+    <h2 id="askT">${esc(t('ask.title', { v: x.title }))}</h2>
+    <p>${esc(settleWhy(o, missions))}</p>
+    <button class="go" data-act="settle" data-how="absorb" data-id="${esc(o.id)}" data-by="${esc(o.by)}">${glyph.check}<span>${t('ask.absorb')}</span><span class="mono">+${closeXp(x)} XP</span></button>
+    <div class="two"><button class="done" data-act="settle" data-how="drop" data-id="${esc(o.id)}">${t('ask.drop')}</button><button class="done" data-act="settle" data-how="keep" data-id="${esc(o.id)}">${t('ask.keep')}</button></div>
+  </div></div>`;
+};
+
+export const settleBox = (list, missions) => !list.length ? '' : `<section class="blk settle"><div class="sech"><h3>${t('ask.settleTitle')}</h3><span class="mono muted">${t('ask.settleWhy')}</span></div>
+  ${list.map(o => {
+    const x = missions[o.id], by = missions[o.by];
+    const c = missionContact(x);
+    return `<div class="strow fam-${FAMILY[c]}">
+      <button class="stx" data-act="open" data-id="${esc(o.id)}"><b>${esc(x.title)}</b><span class="mono muted">${esc(o.why === 'prereq' ? t('ask.byPrereq', { v: by.title }) : t('ask.byStory', { v: by.title }))}</span></button>
+      <div class="stb"><button class="go" data-act="settle" data-how="absorb" data-id="${esc(o.id)}" data-by="${esc(o.by)}">${t('ask.absorbThat')} <span class="mono">+${closeXp(x)}</span></button><button class="done" data-act="settle" data-how="drop" data-id="${esc(o.id)}">${t('ask.drop')}</button><button class="done" data-act="settle" data-how="keep" data-id="${esc(o.id)}">${t('ask.keepShort')}</button></div>
+    </div>`;
+  }).join('')}</section>`;

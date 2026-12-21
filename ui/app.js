@@ -1,11 +1,11 @@
 import { createGitHub, createStore, GitHubError } from '../store/index.js';
-import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry } from '../core/index.js';
+import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { missionsTop, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, daySheet } from './agenda.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, toggleQueue, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
-import { sheetHtml } from './sheet.js';
+import { sheetHtml, askHtml, settleBox } from './sheet.js';
 import { nowCard, daySection, queueSection, contactTiles, wantedLine, dayTitle, navItems, familyOf, timerClock } from './today.js';
 
 const COLLECTIONS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
@@ -49,6 +49,9 @@ let weekOff = 0;
 let monthOff = 0;
 let agDay = null;
 let showLog = false;
+let askQueue = [];
+let askTot = 0;
+let drag = null;
 const PIN_KEY = 'lifelad.pin';
 const getPin = () => JSON.parse(localStorage.getItem(PIN_KEY) || 'null');
 const setPin = id => localStorage.setItem(PIN_KEY, JSON.stringify({ day: gameDay(Date.now()), id }));
@@ -130,6 +133,7 @@ const screens = {
     <nav class="pillnav" aria-label="LifeLAD">${navItems('ni', tab)}</nav>
     <div id="daySlot"></div>
     <div id="sheetSlot"></div>
+    <div id="askSlot"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>${sheet ? settingsSheet() : ''}`
 };
@@ -193,6 +197,7 @@ const paint = () => {
   } else if (tab === 'missions') paintMissions(today);
   else paintAgenda(today);
   paintSheet();
+  paintAsk();
   const small = ladHtml(64, today);
   if (small.key !== shownLad) {
     $('ladSlot').innerHTML = small.html;
@@ -233,7 +238,7 @@ const paintMissions = today => {
   const ctx = rowCtx(today);
   document.getElementById('mtop').innerHTML = contactId
     ? contactPage(contactBoard(st, contactId, now), ctx, { showClosed, family: FAMILY[contactId] })
-    : missionsTop(missionsBoard(st, now), ctx, { stillOpen });
+    : missionsTop(missionsBoard(st, now), ctx, { stillOpen, lead: settleBox(toSettle(st), st.missions) });
   if (!contactId) paintResults();
 };
 
@@ -331,6 +336,46 @@ const shutSheet = (fromHistory = false) => {
   if (!fromHistory && history.state?.sheet) history.back();
 };
 
+// Trascina giù per chiudere (telefono): dalla barretta o dalla parte colorata, con la scheda in cima.
+const DRAG_CLOSE = 110;
+root.addEventListener('touchstart', e => {
+  const box = e.target.closest('.msheet');
+  if (!box || e.touches.length !== 1 || matchMedia('(min-width: 900px)').matches) return;
+  if (!e.target.closest('.shgrab, .shtop') || box.scrollTop > 0) return;
+  drag = { box, y: e.touches[0].clientY, t: e.timeStamp, dy: 0, on: false };
+}, { passive: true });
+root.addEventListener('touchmove', e => {
+  if (!drag) return;
+  const dy = e.touches[0].clientY - drag.y;
+  if (!drag.on) {
+    if (dy < -4) { drag = null; return; }
+    if (dy < 8) return;
+    drag.on = true;
+    drag.box.style.transition = 'none';
+  }
+  e.preventDefault();
+  drag.dy = Math.max(0, dy);
+  drag.box.style.transform = `translateY(${drag.dy}px)`;
+  drag.box.parentElement.style.backgroundColor = `rgb(0 0 0 / ${Math.max(0, .45 * (1 - drag.dy / 400))})`;
+}, { passive: false });
+const endDrag = e => {
+  if (!drag) return;
+  const { box, dy, on, t: t0 } = drag;
+  drag = null;
+  if (!on) return;
+  const fast = dy / Math.max(1, e.timeStamp - t0) > 0.5;
+  box.style.transition = 'transform .18s ease-out';
+  if (dy > DRAG_CLOSE || (fast && dy > 30)) {
+    box.style.transform = 'translateY(100%)';
+    setTimeout(() => shutSheet(), 170);
+  } else {
+    box.style.transform = '';
+    box.parentElement.style.backgroundColor = '';
+  }
+};
+root.addEventListener('touchend', endDrag);
+root.addEventListener('touchcancel', endDrag);
+
 window.addEventListener('popstate', () => {
   if (openId) shutSheet(true);
   else if (agDay) shutDay(true);
@@ -361,9 +406,14 @@ const runAction = fn => {
   return r;
 };
 
-const doClose = id => {
-  const r = runAction(s => closeMission(s, id, Date.now()));
+const doClose = (id, force = false) => {
+  const r = runAction(s => closeMission(s, id, Date.now(), { force }));
   if (!r) return;
+  const by = store.all('missions')[id];
+  if (by?.status === 'done') {
+    askQueue = supersededBy(store.all('missions'), by, Date.now());
+    askTot = askQueue.length;
+  }
   const fam = familyOf(store.all('missions')[id] || {});
   const name = t(`contact.${r.summary.contact}`);
   celebrate = { family: fam, at: Date.now() };
@@ -371,6 +421,25 @@ const doClose = id => {
   paint();
   setTimeout(() => { celebrate = null; shownLad = null; paint(); }, 2600);
   showToast(r.summary.combo ? t('gainedCombo', { xp: r.summary.xp, name, n: r.summary.combo }) : t('gained', { xp: r.summary.xp, name }), r.undo);
+};
+
+// Missioni superate: la domanda dopo la chiusura, una alla volta, e le stesse risposte dal riquadro "Da sistemare".
+const paintAsk = () => {
+  const slot = document.getElementById('askSlot');
+  if (!slot) return;
+  const missions = store.all('missions');
+  askQueue = askQueue.filter(o => missions[o.id] && missions[o.id].status !== 'done' && missions[o.by]);
+  slot.innerHTML = askQueue.length ? askHtml(askQueue[0], missions, { n: askTot - askQueue.length + 1, tot: askTot }) : '';
+  document.documentElement.classList.toggle('ask-open', askQueue.length > 0);
+};
+
+const doSettle = (how, id, by) => {
+  const now = Date.now();
+  const r = runAction(s => how === 'absorb' ? absorbMission(s, id, by, now) : how === 'drop' ? dropMission(s, id, now) : keepMission(s, id, now));
+  askQueue = askQueue.filter(o => o.id !== id);
+  paint();
+  if (!r) return;
+  showToast(how === 'absorb' ? t('ask.absorbed', { xp: r.summary.xp, name: t(`contact.${r.summary.contact}`) }) : how === 'drop' ? t('ask.dropped') : t('ask.kept'), r.undo);
 };
 
 const doStop = () => {
@@ -483,7 +552,9 @@ root.addEventListener('click', e => {
   else if (act === 'closeSheet') { sheet = false; render(); }
   else if (act === 'refresh') store?.sync();
   else if (act === 'replay') replayLad();
-  else if (act === 'close') doClose(el.dataset.id);
+  else if (act === 'close') doClose(el.dataset.id, !!el.dataset.force);
+  else if (act === 'settle') doSettle(el.dataset.how, el.dataset.id, el.dataset.by);
+  else if (act === 'askSkip') { askQueue.shift(); paintAsk(); }
   else if (act === 'start') doStart(el.dataset.id);
   else if (act === 'stop') doStop();
   else if (act === 'step') doStep(el.dataset.id, Number(el.dataset.i));

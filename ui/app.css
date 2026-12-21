@@ -165,7 +165,7 @@ input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 .ni.on { background: var(--active-pill); }
 .ni:disabled, .si:disabled { opacity: .38; cursor: default; }
 .nh { width: 18px; height: 18px; fill: var(--ink); }
-.toast { z-index: 20; position: fixed; left: 50%; transform: translate(-50%, 20px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 74px); width: min(524px, calc(100% - 2 * var(--screen-side))); background: var(--ink); color: var(--background); border-radius: var(--radius-card); padding: 8px 8px 8px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 700; min-height: 52px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 6; }
+.toast { z-index: 20; position: fixed; left: 50%; transform: translate(-50%, 20px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 74px); width: min(524px, calc(100% - 2 * var(--screen-side))); background: var(--ink); color: var(--background); border-radius: var(--radius-card); padding: 8px 8px 8px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 700; min-height: 52px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 13; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .toast button { min-height: var(--min-touch-target); padding: 0 14px; border-radius: var(--radius-pill); background: var(--background); color: var(--ink); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
@@ -196,6 +196,9 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .msheet { width: 100%; max-width: 560px; max-height: calc(100dvh - 44px); overflow-y: auto; overscroll-behavior: contain; background: var(--background); border-radius: var(--radius-large-card) var(--radius-large-card) 0 0; padding: 8px 14px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
 .msheet > * { flex-shrink: 0; }
 .grab { display: block; width: 40px; height: 5px; border-radius: 9px; background: var(--line); margin: 0 auto -6px; }
+.shgrab { display: grid; grid-template-columns: var(--min-touch-target) 1fr var(--min-touch-target); align-items: center; margin: -6px -6px -12px; touch-action: none; }
+.shgrab .grab { grid-column: 2; margin: 0 auto; }
+.shgrab .x { grid-column: 3; margin: 0; }
 .shtop { background: var(--c); color: var(--o); border-radius: var(--radius-large-card); padding: var(--card-padding); display: flex; flex-direction: column; gap: 8px; }
 .shtop .row1 .tag { flex: 1; }
 .shtop .due { display: inline-flex; align-items: center; gap: 4px; }
@@ -261,6 +264,7 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
   .msheet-veil { background: rgb(0 0 0 / .12); align-items: stretch; justify-content: flex-end; }
   .msheet { max-width: 480px; max-height: none; height: 100dvh; border-radius: 0; padding: 18px 20px 30px; box-shadow: -12px 0 30px rgb(0 0 0 / .08); }
   .grab { display: none; }
+  .shgrab { margin: -8px -8px -6px; }
 }
 
 /* ---------- Missioni (tavola 6, A con "manca 1") ---------- */
@@ -319,7 +323,7 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
   .body.mis:not(.cpage) #mtop { display: contents; }
   .body.mis:not(.cpage) .mhead { grid-column: 1 / -1; margin-bottom: 14px; }
   .body.mis:not(.cpage) .mov { grid-column: 1; grid-row: 2 / 7; }
-  .body.mis:not(.cpage) .stl, .body.mis:not(.cpage) .con, .body.mis:not(.cpage) #msearch, .body.mis:not(.cpage) #mres { grid-column: 2; margin-bottom: 14px; }
+  .body.mis:not(.cpage) .stl, .body.mis:not(.cpage) .settle, .body.mis:not(.cpage) .con, .body.mis:not(.cpage) #msearch, .body.mis:not(.cpage) #mres { grid-column: 2; margin-bottom: 14px; }
   .body.cpage #mtop { display: block; columns: 2; column-gap: 30px; max-width: 1180px; }
   .body.cpage #mtop > * { break-inside: avoid; margin-bottom: 16px; }
   .body.cpage .mtopbar, .body.cpage .chead { column-span: all; }
@@ -397,4 +401,29 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
   .body.ag .amo { grid-column: 1; grid-row: 4; }
   .body.ag .atl { grid-column: 2; grid-row: 2 / 6; }
   .body.ag .mgrid { max-width: 440px; }
+}
+
+/* ---------- Missioni superate: domanda dopo la chiusura e "Da sistemare" (grill-me 21/12) ---------- */
+.ask-veil { z-index: 12; }
+html.ask-open .toast { top: max(14px, env(safe-area-inset-top)); bottom: auto; }
+.ask { width: 100%; max-width: 560px; background: var(--c); color: var(--o); border-radius: var(--radius-large-card) var(--radius-large-card) 0 0; padding: 20px var(--card-padding) max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+.ask h2 { font-size: 22px; font-weight: 900; line-height: 1.15; }
+.ask p { font-size: 15px; line-height: 1.35; }
+.ask .go, .ask .done { min-height: var(--button-height); border-radius: var(--radius-pill); font-weight: 700; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.ask .go { background: var(--o); color: var(--c); }
+.ask .go .mono { font-size: 13px; opacity: .8; }
+.ask .done { border: 1.5px solid var(--o); color: var(--o); }
+.ask .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ask .gl { width: 20px; height: 20px; }
+.settle .strow { background: var(--c); color: var(--o); border-radius: var(--radius-card); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.strow .stx { text-align: left; display: flex; flex-direction: column; gap: 2px; color: inherit; }
+.strow .stx b { font-size: 16px; line-height: 1.25; }
+.strow .stx .mono { color: inherit; opacity: .8; }
+.strow .stb { display: flex; gap: 6px; flex-wrap: wrap; }
+.strow .stb button { min-height: 40px; padding: 0 14px; border-radius: var(--radius-pill); font-weight: 700; font-size: 14px; }
+.strow .stb .go { background: var(--o); color: var(--c); }
+.strow .stb .done { border: 1.5px solid var(--o); color: var(--o); }
+@media (min-width: 900px) {
+  .ask-veil { align-items: center; }
+  .ask { max-width: 440px; border-radius: var(--radius-large-card); padding: 24px; }
 }

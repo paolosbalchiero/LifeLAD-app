@@ -49,10 +49,11 @@ const tiles = contacts => `<div class="tiles">${contacts.map(c =>
     <span class="mono lv">${t('storiesN', { n: c.stories })}</span>
   </button>`).join('')}</div>`;
 
-export const missionsTop = (b, ctx, { stillOpen }) => {
+export const missionsTop = (b, ctx, { stillOpen, lead = '' }) => {
   const STILL = 6;
   const still = stillOpen ? b.still : b.still.slice(0, STILL);
   return `<div class="mhead"><h1>${t('nav.missions')}</h1><span class="mono muted">${t('movingSummary', { a: b.moving.length, b: b.still.length })}</span></div>
+  ${lead}
   ${b.moving.length ? `<section class="blk mov"><div class="sech"><h3>${t('moving')}</h3><span class="mono muted">${t('movingWhy')}</span></div>${b.moving.map(s => storyCard(s, ctx, true)).join('')}</section>` : ''}
   ${b.still.length ? `<section class="blk stl"><div class="sech"><h3>${t('still')}</h3><span class="mono muted">${b.still.length}</span></div><div class="sgrid">${still.map(s => storyCard(s, ctx, false)).join('')}</div>${!stillOpen && b.still.length > STILL ? `<button class="more" data-act="moreStill">${t('moreN', { n: b.still.length - STILL })}</button>` : ''}</section>` : ''}
   <section class="blk con"><div class="sech"><h3>${t('contacts')}</h3><span class="mono muted">${t('openN', { n: b.counts.open })}</span></div>${tiles(b.contacts)}</section>`;

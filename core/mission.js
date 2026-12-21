@@ -21,8 +21,13 @@ export const blockReason = (m, missions, nowMs) => {
 
 export const storyOf = (missions, m) => {
   if (!m.story) return { name: '', list: [], done: 0 };
-  const list = Object.values(missions).filter(x => x.story === m.story)
-    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
+  // Prima le chiuse in ordine di chiusura, poi le aperte in ordine di creazione: si legge come una strada fatta e da fare.
+  const created = (a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id));
+  const all = Object.values(missions).filter(x => x.story === m.story);
+  const list = [
+    ...all.filter(x => x.status === 'done').sort((a, b) => (a.doneAt || 0) - (b.doneAt || 0) || created(a, b)),
+    ...all.filter(x => x.status !== 'done').sort(created)
+  ];
   return { name: m.story, list: list.map(x => x.id), done: list.filter(x => x.status === 'done').length };
 };
 

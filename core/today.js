@@ -149,11 +149,13 @@ const comboPosition = (state, m, nowMs, rules) => {
   return linked ? (closes[0].combo || 1) + 1 : 1;
 };
 
-export const closeMission = (state, id, nowMs, { rand, rules = RULES } = {}) => {
+// force: chiude anche se il prerequisito è aperto (l'hai fatta lo stesso); poi l'app chiede del prerequisito.
+export const closeMission = (state, id, nowMs, { rand, rules = RULES, force = false } = {}) => {
   const { missions } = state;
   const m = missions[id];
   const day = gameDay(nowMs);
-  if (!m || isDone(m, day) || isBlocked(m, missions, nowMs)) return null;
+  if (!m || isDone(m, day)) return null;
+  if (isBlocked(m, missions, nowMs) && !(force && missions[m.prereqId] && missions[m.prereqId].status !== 'done')) return null;
   const writes = [], added = [], prevMissions = { [id]: strip(m) };
   const tm = state.game?.timer;
   let prevTimer;
