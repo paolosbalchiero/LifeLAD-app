@@ -135,7 +135,7 @@ export const createStore = ({
           names = collections;
         }
       }
-      for (const n of names) await fetchCollection(n);
+      await Promise.all(names.map(fetchCollection));
       head = { sha: h.sha ?? head.sha, etag: h.etag ?? head.etag };
       status = { ...status, state: 'ready', error: null, lastSync: now() };
       persist();
