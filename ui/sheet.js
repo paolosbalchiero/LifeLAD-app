@@ -1,0 +1,111 @@
+// Scheda missione (docs/design.md, tavola 5, alternativa D). Solo disegno: le azioni le fa app.js.
+import { FAMILY, missionContact, estimate, closeXp, isWaitStep } from '../core/index.js';
+import { t, lang } from './i18n.js';
+import { icon, glyph } from './draw.js';
+import { esc, dm, HEX, tag, whenLabel, metaLine, linkWhy } from './today.js';
+import { timerClock } from './today.js';
+
+const linkify = text => esc(text).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https?:\/\//, '').slice(0, 40)}</a>`);
+const hm = ms => new Date(ms).toLocaleTimeString(lang() === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
+
+const blockLine = (b, day) => {
+  if (!b) return '';
+  const text = b.kind === 'prereq' ? t('sheet.blockedPrereq', { v: b.title })
+    : b.kind === 'time' ? t('sheet.blockedTime', { v: hm(b.at) })
+    : t('sheet.blockedText', { v: b.text });
+  return `<div class="lockline">${glyph.lock}<span>${esc(text)}</span>${b.kind === 'text' ? `<button class="unl" data-act="unlock">${t('sheet.unlock')}</button>` : b.kind === 'prereq' ? `<button class="unl" data-act="open" data-id="${esc(b.id)}">${t('sheet.open')}</button>` : ''}</div>`;
+};
+
+const nextStep = (m, v) => {
+  const steps = m.steps || [];
+  const i = v.current;
+  if (v.done || i < 0) return '';
+  const s = steps[i];
+  const wait = isWaitStep(s);
+  return `<div class="next">
+    <button class="tick${wait ? ' wait' : ''}" data-act="step" data-id="${esc(m.id)}" data-i="${i}" aria-label="${wait ? t('waitArrived') : t('stepDone')}">${wait ? glyph.clock : ''}</button>
+    <span class="ntx"><span class="mono">${wait ? t('waiting') : i === 0 ? t('firstStep') : t('nextStep', { n: i + 1, tot: steps.length })}</span><b>${esc(s.t)}</b></span>
+  </div>`;
+};
+
+const buttons = (m, v, timer) => {
+  if (v.done) return `<div class="btns"><span class="mono closed">${glyph.check}${t('sheet.closed')}</span><button class="done" data-act="reopen">${t('sheet.reopen')}</button></div>`;
+  if (v.blocked) return '';
+  return `<div class="btns">${v.running
+    ? `<button class="go" data-act="stop"><span class="mono clk" id="sheetClock">${timerClock(timer)}</span><span>${t('stop')}</span></button>`
+    : `<button class="go" data-act="start" data-id="${esc(m.id)}">${glyph.play}<span>${t('start')}</span></button>`}
+    <button class="done" data-act="close" data-id="${esc(m.id)}">${glyph.check}<span>${t('done')}</span></button></div>`;
+};
+
+const stepsList = (m, v) => {
+  const steps = m.steps || [];
+  if (!steps.length) return `<p class="mono muted">${t('sheet.noSteps')}</p>`;
+  return `${v.chunk && !v.chunk.waiting ? `<span class="mono muted">${t('sheet.piece', { n: v.chunk.min })}</span>` : ''}
+  <ol class="ssteps">${steps.map((s, i) => {
+    const w = isWaitStep(s);
+    const cls = `${s.done ? 'd' : i === v.current ? 'n' : ''}${w ? ' wa' : ''}`;
+    return `<li class="${cls}"><button class="sb" data-act="step" data-id="${esc(m.id)}" data-i="${i}" aria-label="${s.done ? t('sheet.stepUndo') : t('stepDone')}">${s.done ? glyph.check : w ? glyph.clock : i + 1}</button><span class="stt">${linkify(s.t)}${w && !s.done ? `<small class="mono">${t('sheet.waitHint')}</small>` : ''}</span><span class="mono sm">${w || !s.min ? '' : `${s.min}′`}</span></li>`;
+  }).join('')}</ol>`;
+};
+
+const storyList = (missions, m, v) => `<div class="sech"><h3>${esc(v.story.name)}</h3><span class="mono muted">${t('sheet.ofN', { a: v.story.done, b: v.story.list.length })}</span></div>
+  <ol class="story">${v.story.list.map(id => {
+    const x = missions[id];
+    const me = id === m.id;
+    return `<li class="${x.status === 'done' ? 'd' : me ? 'me' : ''} fam-${FAMILY[missionContact(x)]}"${me ? '' : ` data-act="open" data-id="${esc(id)}"`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg><span>${esc(x.title)}</span>${me ? `<span class="mono">${t('sheet.thisOne')}</span>` : x.due ? `<span class="mono muted">${dm(x.due)}</span>` : '<span></span>'}</li>`;
+  }).join('')}</ol>`;
+
+const notesBlock = m => {
+  const links = [...(m.links || []), ...(m.link ? [{ t: m.link, u: m.link }] : [])].filter(l => /^https?:\/\//.test(l.u || ''));
+  if (!links.length && !m.notes) return '';
+  return `<section class="blk"><div class="sech"><h3>${t('sheet.notes')}</h3></div>
+    ${links.map(l => `<a class="link" href="${esc(l.u)}" target="_blank" rel="noopener"><span>${esc(l.t || l.u)}</span><span class="mono muted">↗</span></a>`).join('')}
+    ${m.notes ? `<p class="note">${linkify(m.notes)}</p>` : ''}</section>`;
+};
+
+const contextBlock = (m, v, places) => {
+  const rows = [];
+  const ppl = String(m.people || '').split(/,|\s+e\s+|\//).map(x => x.trim()).filter(Boolean);
+  if (ppl.length) rows.push([t('sheet.with'), ppl.map(n => `<span class="chip">${icon('persone', 'ic s13')}${esc(n)}</span>`).join('')]);
+  const where = [...(m.ctx || []).map(k => t(`ctx.${k}`)), ...(m.placeId && places[m.placeId] ? [places[m.placeId].name] : m.place ? [m.place] : [])];
+  if (where.length) rows.push([t('sheet.where'), where.map(w => `<span class="chip">${esc(w)}</span>`).join('')]);
+  if (v.story.name) rows.push([t('sheet.story'), `<b>${esc(v.story.name)}</b> <span class="mono muted">${v.story.done}/${v.story.list.length}</span>`]);
+  if (m.due) rows.push([t('sheet.due'), `${dm(m.due)}${!v.done && m.due < v.day ? ` · <b class="late">${t('sheet.passed')}</b>` : ''}`]);
+  rows.push([t('sheet.energy'), `${t(`sheet.energyLv.${Number(m.energy) || 2}`)} · ${estimate(m)} min`]);
+  if (v.unlocks.length) rows.push([t('sheet.unlocks'), `${v.unlocks.length}`]);
+  return `<section class="blk"><div class="sech"><h3>${t('sheet.context')}</h3></div><dl class="kv">${rows.map(([a, b]) => `<dt class="mono">${a}</dt><dd>${b}</dd>`).join('')}</dl></section>`;
+};
+
+const linkedBlock = (missions, v) => !v.linked.length ? '' : `<section class="blk">
+  <div class="sech"><h3>${t('sheet.also')}</h3><span class="mono muted">${t('sheet.comboUpTo', { xp: v.comboMax })}</span></div>
+  ${v.linked.map(o => {
+    const x = missions[o.id];
+    const c = missionContact(x);
+    return `<button class="lrow fam-${FAMILY[c]}" data-act="open" data-id="${esc(o.id)}"><span class="lkbar"></span><span class="lc">${tag(c, 'tc')}<b>${esc(x.title)}</b><span class="mono muted">${esc(linkWhy(o.link))} · ${estimate(x)} min · +${o.xp} XP <span class="cb">+${o.combo} ${t('combo')}</span></span></span><span class="arrow">${glyph.back}</span></button>`;
+  }).join('')}</section>`;
+
+export const sheetHtml = ({ m, v, missions, places, timer, tab }) => {
+  const c = missionContact(m);
+  const fam = FAMILY[c];
+  const showStory = tab === 'story' && v.story.name;
+  return `<div class="veil msheet-veil" data-act="shut"><div class="msheet" role="dialog" aria-modal="true" aria-label="${esc(m.title)}" data-act="noop">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="shtop fam-${fam}">
+      <div class="row1">${tag(c)}<span class="mono due">${v.wanted ? `${glyph.star} ` : ''}${esc(whenLabel(m, v.day))}</span><button class="x" data-act="shut" aria-label="${t('close')}">${glyph.close}</button></div>
+      <h2 class="stitle">${esc(m.title)}</h2>
+      ${metaLine(m)}
+      ${blockLine(v.blocked, v.day)}
+      ${nextStep(m, v)}
+      ${buttons(m, v, timer)}
+    </div>
+    <section class="blk">
+      ${v.story.name ? `<div class="tabs" role="tablist"><button role="tab" aria-selected="${!showStory}" class="${showStory ? '' : 'on'}" data-act="tab" data-tab="steps"><span>${t('sheet.steps')}</span><span class="mono">${v.stepsDone}/${(m.steps || []).length}</span></button><button role="tab" aria-selected="${!!showStory}" class="${showStory ? 'on' : ''}" data-act="tab" data-tab="story"><span>${t('sheet.storyTab')}</span><span class="mono">${v.story.done}/${v.story.list.length}</span></button></div>`
+        : `<div class="sech"><h3>${t('sheet.steps')}</h3><span class="mono muted">${v.stepsDone}/${(m.steps || []).length}</span></div>`}
+      ${showStory ? storyList(missions, m, v) : stepsList(m, v)}
+    </section>
+    ${notesBlock(m)}
+    ${contextBlock(m, v, places)}
+    ${linkedBlock(missions, v)}
+    ${v.done ? '' : `<div class="sfoot"><button class="pill2" data-act="queue" aria-pressed="${v.inQueue}">${v.inQueue ? glyph.check : glyph.plus}<span>${v.inQueue ? t('sheet.inQueue') : t('sheet.toQueue')}</span></button></div>`}
+  </div></div>`;
+};

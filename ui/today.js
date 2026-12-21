@@ -3,23 +3,23 @@ import { FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, is
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hm = min => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
-const dm = day => `${Number(day.slice(8, 10))}/${Number(day.slice(5, 7))}`;
-const HEX = 'M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75Z';
+export const dm = day => `${Number(day.slice(8, 10))}/${Number(day.slice(5, 7))}`;
+export const HEX = 'M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75Z';
 
 export const familyOf = m => FAMILY[missionContact(m)] ?? null;
 
-const tag = (c, cls = '') => `<span class="tag ${cls}">${icon(c, 'ic')}${esc(t(`contact.${c}`))}</span>`;
+export const tag = (c, cls = '') => `<span class="tag ${cls}">${icon(c, 'ic')}${esc(t(`contact.${c}`))}</span>`;
 
-const weightMark = m => {
+export const weightMark = m => {
   const w = weight(m);
   if (m.boss) return `<span class="wt" aria-label="${t('boss')}">${icon('boss', 'ic s12')}</span>`;
   if (w === 'E') return `<span class="wt">${icon('evento', 'ic s12')}</span>`;
   return `<span class="wt" aria-label="${t('weight', { n: w })}">${[1, 2, 3].map(i => `<svg class="w${i <= w ? ' on' : ''}" viewBox="0 0 24 24"><path d="${HEX}"/></svg>`).join('')}</span>`;
 };
 
-const whenLabel = (m, day) => {
+export const whenLabel = (m, day) => {
   if (m.type === 'evento' && m.when) return m.when.slice(0, 10) === day ? m.when.slice(11, 16) : `${dm(m.when)} · ${m.when.slice(11, 16)}`;
   if (!m.due) return '';
   if (m.due < day) return t('overdue', { d: dm(m.due) });
@@ -28,7 +28,7 @@ const whenLabel = (m, day) => {
   return t('dueBy', { d: dm(m.due) });
 };
 
-const metaLine = (m, extra = '') => `<span class="mono meta">${weightMark(m)}<span>${estimate(m)} min</span><span>+${closeXp(m)} XP</span>${extra}</span>`;
+export const metaLine = (m, extra = '') => `<span class="mono meta">${weightMark(m)}<span>${estimate(m)} min</span><span>+${closeXp(m)} XP</span>${extra}</span>`;
 
 const clock = ms => {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -55,7 +55,7 @@ export const nowCard = (m, { day, timer }) => {
   if (!m) return `<div class="now empty"><b>${t('nothingNow')}</b></div>`;
   const c = missionContact(m);
   const running = timer && timer.missionId === m.id;
-  return `<article class="now fam-${FAMILY[c]}" aria-label="${t('now')}">
+  return `<article class="now fam-${FAMILY[c]}" aria-label="${t('now')}" data-act="open" data-id="${esc(m.id)}">
     <div class="row1">${tag(c)}<span class="mono">${esc(whenLabel(m, day))}</span></div>
     <h2 class="ntitle">${esc(m.title)}</h2>
     ${metaLine(m)}
@@ -69,7 +69,7 @@ export const nowCard = (m, { day, timer }) => {
   </article>`;
 };
 
-const linkWhy = link => {
+export const linkWhy = link => {
   if (!link) return '';
   if (link.kind === 'people') return t('why.people', { v: link.value });
   if (link.kind === 'place') return link.value ? t('why.place', { n: link.value }) : t('why.samePlace');
@@ -87,13 +87,13 @@ const row = (i, missions, day) => {
   if (!m) return '';
   const c = missionContact(m);
   if (i.kind === 'now') {
-    return `<li class="thin nowrow fam-${FAMILY[c]}"><span class="mono tt">${hm(i.start)}</span><span class="dot" aria-hidden="true"></span><span class="mono"><b>${t('now')}</b> · ${esc(m.title)} · ${dur} min</span></li>`;
+    return `<li class="thin nowrow fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mono tt">${hm(i.start)}</span><span class="dot" aria-hidden="true"></span><span class="mono"><b>${t('now')}</b> · ${esc(m.title)} · ${dur} min</span></li>`;
   }
   const sub = i.kind === 'chain' || i.kind === 'during';
   const combo = i.kind === 'chain' && i.combo ? `<span class="mono combo">+${comboXp(i.combo)} ${t('combo')}</span>` : '';
   const why = i.kind === 'chain' ? linkWhy(i.link) : i.kind === 'during' ? t('during') : '';
   const fixed = i.kind === 'event';
-  return `<li class="blk fam-${FAMILY[c]}${sub ? ' sub' : ''}">
+  return `<li class="blk fam-${FAMILY[c]}${sub ? ' sub' : ''}" data-act="open" data-id="${esc(m.id)}">
     <span class="mono tt">${hm(i.start)}</span>
     <span class="bar" aria-hidden="true"></span>
     <span class="bc"><span class="bt">${tag(c, 'tc')}${why ? `<span class="mono why">${esc(why)}</span>` : ''}${combo}</span><b>${esc(m.title)}</b><span class="mono meta">${fixed ? icon('evento', 'ic s12') + `<span>${t('event')}</span>` : weightMark(m)}<span>${dur} min</span>${fixed ? '' : `<span>+${closeXp(m)} XP</span>`}</span></span>
@@ -121,7 +121,7 @@ export const queueSection = (today, missions) => {
   return `<section><div class="sech"><h3>${t('then')}</h3><span class="mono muted">${t('fromClaude')}</span></div><ol class="dayline">${today.queue.map(id => {
     const m = missions[id];
     const c = missionContact(m);
-    return `<li class="blk fam-${FAMILY[c]}"><span class="mono tt"></span><span class="bar" style="height:30px"></span><span class="bc">${tag(c, 'tc')}<b>${esc(m.title)}</b>${metaLine(m)}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${t('startThis', { v: m.title })}">${glyph.play}</button></li>`;
+    return `<li class="blk fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mono tt"></span><span class="bar" style="height:30px"></span><span class="bc">${tag(c, 'tc')}<b>${esc(m.title)}</b>${metaLine(m)}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${t('startThis', { v: m.title })}">${glyph.play}</button></li>`;
   }).join('')}</ol></section>`;
 };
 

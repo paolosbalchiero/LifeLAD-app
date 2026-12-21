@@ -1,7 +1,8 @@
 import { createGitHub, createStore, GitHubError } from '../store/index.js';
-import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites } from '../core/index.js';
+import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, toggleQueue, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
+import { sheetHtml } from './sheet.js';
 import { nowCard, daySection, queueSection, contactTiles, wantedLine, dayTitle, navItems, familyOf, timerClock } from './today.js';
 
 const COLLECTIONS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
@@ -31,6 +32,8 @@ let celebrate = null;
 let current = null;
 let paintedMinute = -1;
 let dayOpen = false;
+let openId = null;
+let sheetTab = 'steps';
 const PIN_KEY = 'lifelad.pin';
 const getPin = () => JSON.parse(localStorage.getItem(PIN_KEY) || 'null');
 const setPin = id => localStorage.setItem(PIN_KEY, JSON.stringify({ day: gameDay(Date.now()), id }));
@@ -110,6 +113,7 @@ const screens = {
       <div id="body" class="body"></div>
     </section>
     <nav class="pillnav" aria-label="LifeLAD">${navItems('ni')}</nav>
+    <div id="sheetSlot"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>${sheet ? settingsSheet() : ''}`
 };
@@ -169,6 +173,7 @@ const paint = () => {
   $('body').innerHTML = `<div class="colnow">${nowCard(nowM, { day: today.day, timer: today.timer })}${queueSection(today, missions)}</div>
     <div class="colday">${daySection(today, missions, claudeUrl(), dayOpen)}</div>
     <div class="colcon">${contactTiles(today.contacts)}</div>`;
+  paintSheet();
   const small = ladHtml(64, today);
   if (small.key !== shownLad) {
     $('ladSlot').innerHTML = small.html;
@@ -176,6 +181,48 @@ const paint = () => {
     shownLad = small.key;
   }
 };
+
+const paintSheet = () => {
+  const slot = document.getElementById('sheetSlot');
+  if (!slot) return;
+  const missions = store.all('missions');
+  const m = openId && missions[openId];
+  if (!m) {
+    if (slot.innerHTML) slot.innerHTML = '';
+    document.documentElement.classList.remove('sheet-open');
+    return;
+  }
+  const st = snapshot();
+  const v = missionView(st, openId, Date.now());
+  const old = slot.querySelector('.msheet');
+  const keep = old && old.dataset.id === openId ? old.scrollTop : 0;
+  slot.innerHTML = sheetHtml({ m, v, missions, places: st.places, timer: st.game.timer?.active ? st.game.timer : null, tab: sheetTab });
+  const box = slot.querySelector('.msheet');
+  box.dataset.id = openId;
+  box.scrollTop = keep;
+  document.documentElement.classList.add('sheet-open');
+};
+
+const openSheet = id => {
+  if (!store?.all('missions')[id]) return;
+  const wasOpen = !!openId;
+  openId = id;
+  sheetTab = 'steps';
+  if (wasOpen) history.replaceState({ sheet: id }, '');
+  else history.pushState({ sheet: id }, '');
+  paintSheet();
+  document.querySelector('.msheet')?.scrollTo(0, 0);
+};
+
+const shutSheet = (fromHistory = false) => {
+  if (!openId) return;
+  openId = null;
+  paintSheet();
+  if (!fromHistory && history.state?.sheet) history.back();
+};
+
+window.addEventListener('popstate', () => { if (openId) shutSheet(true); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && openId) shutSheet(); });
 
 const showToast = (text, undo = null) => {
   const el = document.getElementById('toast');
@@ -230,6 +277,21 @@ const doStep = (id, i) => {
   if (r?.summary.xp) showToast(t('started', { xp: r.summary.xp }), r.undo);
 };
 
+const doReopen = () => {
+  const r = runAction(s => reopenMission(s, openId, Date.now()));
+  if (r) showToast(t('reopened', { xp: r.summary.xp }), r.undo);
+};
+
+const doQueue = () => {
+  const r = runAction(s => toggleQueue(s, openId, Date.now()));
+  if (r) showToast(r.summary.inQueue ? t('queued') : t('unqueued'), r.undo);
+};
+
+const doUnlock = () => {
+  const r = runAction(s => unlockMission(s, openId));
+  if (r) showToast(t('unlocked'), r.undo);
+};
+
 const doUndo = () => {
   if (!lastUndo) return;
   applyWrites(undoWrites(snapshot(), lastUndo));
@@ -240,8 +302,9 @@ const doUndo = () => {
 setInterval(() => {
   if (view !== 'home' || !store || document.visibilityState !== 'visible') return;
   if (Math.floor(Date.now() / 60000) !== paintedMinute) paint();
-  const c = document.getElementById('clock');
-  if (c && current?.timer) c.textContent = timerClock(current.timer);
+  for (const c of [document.getElementById('clock'), document.getElementById('sheetClock')]) {
+    if (c && current?.timer) c.textContent = timerClock(current.timer);
+  }
 }, 1000);
 
 const render = () => {
@@ -312,6 +375,12 @@ root.addEventListener('click', e => {
   else if (act === 'step') doStep(el.dataset.id, Number(el.dataset.i));
   else if (act === 'undo') doUndo();
   else if (act === 'moreDay') { dayOpen = true; paint(); }
+  else if (act === 'open') openSheet(el.dataset.id);
+  else if (act === 'shut') shutSheet();
+  else if (act === 'tab') { sheetTab = el.dataset.tab; paintSheet(); }
+  else if (act === 'reopen') doReopen();
+  else if (act === 'queue') doQueue();
+  else if (act === 'unlock') doUnlock();
   else if (act === 'warn') { const p = document.getElementById('warnPop'); p.innerHTML = p.innerHTML ? '' : `<p class="pop">${esc(document.getElementById('warnSlot').dataset.text)}</p>`; }
   else if (act === 'changeKey') { sheet = false; draft = { ...draft, repo: config.repo, token: '' }; view = 'step'; step = 1; render(); }
   else if (act === 'signOut') {
