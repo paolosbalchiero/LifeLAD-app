@@ -44,7 +44,7 @@ const STRINGS = {
     signOut: 'Esci da questo dispositivo',
     signOutConfirm: 'Tocca di nuovo per uscire',
     close: 'Chiudi',
-    status: { idle: 'In attesa', ready: 'Aggiornato', offline: 'Senza rete: le modifiche aspettano', auth: 'La chiave non funziona più', conflict: 'Conflitto: riprova', error: 'Errore' },
+    status: { idle: 'In attesa', ready: 'Aggiornato', offline: 'Senza rete', auth: 'La chiave non funziona più', conflict: 'Conflitto: riprova', error: 'Errore' },
     pending: '{n} modifiche in attesa'
   },
   en: {
@@ -92,7 +92,7 @@ const STRINGS = {
     signOut: 'Sign out of this device',
     signOutConfirm: 'Tap again to sign out',
     close: 'Close',
-    status: { idle: 'Waiting', ready: 'Up to date', offline: 'Offline: changes are waiting', auth: 'The key no longer works', conflict: 'Conflict: try again', error: 'Error' },
+    status: { idle: 'Waiting', ready: 'Up to date', offline: 'Offline', auth: 'The key no longer works', conflict: 'Conflict: try again', error: 'Error' },
     pending: '{n} changes waiting'
   }
 };

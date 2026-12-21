@@ -1,4 +1,4 @@
-const VERSION = 'lifelad-v2';
+const VERSION = 'lifelad-v3';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
   './ui/tokens.css', './ui/app.css', './ui/app.js', './ui/i18n.js', './ui/draw.js', './ui/art.js',
