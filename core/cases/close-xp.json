@@ -1,0 +1,16 @@
+[
+  { "note": "regole §3: peso 1 da 15'", "mission": { "type": "free", "mins": 15 }, "expect": 5 },
+  { "note": "peso 2 da 30'", "mission": { "type": "secondaria", "mins": 30 }, "expect": 20 },
+  { "note": "peso 2 da 2 h", "mission": { "type": "secondaria", "mins": 120 }, "expect": 80 },
+  { "note": "peso 3 da 60'", "mission": { "type": "storia", "mins": 60 }, "expect": 60 },
+  { "note": "peso 3 da 10 h: tetto a 120'", "mission": { "type": "storia", "mins": 600 }, "expect": 120 },
+  { "note": "Evento da 60'", "mission": { "type": "evento", "mins": 60 }, "expect": 40 },
+  { "note": "Boss peso 3 da 60'", "mission": { "type": "storia", "mins": 60, "boss": true }, "expect": 120 },
+  { "note": "20' sono 2 quarti (per eccesso)", "mission": { "type": "secondaria", "mins": 20 }, "expect": 20 },
+  { "note": "minimo 5", "mission": { "type": "free", "mins": 5 }, "expect": 5 },
+  { "note": "senza stima: durata tipica del peso 2 (45')", "mission": { "type": "secondaria" }, "expect": 30 },
+  { "note": "senza stima: peso 1 (15')", "mission": { "type": "free", "mins": 0 }, "expect": 5 },
+  { "note": "senza stima: peso 3 (60')", "mission": { "type": "storia" }, "expect": 60 },
+  { "note": "tipo sconosciuto vale peso 2", "mission": {}, "expect": 30 },
+  { "note": "peso esplicito batte il tipo", "mission": { "type": "free", "weight": 3, "mins": 60 }, "expect": 60 }
+]

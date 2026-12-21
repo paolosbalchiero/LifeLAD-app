@@ -1,0 +1,246 @@
+// La schermata Oggi: cosa fare adesso, la giornata proposta e le azioni (Inizia, Ferma, Fatta, passo).
+// Solo funzioni: ricevono lo stato e restituiscono le scritture, che l'interfaccia passa allo store.
+import { calendarDay, gameDay, minuteOfDay, weekStart } from './dates.js';
+import { isBlocked, isDone, isWaitStep, isWaiting, unlockAt } from './missions.js';
+import { flattenLog, activeDays } from './progress.js';
+import { wanted } from './wanted.js';
+import { ladState } from './mood.js';
+import { planDay, linker, RULES } from './planner.js';
+import { closeXp, timerXp, contactLevels, missionContact, START_XP, RUSH_XP, RUSH_WINDOW_MIN, LAD_CONTACTS } from './rules.js';
+import { comboXp, COMBO_WINDOW_MIN } from './xp.js';
+
+const MIN = 60000;
+
+export const newId = (prefix, ms, rand = Math.random) =>
+  prefix + ms.toString(36) + Array.from({ length: 5 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(rand() * 36)]).join('');
+
+const docOf = (state, coll, id) => state[coll]?.[id] ?? null;
+const strip = ({ id, ...data }) => data;
+
+const usable = (m, missions, day, nowMs) => m && !isDone(m, day) && !isBlocked(m, missions, nowMs) && !isWaiting(m);
+
+// Adesso: la missione col timer, poi quella appena toccata su questo dispositivo (pin), poi la coda scritta
+// da Claude per oggi, poi il primo blocco della giornata proposta.
+export const pickNow = ({ missions, game = {}, day, nowMs, plan = [], pin = null }) => {
+  const timer = game.timer;
+  if (timer?.active && timer.missionId && missions[timer.missionId] && !isDone(missions[timer.missionId], day)) {
+    return { id: timer.missionId, source: 'timer' };
+  }
+  if (pin?.day === day && missions[pin.id] && !isDone(missions[pin.id], day) && !isBlocked(missions[pin.id], missions, nowMs)) {
+    return { id: pin.id, source: 'pin' };
+  }
+  const queue = game.queue?.day === day ? (game.queue.ids || []) : [];
+  const q = queue.find(id => usable(missions[id], missions, day, nowMs));
+  if (q) return { id: q, source: 'queue' };
+  const first = plan.filter(i => i.kind === 'main' && i.id).sort((a, b) => a.start - b.start)[0];
+  return first ? { id: first.id, source: 'planner', start: first.start } : null;
+};
+
+export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, nowMs, pin = null, rules = RULES }) => {
+  const day = gameDay(nowMs);
+  const planDayId = calendarDay(nowMs);
+  const nowMin = minuteOfDay(nowMs);
+  const entries = flattenLog(log);
+  const w = wanted(missions, entries, day);
+  const activeToday = activeDays(entries).includes(day);
+  const timer = game.timer?.active ? game.timer : null;
+  const home = Object.values(places).find(p => p.home && p.lat != null);
+  const plan = planDay({
+    missions, day: planDayId, nowMin, nowMs,
+    wantedIds: w.missions,
+    mainId: game.plan?.day === day ? game.plan.missionId || '' : '',
+    weekStoryId: weeks[weekStart(day)]?.story || '',
+    timer: timer && timer.missionId ? { startMin: minuteOfDay(timer.start), missionId: timer.missionId } : null,
+    places, home: home ? { lat: Number(home.lat), lon: Number(home.lon) } : null,
+    hintsDone: game.hints?.day === day ? game.hints.done || [] : [],
+    rules
+  });
+  const now = pickNow({ missions, game, day, nowMs, plan, pin });
+  const queue = game.queue?.day === day
+    ? (game.queue.ids || []).filter(id => id !== now?.id && usable(missions[id], missions, day, nowMs))
+    : [];
+  const events = Object.values(missions)
+    .filter(m => m.type === 'evento' && m.when?.slice(0, 10) === planDayId && !isDone(m, day))
+    .map(m => {
+      const start = Number(m.when.slice(11, 13)) * 60 + Number(m.when.slice(14, 16));
+      return { id: m.id, kind: 'event', start, end: start + (Number(m.mins) || 60) };
+    });
+  const nowBlock = plan.find(i => i.kind === 'main' && i.id === now?.id) ?? null;
+  const items = [...plan.filter(i => i !== nowBlock), ...events]
+    .sort((a, b) => a.start - b.start || (a.kind === 'main' ? -1 : 0));
+  const openBy = Object.fromEntries(LAD_CONTACTS.map(c => [c, 0]));
+  for (const m of Object.values(missions)) {
+    const c = missionContact(m);
+    if (c && !isDone(m, day)) openBy[c] += 1;
+  }
+  const levels = contactLevels(entries);
+  return {
+    day, planDayId, nowMin, now, nowBlock, queue, items, timer,
+    wanted: w, activeToday,
+    lad: ladState({ activeToday, stars: w.stars }),
+    contacts: LAD_CONTACTS.map(c => ({ id: c, ...levels[c], open: openBy[c] }))
+  };
+};
+
+// ---------- azioni ----------
+
+const appendLog = (state, day, added) => {
+  const prev = docOf(state, 'log', day);
+  return { coll: 'log', id: day, data: { ...(prev ? strip(prev) : {}), entries: [...(prev?.entries || []), ...added] } };
+};
+
+const timeEntry = (state, nowMs, rand) => {
+  const tm = state.game?.timer;
+  if (!tm?.active) return null;
+  const mins = Math.floor((nowMs - tm.start) / MIN);
+  if (mins < 1) return { mins, entry: null };
+  const m = tm.missionId && state.missions[tm.missionId];
+  const entry = { id: newId('e', nowMs, rand), t: nowMs, kind: 'time', contact: tm.contact, xp: timerXp(mins), mins, meta: !!tm.meta, label: `${m ? m.title : tm.contact} · ${mins} min` };
+  if (tm.missionId) entry.missionId = tm.missionId;
+  return { mins, entry };
+};
+
+const result = ({ writes, added = [], day, prevMissions = {}, prevTimer, summary }) => ({
+  writes,
+  summary,
+  undo: { day, ids: added.map(e => e.id), missions: prevMissions, timer: prevTimer }
+});
+
+export const stopTimer = (state, nowMs, rand) => {
+  const tm = state.game?.timer;
+  if (!tm?.active) return null;
+  const day = gameDay(nowMs);
+  const te = timeEntry(state, nowMs, rand);
+  const writes = [{ coll: 'game', id: 'timer', data: { active: false }, message: 'Timer fermato' }];
+  const added = te.entry ? [te.entry] : [];
+  if (added.length) writes.push({ ...appendLog(state, day, added), message: `Tempo: ${te.entry.label}` });
+  return result({ writes, added, day, prevTimer: strip(tm), summary: { kind: 'time', mins: te.mins, xp: te.entry?.xp ?? 0 } });
+};
+
+export const startTimer = (state, id, nowMs, rand) => {
+  const m = state.missions[id];
+  const tm = state.game?.timer;
+  if (!m || (tm?.active && tm.missionId === id)) return null;
+  const day = gameDay(nowMs);
+  const writes = [], added = [];
+  if (tm?.active) {
+    const te = timeEntry(state, nowMs, rand);
+    if (te.entry) added.push(te.entry);
+  }
+  writes.push({ coll: 'game', id: 'timer', data: { active: true, contact: m.contact, missionId: id, meta: !!m.meta, start: nowMs }, message: `Timer: ${m.title}` });
+  if (added.length) writes.push({ ...appendLog(state, day, added), message: `Tempo: ${added[0].label}` });
+  return result({ writes, added, day, prevTimer: tm ? strip(tm) : { active: false }, summary: { kind: 'start' } });
+};
+
+// Combo (regole §13): chiusa entro 30 minuti dalla chiusura precedente e legata a una delle missioni della serie.
+const comboPosition = (state, m, nowMs, rules) => {
+  const closes = flattenLog(state.log).filter(e => e.kind === 'mission' && e.t < nowMs).sort((a, b) => b.t - a.t);
+  if (!closes.length || nowMs - closes[0].t > COMBO_WINDOW_MIN * MIN || closes[0].missionId === m.id) return 1;
+  const run = [closes[0]];
+  for (let i = 1; i < closes.length && (run[run.length - 1].combo || 1) >= 2; i++) {
+    if (run[run.length - 1].t - closes[i].t > COMBO_WINDOW_MIN * MIN) break;
+    run.push(closes[i]);
+  }
+  const { links } = linker({ rules, places: state.places || {} });
+  const linked = run.some(e => {
+    const prev = state.missions[e.missionId];
+    return prev && rules.chain.order.some(k => k in links(prev, m));
+  });
+  return linked ? (closes[0].combo || 1) + 1 : 1;
+};
+
+export const closeMission = (state, id, nowMs, { rand, rules = RULES } = {}) => {
+  const { missions } = state;
+  const m = missions[id];
+  const day = gameDay(nowMs);
+  if (!m || isDone(m, day) || isBlocked(m, missions, nowMs)) return null;
+  const writes = [], added = [], prevMissions = { [id]: strip(m) };
+  const tm = state.game?.timer;
+  let prevTimer;
+  if (tm?.active && tm.missionId === id) {
+    const te = timeEntry(state, nowMs, rand);
+    if (te.entry) added.push(te.entry);
+    prevTimer = strip(tm);
+    writes.push({ coll: 'game', id: 'timer', data: { active: false }, message: 'Timer fermato' });
+  }
+  const xp = closeXp(m);
+  const entry = { id: newId('e', nowMs, rand), t: nowMs + 1, kind: 'mission', contact: m.contact, xp, missionId: id, meta: !!m.meta, label: m.title };
+  const pos = comboPosition(state, m, nowMs, rules);
+  if (pos >= 2) entry.combo = pos;
+  added.push(entry);
+  let bonus = 0;
+  if (pos >= 2) {
+    const c = comboXp(pos);
+    added.push({ id: newId('e', nowMs + 2, rand), t: nowMs + 2, kind: 'bonus', tag: 'combo', missionId: id, contact: m.contact, xp: c, label: `Combo ${pos}: ${m.title}` });
+    bonus += c;
+  }
+  const ua = unlockAt(m, missions);
+  if (m.rush && ua && nowMs - ua <= RUSH_WINDOW_MIN * MIN) {
+    added.push({ id: newId('e', nowMs + 3, rand), t: nowMs + 3, kind: 'bonus', tag: 'rush', missionId: id, contact: m.contact, xp: RUSH_XP, label: `Al volo: ${m.title}` });
+    bonus += RUSH_XP;
+  }
+  const next = m.repeat ? { ...strip(m), lastDone: day } : m.again ? { ...strip(m), lastRun: nowMs } : { ...strip(m), status: 'done', doneAt: nowMs };
+  writes.push({ coll: 'missions', id, data: next, message: `Chiusa: ${m.title}` });
+  if (Array.isArray(m.spawn)) {
+    const lab = new Date(nowMs).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'Europe/Rome' });
+    m.spawn.forEach((tp, k) => {
+      if (!tp?.title) return;
+      const sid = newId('m', nowMs + k, rand);
+      prevMissions[sid] = null;
+      writes.push({ coll: 'missions', id: sid, message: `Nuova: ${tp.title}`, data: {
+        title: `${tp.title} · ${lab}`, contact: tp.contact || m.contact, type: tp.type || 'secondaria', energy: tp.energy || 1, mins: tp.mins || 15,
+        ctx: tp.ctx || m.ctx || [], story: tp.story || m.story || '', steps: (tp.steps || []).map(s => ({ ...s, done: false })), notes: tp.notes || '',
+        rush: !!tp.rush, spawn: tp.spawn || null, unlockTs: nowMs + (Number(tp.after) || 0) * MIN, spawnedBy: id,
+        status: 'open', repeat: '', due: '', when: '', people: '', prereqId: '', prereqText: '', boss: false, meta: false, createdAt: nowMs + k
+      } });
+    });
+  }
+  if (m.cycle) {
+    const cyc = Object.values(missions).filter(x => x.cycle === m.cycle);
+    if (cyc.every(x => x.id === id || x.status === 'done')) {
+      for (const x of cyc) {
+        if (x.id !== id) prevMissions[x.id] = strip(x);
+        const base = x.id === id ? next : strip(x);
+        writes.push({ coll: 'missions', id: x.id, data: { ...base, status: 'open', doneAt: null }, message: `Riaperta: ${x.title}` });
+      }
+    }
+  }
+  writes.push({ ...appendLog(state, day, added), message: `Chiusa: ${m.title} +${xp + bonus} XP` });
+  return result({ writes, added, day, prevMissions, prevTimer, summary: { kind: 'close', xp: xp + bonus + (added[0].kind === 'time' ? added[0].xp : 0), close: xp, combo: pos >= 2 ? pos : 0, contact: missionContact(m) } });
+};
+
+export const toggleStep = (state, id, index, nowMs, rand) => {
+  const m = state.missions[id];
+  const steps = (m?.steps || []).map(s => ({ ...s }));
+  if (!steps[index]) return null;
+  const day = gameDay(nowMs);
+  steps[index].done = !steps[index].done;
+  if (steps[index].done) steps[index].doneAt = nowMs;
+  const writes = [{ coll: 'missions', id, data: { ...strip(m), steps }, message: `${steps[index].done ? 'Passo fatto' : 'Passo riaperto'}: ${steps[index].t}` }];
+  const added = [];
+  if (steps[index].done && !isWaitStep(steps[index])) {
+    const started = (docOf(state, 'log', day)?.entries || []).some(e => e.kind === 'bonus' && e.tag === 'start' && e.missionId === id);
+    if (!started) added.push({ id: newId('e', nowMs, rand), t: nowMs, kind: 'bonus', tag: 'start', missionId: id, contact: m.contact, xp: START_XP, label: `Partito: ${m.title}` });
+  }
+  if (added.length) writes.push({ ...appendLog(state, day, added), message: `Partito: ${m.title}` });
+  return result({ writes, added, day, prevMissions: { [id]: strip(m) }, summary: { kind: 'step', xp: added.length ? START_XP : 0 } });
+};
+
+// Annulla: rimette le missioni com'erano, toglie dal registro solo le voci aggiunte, ripristina il timer.
+export const undoWrites = (state, undo) => {
+  const writes = [];
+  for (const [id, data] of Object.entries(undo.missions || {})) {
+    writes.push(data ? { coll: 'missions', id, op: 'set', data, message: `Annullato: ${data.title}` } : { coll: 'missions', id, op: 'delete', message: 'Annullata missione nuova' });
+  }
+  if (undo.ids?.length) {
+    const doc = docOf(state, 'log', undo.day);
+    if (doc) {
+      const entries = (doc.entries || []).filter(e => !undo.ids.includes(e.id));
+      writes.push(entries.length
+        ? { coll: 'log', id: undo.day, op: 'set', data: { ...strip(doc), entries }, message: 'Annullato nel registro' }
+        : { coll: 'log', id: undo.day, op: 'delete', message: 'Annullato nel registro' });
+    }
+  }
+  if (undo.timer !== undefined && undo.timer !== null) writes.push({ coll: 'game', id: 'timer', op: 'set', data: undo.timer, message: 'Timer ripristinato' });
+  return writes;
+};

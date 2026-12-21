@@ -46,6 +46,35 @@ const windows = (m, startMin) => {
   return [[1140, 1380], [startMin, DAY_END]];
 };
 
+export const linker = ({ rules = RULES, places = {} } = {}) => {
+  const isSession = m => (m.ctx || []).includes('session') || (rules.sessionContacts.includes(m.contact) && m.type !== 'free');
+  const locate = m => {
+    const p = m.placeId && places[m.placeId];
+    if (p && p.lat != null) return { lat: Number(p.lat), lon: Number(p.lon) };
+    return m.lat != null && m.lon != null ? { lat: Number(m.lat), lon: Number(m.lon) } : null;
+  };
+  const links = (a, x) => {
+    const out = {};
+    const ap = splitNames(a.people).map(n => n.toLowerCase());
+    const person = splitNames(x.people).find(n => ap.includes(n.toLowerCase()));
+    if (person) out.people = person;
+    const shared = (x.ctx || []).find(k => (a.ctx || []).includes(k)) || (x.ctx || []).find(k => k === 'session' && isSession(a));
+    if (shared) out.ctx = shared;
+    if (a.story && x.story === a.story) out.story = a.story;
+    if (rules.chain.zoneMin) {
+      const la = locate(a), lx = locate(x);
+      if (la && lx) {
+        const km = distanceKm(la, lx);
+        const minutes = km < 0.05 ? 0 : walkMinutes(km);
+        if (minutes <= rules.chain.zoneMin) out.place = minutes;
+      }
+    }
+    return out;
+  };
+  const score = l => Object.keys(l).reduce((s, k) => s + (rules.chain.weights[k] || 0), 0);
+  return { isSession, locate, links, score };
+};
+
 export const planDay = ({
   missions, day, nowMin, nowMs, wantedIds = [], mainId = '', weekStoryId = '', timer = null,
   places = {}, home = null, hintsDone = [], rules = RULES
@@ -76,12 +105,7 @@ export const planDay = ({
   const hintOk = id => !hintsDone.includes(id);
   const xpHints = new Set();
   const awardable = id => hintOk(id) && !xpHints.has(id) && (xpHints.add(id), true);
-  const isSession = m => (m.ctx || []).includes('session') || (rules.sessionContacts.includes(m.contact) && m.type !== 'free');
-  const locate = m => {
-    const p = m.placeId && places[m.placeId];
-    if (p && p.lat != null) return { lat: Number(p.lat), lon: Number(p.lon) };
-    return m.lat != null && m.lon != null ? { lat: Number(m.lat), lon: Number(m.lon) } : null;
-  };
+  const { isSession, locate, links, score } = linker({ rules, places });
   const walkFor = m => {
     if (rules.walk === 'always') return rules.walkFixed;
     const loc = locate(m);
@@ -93,25 +117,6 @@ export const planDay = ({
     }
     return (m.ctx || []).includes('fuori') ? rules.walkFixed : 0;
   };
-  const links = (a, x) => {
-    const out = {};
-    const ap = splitNames(a.people).map(n => n.toLowerCase());
-    const person = splitNames(x.people).find(n => ap.includes(n.toLowerCase()));
-    if (person) out.people = person;
-    const shared = (x.ctx || []).find(k => (a.ctx || []).includes(k)) || (x.ctx || []).find(k => k === 'session' && isSession(a));
-    if (shared) out.ctx = shared;
-    if (a.story && x.story === a.story) out.story = a.story;
-    if (rules.chain.zoneMin) {
-      const la = locate(a), lx = locate(x);
-      if (la && lx) {
-        const km = distanceKm(la, lx);
-        const minutes = km < 0.05 ? 0 : walkMinutes(km);
-        if (minutes <= rules.chain.zoneMin) out.place = minutes;
-      }
-    }
-    return out;
-  };
-  const score = l => Object.keys(l).reduce((s, k) => s + (rules.chain.weights[k] || 0), 0);
   const wanted = new Set(wantedIds);
   const open = all.filter(m => !isDone(m, day));
   const cand = open.filter(m => !m.sos && m.type !== 'evento' && !isBlocked(m, missions, nowMs) && !used.has(m.id) && !isWaiting(m));

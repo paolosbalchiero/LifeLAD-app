@@ -27,3 +27,13 @@ test('matches stato.json from the private data', { skip: !dir || !existsSync(joi
     assert.deepEqual(p.contacts[c], { xp: x.xp, minutes: x.minuti_in_sessione, level: x.livello, inLevel: x.xp_nel_livello, toNext: x.xp_per_il_prossimo }, c);
   }
 });
+
+import { contactLevels, buildToday } from '../core/index.js';
+
+test('buildToday runs on the real data', { skip: !dir || !existsSync(join(dir ?? '', 'stato.json')) }, () => {
+  const withId = o => Object.fromEntries(Object.entries(o).map(([id, d]) => [id, { ...d, id }]));
+  const t = buildToday({ missions: withId(docs('missions')), log: docs('log'), game: docs('game'), weeks: docs('weeks'), places: docs('places'), nowMs: Date.parse('2026-12-21T10:30:00+01:00') });
+  assert.ok(t.now && t.items.every(i => i.id || i.hint), 'there is something to do now, every row has an id');
+  assert.ok(t.items.length > 0);
+  assert.equal(t.contacts.length, 8);
+});

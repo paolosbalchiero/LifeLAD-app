@@ -1,0 +1,15 @@
+[
+  { "mission": { "contact": "palco" }, "expect": "live" },
+  { "mission": { "contact": "agenzia" }, "expect": "lavoro" },
+  { "mission": { "contact": "banca" }, "expect": "soldi" },
+  { "mission": { "contact": "banca", "story": "Lavoro" }, "expect": "lavoro" },
+  { "mission": { "contact": "banca", "story": "EP" }, "expect": "studio" },
+  { "mission": { "contact": "palestra" }, "expect": "salute" },
+  { "mission": { "contact": "safehouse" }, "expect": "casa" },
+  { "mission": { "contact": "officina" }, "expect": "making" },
+  { "mission": { "contact": "crew" }, "expect": "persone" },
+  { "mission": { "contact": "studio" }, "expect": "studio" },
+  { "mission": { "contact": "live" }, "expect": "live" },
+  { "mission": { "contact": "soldi", "story": "Lavoro" }, "expect": "lavoro" },
+  { "mission": { "contact": "salutee" }, "expect": null }
+]
