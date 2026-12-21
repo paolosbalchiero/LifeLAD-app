@@ -1,0 +1,17 @@
+{
+  "today": "2026-12-21",
+  "missions": {
+    "late": { "id": "late", "status": "open", "due": "2026-12-15" },
+    "lateStarted": { "id": "lateStarted", "status": "open", "due": "2026-12-18", "steps": [{ "t": "x", "done": true }] },
+    "soon": { "id": "soon", "status": "open", "due": "2026-12-22" },
+    "soonStep": { "id": "soonStep", "status": "open", "due": "2026-12-22", "steps": [{ "t": "a", "done": true }] },
+    "soonWaitStep": { "id": "soonWaitStep", "status": "open", "due": "2026-12-21", "steps": [{ "t": "a", "done": true, "wait": true }] },
+    "soonTimer": { "id": "soonTimer", "status": "open", "due": "2026-12-21" },
+    "far": { "id": "far", "status": "open", "due": "2026-12-30" },
+    "done": { "id": "done", "status": "done", "due": "2026-12-10" },
+    "repeat": { "id": "repeat", "status": "open", "due": "2026-12-10", "repeat": "daily" },
+    "nodue": { "id": "nodue", "status": "open" }
+  },
+  "log": [{ "kind": "time", "missionId": "soonTimer", "mins": 20 }],
+  "expect": { "stars": 4, "missions": ["late", "lateStarted", "soonWaitStep", "soon"], "priority": true }
+}

@@ -1,0 +1,47 @@
+@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-Variable.ttf"); font-weight: 100 1000; font-display: swap; }
+@font-face { font-family: "DM Mono"; src: url("../fonts/DMMono-Medium.ttf"); font-weight: 500; font-display: swap; }
+
+:root {
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, monospace;
+  --background: #FFFFFF;
+  --ink: #141518;
+  --secondary-ink: #5A5D66;
+  --neutral: #F0EFEB;
+  --line: #E4E3DE;
+  --active-pill: #FFFFFF;
+  --yellow: #FFC21A;
+  --red: #F2392C;
+  --warning-container: #FFF1C7;
+  --warning-ink: #5C3D00;
+  --musica-container: #FFD9C2; --musica-on: #7A3208; --musica-mark: #FF5B14;
+  --making-container: #C2EEF7; --making-on: #0A4553; --making-mark: #0FA3C2;
+  --doveri-container: #DCDDFB; --doveri-on: #2B2E80; --doveri-mark: #5B5FE0;
+  --cura-container: #B4EFC9; --cura-on: #0A4A2A; --cura-mark: #17B35A;
+  --persone-container: #FBD3EA; --persone-on: #7A1450; --persone-mark: #E0358F;
+  --radius-tag: 6px;
+  --radius-small: 12px;
+  --radius-card: 18px;
+  --radius-large-card: 22px;
+  --radius-pill: 999px;
+  --screen-side: 18px;
+  --card-padding: 14px;
+  --button-height: 52px;
+  --min-touch-target: 44px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #16171A;
+    --ink: #F4F4F2;
+    --secondary-ink: #9A9CA3;
+    --neutral: #26272B;
+    --line: #3A3B40;
+    --active-pill: #3A3B41;
+    --musica-container: #5A2A12; --musica-on: #FFD9C2;
+    --making-container: #0D4350; --making-on: #C2EEF7;
+    --doveri-container: #2E3070; --doveri-on: #DCDDFB;
+    --cura-container: #0F4A2C; --cura-on: #B4EFC9;
+    --persone-container: #5C1840; --persone-on: #FBD3EA;
+  }
+}

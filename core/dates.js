@@ -20,3 +20,11 @@ export const weekStart = day => {
 };
 
 export const weekEnd = day => addDays(weekStart(day), 6);
+
+export const gameDay = (ms, { timeZone = 'Europe/Rome', endHour = 5 } = {}) => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23'
+  }).formatToParts(new Date(ms)).map(p => [p.type, p.value]));
+  const day = `${parts.year}-${parts.month}-${parts.day}`;
+  return Number(parts.hour) < endHour ? addDays(day, -1) : day;
+};

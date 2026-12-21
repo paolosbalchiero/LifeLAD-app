@@ -1,0 +1,30 @@
+const VERSION = 'lifelad-v1';
+const SHELL = [
+  './', './index.html', './manifest.webmanifest',
+  './ui/tokens.css', './ui/app.css', './ui/app.js', './ui/i18n.js', './ui/draw.js', './ui/art.js',
+  './store/index.js', './store/store.js', './store/github.js', './store/jsonl.js',
+  './core/index.js', './core/contacts.js', './core/dates.js', './core/xp.js', './core/progress.js', './core/wanted.js', './core/mood.js',
+  './fonts/DMSans-Variable.ttf', './fonts/DMMono-Medium.ttf',
+  './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
+];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  e.respondWith(caches.open(VERSION).then(async cache => {
+    const cached = await cache.match(e.request, { ignoreSearch: true });
+    const fresh = fetch(e.request).then(res => {
+      if (res.ok) cache.put(e.request, res.clone());
+      return res;
+    }).catch(() => cached);
+    return cached || fresh;
+  }));
+});

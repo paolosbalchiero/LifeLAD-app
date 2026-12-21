@@ -32,3 +32,18 @@ test('progress', () => {
   const p = cases('progress');
   for (const c of p.cases) assert.deepEqual(pick(progress(p.log, c.today, p.spend), c.expect), c.expect, c.today);
 });
+
+import { wanted, gameDay, ladState } from '../core/index.js';
+
+test('wanted', () => {
+  const c = cases('wanted');
+  assert.deepEqual(wanted(c.missions, c.log, c.today), c.expect);
+});
+
+test('gameDay ends at 5 in Rome', () => {
+  for (const c of cases('game-day')) assert.equal(gameDay(Date.parse(c.iso)), c.expect, c.iso);
+});
+
+test('ladState', () => {
+  for (const c of cases('lad-state')) assert.equal(ladState(c.in), c.expect, JSON.stringify(c.in));
+});
