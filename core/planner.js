@@ -9,6 +9,7 @@ export const ROUTINE = ['h2', 'h3'];
 
 export const LEGACY_RULES = {
   sessionContacts: ['studio', 'palco'],
+  maxBlocks: MAX_BLOCKS, chainsCountMinutes: false,
   walk: 'always', walkFixed: 20, walkMax: Infinity, walkNeedsHint: true,
   duringMax: () => 1,
   pauseAfter: 'session', pauseNeedsHint: true,
@@ -17,6 +18,7 @@ export const LEGACY_RULES = {
 
 export const RULES = {
   sessionContacts: ['studio', 'palco', 'live'],
+  maxBlocks: Infinity, chainsCountMinutes: true,
   walk: 'outside', walkFixed: 20, walkMax: 45, walkNeedsHint: false,
   duringMax: dur => dur >= 60 ? 2 : 1,
   pauseAfter: 'long', pauseNeedsHint: false,
@@ -124,7 +126,7 @@ export const planDay = ({
   const companionsUsed = new Set();
   for (const m of cand) {
     if (used.has(m.id)) continue;
-    if (items.length >= MAX_BLOCKS || total >= MAX_MINUTES) break;
+    if (items.length >= rules.maxBlocks || total >= MAX_MINUTES) break;
     if (m.type === 'free' && prio(m) > 3 && items.filter(x => missions[x.id]?.type === 'free').length >= MAX_QUICK) continue;
     const chunk = chunkOf(m);
     if (chunk?.waiting) continue;
@@ -181,12 +183,14 @@ export const planDay = ({
       const full = Number(x.mins) || DURATION[x.type];
       if (full > limit) continue;
       const len = Math.min(limit, Number(x.mins) || DURATION[x.type] || 30);
+      if (rules.chainsCountMinutes && total + len > MAX_MINUTES) break;
       if (!free(cur, cur + len)) break;
       busy.push([cur, cur + len]);
       items.push({ id: x.id, kind: 'chain', start: cur, end: cur + len, parent: m.id, link: { kind, value: l[kind] }, combo: linked + 2 });
       used.add(x.id);
       cur += len;
       linked += 1;
+      if (rules.chainsCountMinutes) total += len;
     }
     busy.push([cur, cur + 15]);
   }

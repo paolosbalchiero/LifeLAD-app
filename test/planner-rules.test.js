@@ -99,3 +99,12 @@ test('chains: person beats place beats context; weak links stop at two and 25 mi
 test('combo XP grows with the position in the chain', () => {
   assert.deepEqual([1, 2, 3, 4, 5].map(comboXp), [0, 10, 20, 30, 30]);
 });
+
+test('the day is capped by minutes, chains included, not by the number of blocks', () => {
+  const list = [{ id: 'm', type: 'storia', contact: 'crew', energy: 3, mins: 30, people: 'Mario' }];
+  for (let i = 0; i < 30; i++) list.push({ id: `r${i}`, type: 'secondaria', contact: 'safehouse', energy: i % 3 + 1, mins: 20, people: i % 2 ? 'Mario' : 'Koopa' });
+  const items = plan(list).filter(i => i.kind === 'main' || i.kind === 'chain');
+  const minutes = items.reduce((s, i) => s + (i.end - i.start), 0);
+  assert.ok(items.length > 9, `blocchi ${items.length}`);
+  assert.ok(minutes <= 330, `minuti ${minutes}`);
+});
