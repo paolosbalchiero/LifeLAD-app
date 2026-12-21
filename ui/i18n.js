@@ -98,7 +98,7 @@ const STRINGS = {
 };
 
 const KEY = 'lifelad.lang';
-let current = localStorage.getItem(KEY) || (navigator.language?.startsWith('it') ? 'it' : 'en');
+let current = localStorage.getItem(KEY) || 'it';
 
 export const lang = () => current;
 export const setLang = l => { current = l; localStorage.setItem(KEY, l); document.documentElement.lang = l; };
