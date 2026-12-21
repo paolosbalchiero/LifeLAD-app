@@ -155,7 +155,7 @@ input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 .play { width: var(--min-touch-target); height: var(--min-touch-target); border-radius: 50%; background: var(--neutral); display: inline-flex; align-items: center; justify-content: center; margin-top: -6px; }
 .play .gl { width: 18px; height: 18px; }
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.tile { background: var(--c); color: var(--o); border-radius: var(--radius-small); padding: 8px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tile { text-align: left; background: var(--c); color: var(--o); border-radius: var(--radius-small); padding: 8px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .tn { font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lv { font-size: 10px; }
 .lbar { height: 5px; border-radius: 9px; background: color-mix(in srgb, currentColor 18%, transparent); overflow: hidden; }
@@ -261,4 +261,66 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
   .msheet-veil { background: rgb(0 0 0 / .12); align-items: stretch; justify-content: flex-end; }
   .msheet { max-width: 480px; max-height: none; height: 100dvh; border-radius: 0; padding: 18px 20px 30px; box-shadow: -12px 0 30px rgb(0 0 0 / .08); }
   .grab { display: none; }
+}
+
+/* ---------- Missioni (tavola 6, A con "manca 1") ---------- */
+.head[hidden] { display: none; }
+.mis { display: flex; flex-direction: column; gap: 14px; }
+#mtop { display: flex; flex-direction: column; gap: 14px; }
+.mhead { display: flex; flex-direction: column; gap: 4px; }
+.mhead h1, .chead h1 { font-size: 28px; font-weight: 900; line-height: 1.05; }
+.hexrow { display: flex; gap: 2px; flex-wrap: wrap; }
+.hexrow svg { width: 13px; height: 13px; }
+.hexrow .d path { fill: var(--o); }
+.hexrow .t path { fill: none; stroke: var(--o); stroke-width: 2.2; opacity: .4; }
+.scard { background: var(--c); color: var(--o); border-radius: var(--radius-card); padding: 12px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; text-align: left; }
+.scard.small { padding: 9px 10px; gap: 4px; min-width: 0; }
+.scard.small .sname b { font-size: 13px; }
+.scard.small .hexrow svg { width: 10px; height: 10px; }
+.scard.small .tag { font-size: 11px; }
+.srow1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.srow1 .mono { white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
+.wst { display: inline-flex; margin-right: 3px; }
+.wst .star { width: 9px; height: 9px; }
+.sname { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.sname b { font-size: 17px; font-weight: 800; line-height: 1.2; }
+.sprog { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.left { font-family: var(--font-mono); font-size: 11px; font-weight: 500; background: var(--o); color: var(--c); border-radius: var(--radius-tag); padding: 2px 7px; white-space: nowrap; }
+.snext { text-align: left; display: flex; flex-direction: column; gap: 1px; background: color-mix(in srgb, var(--background) 55%, transparent); border-radius: var(--radius-small); padding: 8px 10px; margin-top: 2px; min-height: var(--min-touch-target); }
+@media (prefers-color-scheme: dark) { .snext { background: color-mix(in srgb, #000 22%, transparent); } }
+.snext b { font-size: 14px; line-height: 1.25; }
+.sgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.more { align-self: flex-start; min-height: 40px; padding: 0 14px; border-radius: var(--radius-pill); background: var(--neutral); font-weight: 700; font-size: 13px; }
+.tile .lv { font-size: 10px; }
+.mrow { display: grid; grid-template-columns: 6px 1fr auto; gap: 10px; align-items: center; padding: 4px 0; cursor: pointer; }
+.mbar { align-self: stretch; border-radius: 9px; background: var(--k); min-height: 36px; }
+.mrow.lock .mbar, .mrow.closed .mbar { opacity: .35; }
+.mrow.closed .mc b { color: var(--secondary-ink); text-decoration: line-through; }
+.mc { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mc b { font-size: 14px; line-height: 1.25; display: flex; align-items: baseline; }
+.mc .meta { color: var(--secondary-ink); }
+.lk { display: flex; align-items: center; gap: 4px; color: var(--secondary-ink); }
+.lk .gl { width: 13px; height: 13px; flex: none; }
+.mrow .play { margin-top: 0; }
+.search { display: flex; gap: 10px; align-items: center; height: var(--button-height); border: 1px solid var(--line); border-radius: var(--radius-small); padding: 0 14px; }
+.search .gl { width: 18px; height: 18px; flex: none; color: var(--secondary-ink); }
+.search input { border: 0; height: 100%; padding: 0; font: 500 16px var(--font-sans); background: none; }
+.search input:focus { outline: none; }
+.search:focus-within { outline: 2px solid var(--ink); outline-offset: 1px; }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.res:empty { display: none; }
+.mtopbar { display: flex; align-items: center; }
+.chead { display: flex; align-items: center; gap: 12px; background: var(--c); color: var(--o); border-radius: var(--radius-large-card); padding: 12px; }
+.chead .mono { color: var(--o); }
+.tag.tc { color: var(--o); }
+@media (prefers-color-scheme: dark) { .scard .tc, .tile .tn, .dayline .tc { color: var(--o); } }
+@media (min-width: 900px) {
+  .body.mis:not(.cpage) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto min-content min-content min-content min-content 1fr; gap: 0 30px; align-items: start; max-width: 1180px; }
+  .body.mis:not(.cpage) #mtop { display: contents; }
+  .body.mis:not(.cpage) .mhead { grid-column: 1 / -1; margin-bottom: 14px; }
+  .body.mis:not(.cpage) .mov { grid-column: 1; grid-row: 2 / 7; }
+  .body.mis:not(.cpage) .stl, .body.mis:not(.cpage) .con, .body.mis:not(.cpage) #msearch, .body.mis:not(.cpage) #mres { grid-column: 2; margin-bottom: 14px; }
+  .body.cpage #mtop { display: block; columns: 2; column-gap: 30px; max-width: 1180px; }
+  .body.cpage #mtop > * { break-inside: avoid; margin-bottom: 16px; }
+  .body.cpage .mtopbar, .body.cpage .chead { column-span: all; }
 }

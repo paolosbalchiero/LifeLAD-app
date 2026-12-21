@@ -1,10 +1,10 @@
-const VERSION = 'lifelad-v5';
+const VERSION = 'lifelad-v6';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
-  './ui/tokens.css', './ui/app.css', './ui/app.js', './ui/i18n.js', './ui/draw.js', './ui/art.js', './ui/today.js', './ui/sheet.js',
+  './ui/tokens.css', './ui/app.css', './ui/app.js', './ui/i18n.js', './ui/draw.js', './ui/art.js', './ui/today.js', './ui/sheet.js', './ui/missions.js',
   './store/index.js', './store/store.js', './store/github.js', './store/jsonl.js',
   './core/index.js', './core/contacts.js', './core/dates.js', './core/xp.js', './core/progress.js', './core/wanted.js', './core/mood.js',
-  './core/missions.js', './core/planner.js', './core/rules.js', './core/today.js', './core/mission.js',
+  './core/missions.js', './core/planner.js', './core/rules.js', './core/today.js', './core/mission.js', './core/board.js',
   './fonts/DMSans-Variable.ttf', './fonts/DMMono-Medium.ttf',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
 ];

@@ -126,15 +126,16 @@ export const queueSection = (today, missions) => {
 };
 
 export const contactTiles = contacts => `<section><div class="sech"><h3>${t('contacts')}</h3></div><div class="tiles">${contacts.map(c =>
-  `<div class="tile fam-${FAMILY[c.id]}" aria-label="${esc(t('tileLabel', { name: t(`contact.${c.id}`), lv: c.level, n: c.open, xp: c.inLevel, need: c.toNext }))}">
+  `<button class="tile fam-${FAMILY[c.id]}" data-act="contact" data-c="${c.id}" aria-label="${esc(t('tileLabel', { name: t(`contact.${c.id}`), lv: c.level, n: c.open, xp: c.inLevel, need: c.toNext }))}">
     <span class="tn">${icon(c.id, 'ic s13')}${esc(t(`contact.${c.id}`))}</span>
     <span class="mono lv">Lv ${c.level} · ${c.open}</span>
     <span class="lbar"><i style="width:${Math.round(100 * c.inLevel / c.toNext)}%"></i></span>
-  </div>`).join('')}</div></section>`;
+  </button>`).join('')}</div></section>`;
 
 export const wantedLine = w => w.stars ? `<p class="wanted"><span class="stars" aria-hidden="true">${glyph.star.repeat(w.stars)}</span><span class="mono muted">${t('wanted')} · ${t('missionsN', { n: w.missions.length })}${w.priority ? ' · ' + t('firstThese') : ''}</span></p>` : '';
 
 export const dayTitle = day => new Date(`${day}T12:00:00`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'long', day: 'numeric' }).replace(/^\w/, c => c.toUpperCase());
 
 const NAV = ['today', 'missions', 'agenda', 'map'];
-export const navItems = cls => NAV.map((k, i) => `<button class="${cls}${i === 0 ? ' on' : ''}"${i ? ' disabled aria-disabled="true"' : ' aria-current="page"'}><svg class="nh" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg><span>${t(`nav.${k}`)}</span></button>`).join('');
+const READY = ['today', 'missions'];
+export const navItems = (cls, active = 'today') => NAV.map(k => `<button class="${cls}${k === active ? ' on' : ''}"${!READY.includes(k) ? ' disabled aria-disabled="true"' : k === active ? ' aria-current="page" data-act="nav" data-tab="' + k + '"' : ' data-act="nav" data-tab="' + k + '"'}><svg class="nh" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg><span>${t(`nav.${k}`)}</span></button>`).join('');

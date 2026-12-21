@@ -1,4 +1,6 @@
 import { createGitHub, createStore, GitHubError } from '../store/index.js';
+import { missionsBoard, contactBoard, findMissions, FAMILY } from '../core/index.js';
+import { missionsTop, searchBox, results, contactPage } from './missions.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, toggleQueue, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
@@ -34,6 +36,14 @@ let paintedMinute = -1;
 let dayOpen = false;
 let openId = null;
 let sheetTab = 'steps';
+let tab = 'today';
+let contactId = null;
+let query = '';
+let filters = {};
+let resLimit = 30;
+let stillOpen = false;
+let showClosed = false;
+let openStories = new Set();
 const PIN_KEY = 'lifelad.pin';
 const getPin = () => JSON.parse(localStorage.getItem(PIN_KEY) || 'null');
 const setPin = id => localStorage.setItem(PIN_KEY, JSON.stringify({ day: gameDay(Date.now()), id }));
@@ -103,16 +113,16 @@ const screens = {
   </section>`,
 
   home: () => `<div class="home">
-    <aside class="side"><div id="sideLad" class="sidelad"></div><nav class="sidenav" aria-label="LifeLAD">${navItems('si')}</nav><span class="mono small muted sidefoot" id="sideData"></span></aside>
+    <aside class="side"><div id="sideLad" class="sidelad"></div><nav class="sidenav" aria-label="LifeLAD">${navItems('si', tab)}</nav><span class="mono small muted sidefoot" id="sideData"></span></aside>
     <section class="main">
       <div class="top"><span class="mono small muted" id="dataAt"></span>
         <span><span id="warnSlot"></span><button class="iconbtn" data-act="settings" aria-label="${t('settings')}">${glyph.gear}</button></span></div>
       <div id="warnPop"></div>
-      <div class="head"><button id="ladSlot" class="ladbtn" data-act="replay" aria-label="Lad"></button><div><h1 id="day"></h1><div id="wantedSlot"></div></div></div>
+      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="replay" aria-label="Lad"></button><div><h1 id="day"></h1><div id="wantedSlot"></div></div></div>
       <p class="mono small muted status" id="status"></p>
-      <div id="body" class="body"></div>
+      <div id="body" class="body${tab === 'today' ? '' : ' mis'}"></div>
     </section>
-    <nav class="pillnav" aria-label="LifeLAD">${navItems('ni')}</nav>
+    <nav class="pillnav" aria-label="LifeLAD">${navItems('ni', tab)}</nav>
     <div id="sheetSlot"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>${sheet ? settingsSheet() : ''}`
@@ -170,9 +180,11 @@ const paint = () => {
   $('day').textContent = dayTitle(today.day);
   $('wantedSlot').innerHTML = wantedLine(today.wanted);
   const nowM = today.now ? missions[today.now.id] : null;
-  $('body').innerHTML = `<div class="colnow">${nowCard(nowM, { day: today.day, timer: today.timer })}${queueSection(today, missions)}</div>
+  if (tab === 'today') {
+    $('body').innerHTML = `<div class="colnow">${nowCard(nowM, { day: today.day, timer: today.timer })}${queueSection(today, missions)}</div>
     <div class="colday">${daySection(today, missions, claudeUrl(), dayOpen)}</div>
     <div class="colcon">${contactTiles(today.contacts)}</div>`;
+  } else paintMissions(today);
   paintSheet();
   const small = ladHtml(64, today);
   if (small.key !== shownLad) {
@@ -180,6 +192,60 @@ const paint = () => {
     $('sideLad').innerHTML = ladHtml(56, today).html;
     shownLad = small.key;
   }
+};
+
+const rowCtx = today => ({ day: today.day, missions: store.all('missions'), nowMs: Date.now(), wanted: new Set(today.wanted.missions), openStories });
+
+const paintResults = () => {
+  const out = document.getElementById('mres');
+  if (!out || !current) return;
+  const asked = !!(query.trim() || filters.blocked || filters.repeat || filters.done);
+  const ids = asked ? findMissions(snapshot(), Date.now(), { q: query, ...filters }) : [];
+  out.innerHTML = results(ids, rowCtx(current), { limit: resLimit, asked });
+};
+
+const paintSearch = () => {
+  const box = document.getElementById('msearch');
+  if (!box) return;
+  box.innerHTML = searchBox(missionsBoard(snapshot(), Date.now()), filters);
+  const q = document.getElementById('q');
+  q.value = query;
+  q.addEventListener('input', () => { query = q.value; resLimit = 30; paintResults(); });
+};
+
+const paintMissions = today => {
+  const body = document.getElementById('body');
+  const key = contactId || '*';
+  if (body.dataset.k !== key) {
+    body.dataset.k = key;
+    body.classList.toggle('cpage', !!contactId);
+    body.innerHTML = contactId ? '<div id="mtop"></div>' : '<div id="mtop"></div><div id="msearch"></div><div id="mres" class="blk res"></div>';
+    if (!contactId) paintSearch();
+  }
+  const st = snapshot(), now = Date.now();
+  const ctx = rowCtx(today);
+  document.getElementById('mtop').innerHTML = contactId
+    ? contactPage(contactBoard(st, contactId, now), ctx, { showClosed, family: FAMILY[contactId] })
+    : missionsTop(missionsBoard(st, now), ctx, { stillOpen });
+  if (!contactId) paintResults();
+};
+
+const goTab = next => {
+  if (next === tab && !contactId) return;
+  tab = next;
+  contactId = null;
+  if (history.state?.contact) history.replaceState(null, '');
+  render();
+  window.scrollTo(0, 0);
+};
+
+const openContact = c => {
+  contactId = c;
+  showClosed = false;
+  openStories = new Set();
+  history.pushState({ contact: c }, '');
+  if (tab !== 'missions') { tab = 'missions'; render(); } else paint();
+  window.scrollTo(0, 0);
 };
 
 const paintSheet = () => {
@@ -221,7 +287,10 @@ const shutSheet = (fromHistory = false) => {
   if (!fromHistory && history.state?.sheet) history.back();
 };
 
-window.addEventListener('popstate', () => { if (openId) shutSheet(true); });
+window.addEventListener('popstate', () => {
+  if (openId) shutSheet(true);
+  else if (contactId) { contactId = null; paint(); }
+});
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && openId) shutSheet(); });
 
 const showToast = (text, undo = null) => {
@@ -376,6 +445,15 @@ root.addEventListener('click', e => {
   else if (act === 'undo') doUndo();
   else if (act === 'moreDay') { dayOpen = true; paint(); }
   else if (act === 'open') openSheet(el.dataset.id);
+  else if (act === 'openStory') { openSheet(el.dataset.id); sheetTab = 'story'; paintSheet(); }
+  else if (act === 'nav') goTab(el.dataset.tab);
+  else if (act === 'contact') openContact(el.dataset.c);
+  else if (act === 'contactBack') { if (history.state?.contact) history.back(); else { contactId = null; paint(); } }
+  else if (act === 'filter') { filters[el.dataset.f] = !filters[el.dataset.f]; resLimit = 30; paintSearch(); paintResults(); }
+  else if (act === 'moreRes') { resLimit += 50; paintResults(); }
+  else if (act === 'moreStill') { stillOpen = true; paint(); }
+  else if (act === 'moreStory') { openStories.add(el.dataset.s); paint(); }
+  else if (act === 'showClosed') { showClosed = !showClosed; paint(); }
   else if (act === 'shut') shutSheet();
   else if (act === 'tab') { sheetTab = el.dataset.tab; paintSheet(); }
   else if (act === 'reopen') doReopen();
