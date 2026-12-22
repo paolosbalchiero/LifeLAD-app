@@ -9,7 +9,7 @@ let k = 0; const rand = () => ((k = (k * 9301 + 49297) % 233280) / 233280);
 test('habits: morning first, once a day, cap 40', () => {
   const h = habitList({}, NOW);
   assert.equal(h.moment, 'm');
-  assert.ok(['h-col', 'h-luce'].includes(h.list[0].id));
+  assert.ok(['h-letto', 'h-col', 'h-luce'].includes(h.list[0].id));
   let s = { log: {}, missions: {} };
   const r = logHabit(s, 'h-cuc', NOW, rand);
   assert.equal(r.summary.xp, 6);

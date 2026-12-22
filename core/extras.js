@@ -14,6 +14,7 @@ const strip = ({ id, ...data }) => data;
 // ---------- micro-abitudini (lista di dashbored, valori raddoppiati: regole.md §5) ----------
 // [id, testo, contatto (id di dashbored), XP, momento in cui ha senso: m mattina, p pranzo, s sera, x sempre]
 export const HABITS = [
+  ['h-letto', 'Letto rifatto', 'safehouse', 2, 'm'], ['h-camera', 'Check camera: vestiti, bucato, ordine', 'safehouse', 4, 'x'], ['h-casa', 'Check casa: piatti, spazzatura, cucina', 'safehouse', 4, 'x'], ['h-kit', 'Kit della sera: vestiti, cucina, prima cosa di domani', 'palestra', 6, 's'],
   ['h-acq', "Bicchiere d'acqua", 'palestra', 2, 'x'], ['h-col', 'Colazione vera', 'palestra', 4, 'm'], ['h-luce', 'Dieci minuti di luce fuori', 'palestra', 4, 'm'],
   ['h-stretch', 'Due minuti di stretching', 'palestra', 4, 'x'], ['h-strum', 'Due minuti con lo strumento', 'studio', 4, 'x'], ['h-voc', 'Due minuti di voce o vocalizzi', 'studio', 4, 'x'],
   ['h-verd', 'Verdura o frutta in un pasto', 'palestra', 4, 'p'], ['h-cuc', 'Pasto cucinato invece del delivery', 'palestra', 6, 'p'], ['h-piatti', 'Piatti lavati subito dopo mangiato', 'safehouse', 4, 'p'],
