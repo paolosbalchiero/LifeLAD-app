@@ -66,6 +66,7 @@ export const nowCard = (m, { day, timer }) => {
         : `<button class="go" data-act="start" data-id="${esc(m.id)}">${glyph.play}<span>${t('start')}</span></button>`}
       <button class="done" data-act="close" data-id="${esc(m.id)}">${glyph.check}<span>${t('done')}</span></button>
     </div>
+    ${running ? `<div class="dropl"><span class="mono">${t('o.dropQ')}</span><button class="lnk" data-act="discard">${t('o.drop')}</button></div>` : ''}
   </article>`;
 };
 

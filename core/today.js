@@ -26,7 +26,7 @@ export const pickNow = ({ missions, game = {}, day, nowMs, plan = [], pin = null
   if (timer?.active && timer.missionId && missions[timer.missionId] && !isDone(missions[timer.missionId], day)) {
     return { id: timer.missionId, source: 'timer' };
   }
-  if (pin?.day === day && missions[pin.id] && !isDone(missions[pin.id], day) && !isBlocked(missions[pin.id], missions, nowMs)) {
+  if (pin?.day === day && missions[pin.id] && !isDone(missions[pin.id], day) && !isBlocked(missions[pin.id], missions, nowMs) && !isWaiting(missions[pin.id])) {
     return { id: pin.id, source: 'pin' };
   }
   const queue = game.queue?.day === day ? (game.queue.ids || []) : [];

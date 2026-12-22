@@ -77,7 +77,7 @@ const applyW = (state, writes) => {
   return s;
 };
 
-const chain = (state, steps) => {
+export const chain = (state, steps) => {
   let s = state;
   let writes = [];
   const undo = { day: null, ids: [], missions: {} };

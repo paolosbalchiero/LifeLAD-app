@@ -7,6 +7,8 @@ import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, 
 import { createMapView } from './mapview.js';
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
+import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
+import { waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody } from './oggi.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, toggleQueue, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
@@ -80,6 +82,10 @@ const HOME_W = 3.2;
 // Il + e Modifica
 let plus = null;
 let skipPop = false;
+// Oggi: Piccole cose e Non so che fare
+let habAll = false;
+let popped = null;
+let idk = { sheet: false, energy: 0, ids: [], seen: [], left: 0, sos: [], moves: [] };
 const PIN_KEY = 'lifelad.pin';
 const getPin = () => JSON.parse(localStorage.getItem(PIN_KEY) || 'null');
 const setPin = id => localStorage.setItem(PIN_KEY, JSON.stringify({ day: gameDay(Date.now()), id }));
@@ -166,6 +172,7 @@ const screens = {
     <div id="sheetSlot"></div>
     <div id="askSlot"></div>
     <div id="plusSlot"></div>
+    <div id="idkSlot"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>${sheet ? settingsSheet() : ''}`
 };
@@ -223,14 +230,18 @@ const paint = () => {
   $('wantedSlot').innerHTML = wantedLine(today.wanted);
   const nowM = today.now ? missions[today.now.id] : null;
   if (tab === 'today') {
-    $('body').innerHTML = `<div class="colnow">${nowCard(nowM, { day: today.day, timer: today.timer })}${queueSection(today, missions)}</div>
-    <div class="colday">${daySection(today, missions, claudeUrl(), dayOpen)}</div>
-    <div class="colcon">${contactTiles(today.contacts)}</div>`;
+    const now = Date.now();
+    const waits = waitingList(missions, today.day, now);
+    $('body').innerHTML = `<div class="colnow">${waitStrips(waits, missions, now)}${nowM ? nowCard(nowM, { day: today.day, timer: today.timer }) : idkCard(idk, missions)}${queueSection(today, missions)}</div>
+    <div class="colday">${daySection(today, missions, claudeUrl(), dayOpen)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
+    <div class="colcon">${contactTiles(today.contacts)}${nowM ? idkLink() : ''}</div>`;
+    popped = null;
   } else if (tab === 'missions') paintMissions(today);
   else if (tab === 'map') paintMap(today);
   else paintAgenda(today);
   paintSheet();
   paintAsk();
+  paintIdk();
   const small = ladHtml(64, today);
   if (small.key !== shownLad) {
     $('ladSlot').innerHTML = small.html;
@@ -548,6 +559,42 @@ root.addEventListener('keydown', e => {
   else if (e.target.matches?.('input.pinp')) { e.preventDefault(); e.target.blur(); }
 });
 
+// ---------- Oggi: attese, Scarta, Piccole cose, Non so che fare (tavola 11) ----------
+const paintIdk = () => {
+  const slot = document.getElementById('idkSlot');
+  if (!slot) return;
+  if (!idk.sheet) { if (slot.innerHTML) slot.innerHTML = ''; document.documentElement.classList.remove('idk-open'); return; }
+  const missions = store.all('missions');
+  const box = slot.querySelector('.msheet');
+  if (box) {
+    slot.querySelector('.epick').outerHTML = energyPick(idk.energy);
+    document.getElementById('idkBody').innerHTML = idkBody(idk, missions);
+  } else slot.innerHTML = idkSheet(idk, missions);
+  idk.swap = false;
+  document.documentElement.classList.add('idk-open');
+};
+const idkPick = (energy, more = false) => {
+  const seen = more ? [...idk.seen] : [];
+  let s = suggest({ missions: store.all('missions'), log: store.all('log'), game: store.all('game') }, { energy, nowMs: Date.now(), exclude: seen });
+  if (more && !s.ids.length) { seen.length = 0; s = suggest({ missions: store.all('missions'), log: store.all('log'), game: store.all('game') }, { energy, nowMs: Date.now() }); }
+  idk = { ...idk, energy, ids: s.ids, seen: [...seen, ...s.ids], left: s.left, sos: s.sos, moves: s.moves, swap: true };
+};
+const openIdk = () => { idk = { ...idk, sheet: true, energy: 0, ids: [], seen: [], left: 0, sos: [], moves: [] }; history.pushState({ idk: 1 }, ''); paintIdk(); };
+const closeIdk = (fromHistory = false) => {
+  if (!idk.sheet) return;
+  idk = { ...idk, sheet: false };
+  paintIdk();
+  if (!fromHistory && history.state?.idk) { skipPop = true; history.back(); }
+};
+const doHabit = hid => {
+  const r = runAction(s => logHabit(s, hid, Date.now()));
+  if (!r) return;
+  popped = hid;
+  idk.moves = idk.moves.filter(m => m.id !== hid);
+  paint();
+  showToast(r.summary.full && !r.summary.xp ? t('o.habitFull') : t('o.habitDone', { xp: r.summary.xp, v: r.summary.label }), r.undo);
+};
+
 const goTab = next => {
   if (next === tab && !contactId) return;
   tab = next;
@@ -670,7 +717,7 @@ const endDrag = e => {
   box.style.transition = 'transform .18s ease-out';
   if (dy > DRAG_CLOSE || (fast && dy > 30)) {
     box.style.transform = 'translateY(100%)';
-    setTimeout(() => (box.classList.contains('plus') ? closePlus() : shutSheet()), 170);
+    setTimeout(() => (box.classList.contains('plus') ? closePlus() : box.classList.contains('idk') ? closeIdk() : shutSheet()), 170);
   } else {
     box.style.transform = '';
     box.parentElement.style.backgroundColor = '';
@@ -682,12 +729,14 @@ root.addEventListener('touchcancel', endDrag);
 window.addEventListener('popstate', () => {
   if (skipPop) { skipPop = false; return; }
   if (plus) closePlus(true);
+  else if (idk.sheet) closeIdk(true);
   else if (openId || placeOpen) shutSheet(true);
   else if (contactId) { contactId = null; paint(); }
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (plus) closePlus();
+  else if (idk.sheet) closeIdk();
   else if (moveId) { moveId = null; paintMove(); } else if (openId || placeOpen) shutSheet();
 });
 
@@ -865,7 +914,15 @@ root.addEventListener('click', e => {
   else if (act === 'close') doClose(el.dataset.id, !!el.dataset.force);
   else if (act === 'settle') doSettle(el.dataset.how, el.dataset.id, el.dataset.by);
   else if (act === 'askSkip') { askQueue.shift(); paintAsk(); }
-  else if (act === 'start') doStart(el.dataset.id);
+  else if (act === 'start') { if (idk.sheet) closeIdk(); doStart(el.dataset.id); }
+  else if (act === 'resume') { const r = runAction(s => resumeWait(s, el.dataset.id, Date.now())); if (r) { setPin(el.dataset.id); showToast(t('o.resumed', { v: r.summary.title }), r.undo); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
+  else if (act === 'discard') { const r = runAction(s => discardTimer(s)); if (r) showToast(t('o.dropped'), r.undo); }
+  else if (act === 'habit') doHabit(el.dataset.h);
+  else if (act === 'habAll') { habAll = true; paint(); }
+  else if (act === 'idkOpen') openIdk();
+  else if (act === 'idkShut') closeIdk();
+  else if (act === 'idkE') { idkPick(Number(el.dataset.e)); if (idk.sheet) paintIdk(); else paint(); }
+  else if (act === 'idkMore') { idkPick(idk.energy, true); if (idk.sheet) paintIdk(); else paint(); }
   else if (act === 'stop') doStop();
   else if (act === 'step') doStep(el.dataset.id, Number(el.dataset.i));
   else if (act === 'undo') doUndo();

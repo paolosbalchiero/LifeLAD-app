@@ -1,0 +1,59 @@
+// Le aggiunte a Oggi (tavola 11, scelte di Pol il 22/12): attese con Riprendi, Piccole cose, Non so che fare.
+// "Non so che fare" in cima solo se non c'è niente in programma; altrimenti un bottoncino in fondo che apre un foglio.
+import { FAMILY, missionContact, estimate, closeXp, OLD_TO_LAD } from '../core/index.js';
+import { t } from './i18n.js';
+import { icon, glyph } from './draw.js';
+import { esc, tag, weightMark } from './today.js';
+
+const mins = ms => Math.max(1, Math.ceil(ms / 60000));
+
+// Attese: tratteggiata mentre aspetti, colorata quando è finita. Riprendi spunta il passo e fa ripartire il timer.
+export const waitStrips = (list, missions, nowMs) => list.map(w => {
+  const m = missions[w.id];
+  const c = missionContact(m);
+  const left = w.end && !w.ready ? t('o.inMin', { n: mins(w.end - nowMs) }) : '';
+  return `<div class="wstrip${w.ready ? ' ready' : ''} fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}">
+    <span class="wic">${glyph.clock}</span>
+    <span class="wtx"><span class="mono">${w.ready ? t('o.waitDone') : t('waiting')}</span><b>${esc(m.title)}</b><span class="mono wsub">${esc(w.t)}</span></span>
+    <span class="wr">${left ? `<span class="mono wcd">${left}</span>` : ''}<button class="wres" data-act="resume" data-id="${esc(m.id)}">${glyph.play}<span>${t('o.resume')}</span></button></span>
+  </div>`;
+}).join('');
+
+// Scarta, sotto Ferma quando il timer è acceso.
+export const dropLine = () => `<div class="dropl"><span class="mono">${t('o.dropQ')}</span><button class="lnk" data-act="discard">${t('o.drop')}</button></div>`;
+
+// Piccole cose: 6 del momento della giornata, "Tutte" per le altre; tetto in XP.
+export const habitsSection = (h, { all = false, popped = null } = {}) => {
+  const shown = all ? h.list : h.list.slice(0, 6);
+  return `<section class="habs"><div class="sech"><h3>${t('o.habits')}</h3><span class="mono muted">${t('o.habitsXp', { a: h.xp, b: h.cap })}</span></div>
+    <div class="hcap" aria-hidden="true"><i style="width:${Math.min(100, Math.round(100 * h.xp / h.cap))}%"></i></div>
+    <div class="hchips">${shown.map(x => { const c = OLD_TO_LAD[x.contact]; return `<button class="hc fam-${FAMILY[c]}${x.done ? ' on' : ''}${popped === x.id ? ' hpop' : ''}" data-act="habit" data-h="${x.id}"${x.done ? ' disabled aria-pressed="true"' : ''}>${icon(c, 'ic')}<span>${esc(x.t)}</span><b class="mono">${x.done ? '✓' : `+${x.xp}`}</b></button>`; }).join('')}</div>
+    ${all ? '' : `<button class="more" data-act="habAll">${t('o.allN', { n: h.list.length })}</button>`}</section>`;
+};
+
+const bars = n => `<svg class="bat" viewBox="0 0 30 20" aria-hidden="true"><rect x="1" y="2" width="24" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><rect x="26" y="7" width="3" height="6" rx="1" fill="currentColor"/>${[0, 1, 2].map(i => `<rect x="${4 + i * 7}" y="5" width="5" height="10" rx="1.5" fill="currentColor" opacity="${i < n ? 1 : 0.18}"/>`).join('')}</svg>`;
+export const energyPick = on => `<div class="epick" role="radiogroup" aria-label="${t('o.energyQ')}">${[1, 2, 3].map(e => `<button class="${on === e ? 'on' : ''}" role="radio" aria-checked="${on === e}" data-act="idkE" data-e="${e}">${bars(e)}<span>${t(`o.e${e}`)}</span></button>`).join('')}</div>`;
+
+const sugRow = (m, day) => {
+  const c = missionContact(m);
+  return `<div class="srow fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mbar"></span><span class="mc">${tag(c, 'tc')}<b>${esc(m.title)}</b><span class="mono meta">${weightMark(m)}<span>${estimate(m)} min</span><span>+${closeXp(m)} XP</span></span></span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${esc(t('startThis', { v: m.title }))}">${glyph.play}</button></div>`;
+};
+
+export const idkBody = (s, missions) => !s.energy ? '' : `
+  ${s.ids.length ? `<div class="sugs${s.swap ? ' swap' : ''}">${s.ids.map(id => sugRow(missions[id])).join('')}</div>` : `<p class="mono muted">${t('o.noneFit')}</p>`}
+  ${s.left || s.seen.length > s.ids.length ? `<button class="reroll" data-act="idkMore">${glyph.dice}<span>${t('o.reroll')}</span>${s.left ? `<span class="mono">${t('o.leftN', { n: s.left })}</span>` : ''}</button>` : ''}
+  ${s.moves.length ? `<div class="moves"><span class="mono muted">${t('o.moves')}</span>${s.moves.map(mv => `<button class="mv" data-act="habit" data-h="${mv.id}">${esc(mv.t)}<b class="mono">+${mv.xp}</b></button>`).join('')}</div>` : ''}
+  ${s.sos.length ? `<div class="moves"><span class="mono muted">${t('o.sos')}</span>${s.sos.map(id => `<button class="mv sos" data-act="open" data-id="${esc(id)}">${esc(missions[id].title)}</button>`).join('')}</div>` : ''}`;
+
+// Niente in programma: la scheda di Adesso diventa la scelta.
+export const idkCard = (s, missions) => `<article class="now idkcard" aria-label="${t('o.idk')}">
+  <div class="row1"><span class="tag">${glyph.dice}<span>${t('o.idk')}</span></span><span class="mono">${t('nothingNow')}</span></div>
+  <h2 class="ntitle">${t('o.energyQ')}</h2>${energyPick(s.energy)}${idkBody(s, missions)}</article>`;
+
+// Altrimenti: in fondo, piccolo.
+export const idkLink = () => `<div class="idkl"><button class="idkbtn" data-act="idkOpen">${glyph.dice}<span>${t('o.idk')}</span></button></div>`;
+
+export const idkSheet = (s, missions) => `<div class="veil msheet-veil idk-veil" data-act="idkShut"><div class="msheet idk" role="dialog" aria-modal="true" aria-label="${t('o.idk')}" data-act="noop">
+  <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="idkShut" aria-label="${t('close')}">${glyph.close}</button></div>
+  <div class="phead"><h2>${t('o.idk')}</h2></div><span class="mono muted">${t('o.energyQ')}</span>${energyPick(s.energy)}<div id="idkBody">${idkBody(s, missions)}</div>
+</div></div>`;
