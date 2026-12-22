@@ -1,0 +1,173 @@
+// Mappa (tavola 8, B "Le tue strade" con "Da fare fuori" di A): calcoli puri, senza disegno.
+// Proiezione uguale a dashbored: km da (9.19, LAT0), x verso est, y verso sud.
+import { isDone, isBlocked } from './missions.js';
+import { distanceKm, walkMinutes, splitNames } from './planner.js';
+import { OLD_TO_LAD, missionContact } from './rules.js';
+import { wanted } from './wanted.js';
+
+export const LAT0 = 45.4642;
+const KX = Math.cos(LAT0 * Math.PI / 180);
+export const project = (lon, lat) => [(lon - 9.19) * KX * 111.32, (LAT0 - lat) * 110.57];
+
+const bbox = f => {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < f.length; i += 2) {
+    if (f[i] < x0) x0 = f[i];
+    if (f[i] > x1) x1 = f[i];
+    if (f[i + 1] < y0) y0 = f[i + 1];
+    if (f[i + 1] > y1) y1 = f[i + 1];
+  }
+  return [x0, y0, x1, y1];
+};
+
+// streets.json (OpenStreetMap): per ogni strato [nome, delta in 1e-5 gradi da st.o]; 's' = fermate [nome, X, Y].
+export const prepStreets = st => {
+  const [L0, A0] = st.o;
+  const out = { s: [] };
+  for (const [k, arr] of Object.entries(st.L)) {
+    if (k === 's') { out.s = arr.map(([n, X, Y]) => ({ n, p: project(L0 + X / 1e5, A0 + Y / 1e5) })); continue; }
+    out[k] = arr.map(([n, d]) => {
+      const f = new Float32Array(d.length);
+      let X = 0, Y = 0;
+      for (let i = 0; i < d.length; i += 2) {
+        X += d[i]; Y += d[i + 1];
+        const q = project(L0 + X / 1e5, A0 + Y / 1e5);
+        f[i] = q[0]; f[i + 1] = q[1];
+      }
+      return { n, f, b: bbox(f) };
+    }).filter(o => o.f.length > 2);
+  }
+  return out;
+};
+
+// map.json: quartieri del Comune di Milano, anelli di [lon, lat].
+export const prepQuarters = mp => (mp.q || []).map(q => {
+  const rings = q.r.map(r => { const f = new Float32Array(r.length * 2); r.forEach(([lo, la], i) => { const p = project(lo, la); f[2 * i] = p[0]; f[2 * i + 1] = p[1]; }); return f; });
+  let sx = 0, sy = 0, n = 0;
+  const r0 = rings[0] || new Float32Array();
+  for (let i = 0; i < r0.length; i += 2) { sx += r0[i]; sy += r0[i + 1]; n++; }
+  return { n: q.n, rings, b: bbox(rings.flatMap(r => [...r])), c: n ? [sx / n, sy / n] : [0, 0] };
+}).filter(q => q.rings.length);
+
+const inRing = (x, y, f) => {
+  let c = false;
+  for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) {
+    const xi = f[i], yi = f[i + 1], xj = f[j], yj = f[j + 1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+};
+const inQuarter = (q, [x, y]) => x >= q.b[0] && x <= q.b[2] && y >= q.b[1] && y <= q.b[3] && q.rings.some(r => inRing(x, y, r));
+export const quarterAt = (quarters, pt) => quarters.find(q => inQuarter(q, pt)) || null;
+
+// tracks.json (Salute di Apple, personale): { giorno: [{t, a, min, km, p:[[lat, lon]…]}] }.
+// Contano le camminate e le corse fatte per lo più a Milano.
+const WALK = ['Walking', 'Running'];
+const inMilan = ([la, lo]) => la > 45.38 && la < 45.54 && lo > 9.04 && lo < 9.29;
+export const milanWalks = tracks => {
+  const out = [];
+  for (const [d, list] of Object.entries(tracks || {})) {
+    for (const w of list || []) {
+      const p = w.p || [];
+      if (!WALK.includes(w.t) || p.length < 2 || p.filter(inMilan).length <= p.length / 2) continue;
+      const f = new Float32Array(p.length * 2);
+      p.forEach(([la, lo], i) => { const q = project(lo, la); f[2 * i] = q[0]; f[2 * i + 1] = q[1]; });
+      out.push({ d, a: w.a || '', km: Number(w.km) || 0, min: Number(w.min) || 0, f, b: bbox(f) });
+    }
+  }
+  return out.sort((a, b) => (a.d + a.a).localeCompare(b.d + b.a));
+};
+
+// Quartieri attraversati: un punto ogni 4 basta (i punti di Salute sono fitti).
+export const exploration = (walks, quarters, home) => {
+  const touched = new Set();
+  for (const w of walks) {
+    let last = null;
+    for (let i = 0; i < w.f.length; i += 8) {
+      const pt = [w.f[i], w.f[i + 1]];
+      if (last && inQuarter(last, pt)) continue;
+      const q = quarterAt(quarters, pt);
+      if (q) { touched.add(q.n); last = q; }
+    }
+  }
+  const hp = home ? project(home.lon, home.lat) : [0, 0];
+  const unexplored = quarters.filter(q => !touched.has(q.n))
+    .map(q => { const km = Math.hypot(q.c[0] - hp[0], q.c[1] - hp[1]); return { n: q.n, c: q.c, km, min: walkMinutes(km) }; })
+    .sort((a, b) => a.km - b.km);
+  return {
+    touched, total: quarters.length, unexplored,
+    km: walks.reduce((s, w) => s + w.km, 0),
+    days: new Set(walks.map(w => w.d)).size,
+    since: walks[0]?.d || null
+  };
+};
+
+// Tipi di posto (come dashbored): gruppo per i filtri e nome del tipo.
+export const PLACE_TYPES = {
+  home: { g: '', label: 'home' },
+  persona: { g: 'persone', label: 'persona' }, studio: { g: 'persone', label: 'studio' },
+  'spesa-grande': { g: 'spesa', label: 'spesaGrande' }, 'spesa-rapida': { g: 'spesa', label: 'spesaRapida' },
+  palestra: { g: 'palestra', label: 'palestra' }, ristorante: { g: 'ristoranti', label: 'ristorante' },
+  panificio: { g: 'ristoranti', label: 'panificio' }, tgtg: { g: 'tgtg', label: 'tgtg' },
+  biliardo: { g: 'svago', label: 'biliardo' }, lavoro: { g: 'lavoro', label: 'lavoro' }
+};
+export const PLACE_GROUPS = ['persone', 'spesa', 'palestra', 'ristoranti', 'tgtg', 'lavoro', 'svago'];
+export const placeType = p => p?.home ? PLACE_TYPES.home : p?.tgtg ? PLACE_TYPES.tgtg : PLACE_TYPES[p?.kind] || PLACE_TYPES.persona;
+export const placeContact = p => OLD_TO_LAD[p.contact] || p.contact || 'casa';
+export const homeOf = places => Object.values(places || {}).find(p => p.home && p.lat) || null;
+
+// Missioni legate a un posto: con placeId, oppure con una delle persone del posto.
+export const placeMissions = (place, missions, day) => {
+  const ppl = splitNames(place.people).map(n => n.toLowerCase());
+  return Object.values(missions).filter(m => !isDone(m, day) && (m.placeId === place.id
+    || (ppl.length && splitNames(m.people).some(n => ppl.includes(n.toLowerCase())))))
+    .sort((a, b) => (a.placeId === place.id ? 0 : 1) - (b.placeId === place.id ? 0 : 1) || (a.due || '9').localeCompare(b.due || '9'))
+    .map(m => m.id);
+};
+
+// Puntini: posti (filtrati per gruppo), missioni aperte con coordinate o posto, Scoperte.
+export const mapPins = ({ places, missions, disc }, day, nowMs, show = {}) => {
+  const on = k => show[k] !== false;
+  const out = [];
+  for (const p of Object.values(places || {})) {
+    if (!p.lat || !p.lon) continue;
+    const ty = placeType(p);
+    if (!p.home && !on(ty.g)) continue;
+    out.push({ k: 'p', id: p.id, xy: project(p.lon, p.lat), c: placeContact(p), home: !!p.home });
+  }
+  if (on('m')) {
+    for (const m of Object.values(missions || {})) {
+      if (isDone(m, day)) continue;
+      const at = m.lat && m.lon ? m : null;
+      if (!at || (m.placeId && places?.[m.placeId])) continue;
+      out.push({ k: 'm', id: m.id, xy: project(at.lon, at.lat), c: missionContact(m), blocked: isBlocked(m, missions, nowMs) });
+    }
+  }
+  if (on('d')) for (const d of Object.values(disc || {})) if (d.lat && d.lon) out.push({ k: 'd', id: d.id, xy: project(d.lon, d.lat), todo: !!d.todo });
+  return out.sort((a, b) => !!a.home - !!b.home);
+};
+
+// Da fare fuori: missioni aperte segnate "fuori" (non gli eventi, che stanno in Agenda); prima le ricercate e le scadenze.
+export const outsideMissions = ({ missions, log }, day, nowMs) => {
+  const w = new Set(wanted(missions, Object.values(log || {}).flatMap(d => d.entries || []), day).missions);
+  return Object.values(missions).filter(m => !isDone(m, day) && m.type !== 'evento' && (m.ctx || []).includes('fuori'))
+    .map(m => ({ m, bl: isBlocked(m, missions, nowMs) }))
+    .sort((a, b) => a.bl - b.bl || w.has(b.m.id) - w.has(a.m.id) || (a.m.due || '9').localeCompare(b.m.due || '9') || (a.m.createdAt || 0) - (b.m.createdAt || 0))
+    .map(o => o.m.id);
+};
+
+// Collegamenti esterni del posto, aperti solo se Pol li tocca (come dashbored).
+export const placeLinks = (p, home) => {
+  const out = [];
+  if (!p.lat || !p.lon) return out;
+  if (home && !p.home) out.push({ k: 'dir', u: `https://www.google.com/maps/dir/?api=1&origin=${home.lat},${home.lon}&destination=${p.lat},${p.lon}&travelmode=walking` });
+  if (/^spesa/.test(p.kind || '') && !p.home) out.push({ k: 'street', u: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lon}` });
+  out.push({ k: 'osm', u: `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=18/${p.lat}/${p.lon}` });
+  return out;
+};
+
+export const fromHome = (home, p) => {
+  if (!home || !p?.lat || p.home) return null;
+  const km = distanceKm(home, p);
+  return { km, min: walkMinutes(km) };
+};

@@ -72,5 +72,25 @@ export const createGitHub = ({ owner, repo, branch = 'main', token, fetch: f = g
     return (json.files ?? []).map(x => x.filename);
   };
 
-  return { getFile, putFile, head, changedFiles, info };
+  // File personali che non sono collezioni (percorsi, foto delle Scoperte): elenco con gli sha e contenuto grezzo.
+  const listDir = async path => {
+    const { json } = await call('GET', `/contents/${path}?ref=${branch}`);
+    return Object.fromEntries((Array.isArray(json) ? json : []).map(x => [x.path, x.sha]));
+  };
+
+  const getRaw = async path => {
+    let res;
+    try {
+      res = await f(`https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${branch}`, {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28' }
+      });
+    } catch (e) {
+      throw new GitHubError(0, 'offline');
+    }
+    if (!res.ok) throw new GitHubError(res.status);
+    return res.blob();
+  };
+
+  return { getFile, putFile, head, changedFiles, listDir, getRaw, info };
 };

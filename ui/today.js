@@ -137,5 +137,5 @@ export const wantedLine = w => w.stars ? `<p class="wanted"><span class="stars" 
 export const dayTitle = day => new Date(`${day}T12:00:00`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'long', day: 'numeric' }).replace(/^\w/, c => c.toUpperCase());
 
 const NAV = ['today', 'missions', 'agenda', 'map'];
-const READY = ['today', 'missions', 'agenda'];
+const READY = ['today', 'missions', 'agenda', 'map'];
 export const navItems = (cls, active = 'today') => NAV.map(k => `<button class="${cls}${k === active ? ' on' : ''}"${!READY.includes(k) ? ' disabled aria-disabled="true"' : k === active ? ' aria-current="page" data-act="nav" data-tab="' + k + '"' : ' data-act="nav" data-tab="' + k + '"'}><svg class="nh" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg><span>${t(`nav.${k}`)}</span></button>`).join('');

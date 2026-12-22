@@ -40,6 +40,15 @@ export const fakeGitHub = (files = {}) => {
       const sha = state.commits.at(-1).sha;
       return etag === `"${sha}"` ? { changed: false, etag } : { changed: true, sha, etag: `"${sha}"` };
     },
+    listDir: async path => {
+      guard('listDir');
+      return Object.fromEntries(Object.entries(state.files).filter(([k]) => k.startsWith(path + '/') && !k.slice(path.length + 1).includes('/')).map(([k, v]) => [k, sha1(v)]));
+    },
+    getRaw: async path => {
+      guard('getRaw');
+      if (state.files[path] === undefined) throw new GitHubError(404);
+      return new Blob([state.files[path]]);
+    },
     changedFiles: async (base, head) => {
       guard('changedFiles');
       const i = state.commits.findIndex(c => c.sha === base), j = state.commits.findIndex(c => c.sha === head);

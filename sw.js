@@ -1,10 +1,10 @@
-const VERSION = 'lifelad-v10';
+const VERSION = 'lifelad-v11';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
-  './ui/tokens.css', './ui/app.css', './ui/app.js', './ui/i18n.js', './ui/draw.js', './ui/art.js', './ui/today.js', './ui/sheet.js', './ui/missions.js', './ui/agenda.js',
-  './store/index.js', './store/store.js', './store/github.js', './store/jsonl.js',
+  './ui/tokens.css', './ui/app.css', './ui/app.js', './ui/i18n.js', './ui/draw.js', './ui/art.js', './ui/today.js', './ui/sheet.js', './ui/missions.js', './ui/agenda.js', './ui/mappage.js', './ui/mapview.js',
+  './store/index.js', './store/store.js', './store/github.js', './store/jsonl.js', './store/private.js',
   './core/index.js', './core/contacts.js', './core/dates.js', './core/xp.js', './core/progress.js', './core/wanted.js', './core/mood.js',
-  './core/missions.js', './core/planner.js', './core/rules.js', './core/today.js', './core/mission.js', './core/board.js', './core/agenda.js', './core/superseded.js', './core/text.js',
+  './core/missions.js', './core/planner.js', './core/rules.js', './core/today.js', './core/mission.js', './core/board.js', './core/agenda.js', './core/superseded.js', './core/text.js', './core/map.js',
   './fonts/DMSans-Variable.ttf', './fonts/DMMono-Medium.ttf',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
 ];
@@ -14,7 +14,7 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== 'lifelad-private').map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', e => {

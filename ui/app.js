@@ -1,7 +1,10 @@
-import { createGitHub, createStore, GitHubError } from '../store/index.js';
+import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, postponeMission, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { missionsTop, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
+import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project } from '../core/index.js';
+import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel } from './mappage.js';
+import { createMapView } from './mapview.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, toggleQueue, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
@@ -55,6 +58,23 @@ let moveId = null;
 let askQueue = [];
 let askTot = 0;
 let drag = null;
+// Mappa
+const MAPSHOW_KEY = 'lifelad.mapShow';
+let files = null;
+let mapView = null;
+let mapBase = null;
+let mapBaseState = 'idle';
+let tracks = { state: 'idle', walks: null };
+let mapShow = JSON.parse(localStorage.getItem(MAPSHOW_KEY) || '{}');
+let mapSel = null;
+let mapFocus = null;
+let mapQi = 0;
+let outAll = false;
+let placeOpen = null;
+let placeAll = false;
+const photos = {};
+const photoAsked = new Set();
+const HOME_W = 3.2;
 const PIN_KEY = 'lifelad.pin';
 const getPin = () => JSON.parse(localStorage.getItem(PIN_KEY) || 'null');
 const setPin = id => localStorage.setItem(PIN_KEY, JSON.stringify({ day: gameDay(Date.now()), id }));
@@ -65,7 +85,9 @@ const daysLeft = () => config?.expires ? Math.ceil((Date.parse(`${config.expires
 
 const startStore = () => {
   const [owner, repo] = config.repo.split('/');
-  store = createStore({ github: createGitHub({ owner, repo, token: config.token }), storage: localStorage, collections: COLLECTIONS });
+  const github = createGitHub({ owner, repo, token: config.token });
+  files = createPrivateFiles({ github, storage: localStorage });
+  store = createStore({ github, storage: localStorage, collections: COLLECTIONS });
   store.subscribe(() => paint());
   return store.load();
 };
@@ -131,7 +153,7 @@ const screens = {
       <div id="warnPop"></div>
       <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="replay" aria-label="Lad"></button><div><h1 id="day"></h1><div id="wantedSlot"></div></div></div>
       <p class="mono small muted status" id="status"></p>
-      <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : ' ag'}"></div>
+      <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : ' ag'}"></div>
     </section>
     <nav class="pillnav" aria-label="LifeLAD">${navItems('ni', tab)}</nav>
     <div id="daySlot"></div>
@@ -198,6 +220,7 @@ const paint = () => {
     <div class="colday">${daySection(today, missions, claudeUrl(), dayOpen)}</div>
     <div class="colcon">${contactTiles(today.contacts)}</div>`;
   } else if (tab === 'missions') paintMissions(today);
+  else if (tab === 'map') paintMap(today);
   else paintAgenda(today);
   paintSheet();
   paintAsk();
@@ -284,11 +307,100 @@ const pickDay = d => {
   paint();
 };
 
+// Mappa (tavola 8, B con "Da fare fuori"): la città e i percorsi si caricano una volta, il canvas resta vivo.
+const loadMapBase = () => {
+  if (mapBaseState !== 'idle') return;
+  mapBaseState = 'loading';
+  Promise.all([fetch('./map/streets.json').then(r => r.json()), fetch('./map/map.json').then(r => r.json())])
+    .then(([st, mp]) => { mapBase = { streets: prepStreets(st), quarters: prepQuarters(mp) }; mapBaseState = 'ready'; exCache = null; paint(); })
+    .catch(() => { mapBaseState = 'fail'; const el = document.getElementById('mapLoad'); if (el) el.textContent = t('map.fail'); });
+};
+
+const loadTracks = () => {
+  if (tracks.state !== 'idle' || !files) return;
+  tracks = { state: 'loading', walks: null };
+  files.get('programma/tracks.json')
+    .then(async blob => { tracks = blob ? { state: 'ready', walks: milanWalks(JSON.parse(await blob.text())) } : { state: 'none', walks: null }; exCache = null; paint(); })
+    .catch(() => { tracks = { state: 'none', walks: null }; paint(); });
+};
+
+const loadPhoto = name => {
+  if (!name || photoAsked.has(name) || !files) return;
+  photoAsked.add(name);
+  files.get(`programma/${name}`).then(blob => { if (blob) { photos[name] = URL.createObjectURL(blob); paint(); } }).catch(() => photoAsked.delete(name));
+};
+
+let exCache = null;
+const explored = () => {
+  if (!mapBase || tracks.state !== 'ready') return null;
+  if (!exCache) exCache = exploration(tracks.walks, mapBase.quarters, homeOf(store.all('places')));
+  return exCache;
+};
+
+const paintMap = today => {
+  const body = document.getElementById('body');
+  if (body.dataset.k !== 'map') {
+    body.dataset.k = 'map';
+    body.innerHTML = mapSkeleton();
+    mapView?.destroy();
+    mapView = createMapView(document.getElementById('mapW'), { onPick: pickPin, family: c => FAMILY[c] });
+    loadMapBase();
+    loadTracks();
+  }
+  const st = { ...snapshot(), disc: store.all('disc') };
+  const now = Date.now();
+  const ex = explored();
+  const home = homeOf(st.places);
+  const allPins = mapPins(st, today.day, now);
+  const pins = mapPins(st, today.day, now, mapShow).map(p => ({ ...p, label: pinLabel(p, st) }));
+  for (const d of Object.values(st.disc)) loadPhoto(d.photo);
+  document.getElementById('mapSub').textContent = mapSub(ex);
+  document.getElementById('mapChips').innerHTML = mapChips(mapShow, { tracks: tracks.state === 'ready', hasMissions: allPins.some(p => p.k === 'm') });
+  document.getElementById('mapSide').innerHTML = mapSide({
+    ex, tracksState: tracks.state, out: outsideMissions(st, today.day, now), ctx: rowCtx(today), outAll,
+    qi: mapQi, disc: st.disc, home, photos
+  });
+  if (!mapBase) return;
+  document.getElementById('mapLoad').hidden = true;
+  const showTrk = mapShow.trk !== false;
+  const hp = home ? pins.find(p => p.home)?.xy : null;
+  mapView.set({
+    ...mapBase, pins, sel: mapSel, focus: mapFocus,
+    walks: showTrk ? tracks.walks : null, explored: showTrk ? ex?.touched : null
+  }, { cx: hp?.[0] ?? 0, cy: hp?.[1] ?? 0, w: HOME_W });
+};
+
+const pickPin = pin => {
+  mapSel = pin ? { k: pin.k, id: pin.id } : null;
+  if (pin && mapView?.view) mapView.center(pin.xy);
+  paint();
+  if (!pin) return;
+  if (pin.k === 'm') openSheet(pin.id);
+  else openPlace(pin.k, pin.id);
+};
+
+const pinFromList = (k, id) => {
+  const st = { ...snapshot(), disc: store.all('disc') };
+  const pin = mapPins(st, todayIso(), Date.now()).find(p => p.k === k && p.id === id);
+  if (pin) pickPin(pin);
+  else openPlace(k, id);
+};
+
+const focusQuarter = name => {
+  mapFocus = name;
+  const q = mapBase?.quarters.find(x => x.n === name);
+  if (q && mapView?.view) mapView.center(q.c, 2.6);
+  paint();
+  const w = document.getElementById('mapW');
+  if (w && w.getBoundingClientRect().top < 0) w.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
 const goTab = next => {
   if (next === tab && !contactId) return;
   tab = next;
   contactId = null;
   moveId = null;
+  mapSel = null;
   if (history.state?.contact) history.replaceState(null, '');
   render();
   window.scrollTo(0, 0);
@@ -307,6 +419,24 @@ const paintSheet = () => {
   const slot = document.getElementById('sheetSlot');
   if (!slot) return;
   const missions = store.all('missions');
+  if (placeOpen) {
+    const home = homeOf(store.all('places'));
+    const p = placeOpen.k === 'p' ? store.all('places')[placeOpen.id] : null;
+    const d = placeOpen.k === 'd' ? store.all('disc')[placeOpen.id] : null;
+    if (p || d) {
+      const old = slot.querySelector('.msheet');
+      const keep = old && old.dataset.id === placeOpen.id ? old.scrollTop : 0;
+      slot.innerHTML = p
+        ? placeSheetHtml({ p, home, missionIds: placeMissions(p, missions, todayIso()), missions, ctx: rowCtx(current), all: placeAll })
+        : discSheetHtml({ d, home, photo: photos[d.photo] });
+      const box = slot.querySelector('.msheet');
+      box.dataset.id = placeOpen.id;
+      box.scrollTop = keep;
+      document.documentElement.classList.add('sheet-open');
+      return;
+    }
+    placeOpen = null;
+  }
   const m = openId && missions[openId];
   if (!m) {
     if (slot.innerHTML) slot.innerHTML = '';
@@ -326,8 +456,9 @@ const paintSheet = () => {
 
 const openSheet = id => {
   if (!store?.all('missions')[id]) return;
-  const wasOpen = !!openId;
+  const wasOpen = !!openId || !!placeOpen;
   openId = id;
+  placeOpen = null;
   sheetTab = 'steps';
   if (wasOpen) history.replaceState({ sheet: id }, '');
   else history.pushState({ sheet: id }, '');
@@ -335,9 +466,22 @@ const openSheet = id => {
   document.querySelector('.msheet')?.scrollTo(0, 0);
 };
 
-const shutSheet = (fromHistory = false) => {
-  if (!openId) return;
+const openPlace = (k, id) => {
+  const wasOpen = !!openId || !!placeOpen;
   openId = null;
+  placeOpen = { k, id };
+  placeAll = false;
+  if (wasOpen) history.replaceState({ sheet: id }, '');
+  else history.pushState({ sheet: id }, '');
+  paintSheet();
+  document.querySelector('.msheet')?.scrollTo(0, 0);
+};
+
+const shutSheet = (fromHistory = false) => {
+  if (!openId && !placeOpen) return;
+  openId = null;
+  placeOpen = null;
+  if (mapSel) { mapSel = null; paint(); }
   paintSheet();
   if (!fromHistory && history.state?.sheet) history.back();
 };
@@ -383,12 +527,12 @@ root.addEventListener('touchend', endDrag);
 root.addEventListener('touchcancel', endDrag);
 
 window.addEventListener('popstate', () => {
-  if (openId) shutSheet(true);
+  if (openId || placeOpen) shutSheet(true);
   else if (contactId) { contactId = null; paint(); }
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (moveId) { moveId = null; paintMove(); } else if (openId) shutSheet();
+  if (moveId) { moveId = null; paintMove(); } else if (openId || placeOpen) shutSheet();
 });
 
 const showToast = (text, undo = null) => {
@@ -499,6 +643,8 @@ setInterval(() => {
 }, 1000);
 
 const render = () => {
+  mapView?.destroy();
+  mapView = null;
   root.innerHTML = view === 'step' ? screens[`step${step}`]() : screens[view]();
   shownLad = null;
   paint();
@@ -583,6 +729,13 @@ root.addEventListener('click', e => {
   else if (act === 'moveToPick') { const v = document.getElementById('moveDay')?.value; if (v) doMove(v); }
   else if (act === 'rmEntry') { const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e)); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
   else if (act === 'contact') openContact(el.dataset.c);
+  else if (act === 'mz') { if (!mapView?.view) return; if (el.dataset.z === 'home') { const h = homeOf(store.all('places')); const xy = h && project(h.lon, h.lat); mapView.glide({ cx: xy?.[0] ?? 0, cy: xy?.[1] ?? 0, w: HOME_W }); } else mapView.zoom(el.dataset.z === 'in' ? 1 / 1.6 : 1.6); }
+  else if (act === 'mf') { const k = el.dataset.k; mapShow = { ...mapShow, [k]: mapShow[k] === false }; localStorage.setItem(MAPSHOW_KEY, JSON.stringify(mapShow)); paint(); }
+  else if (act === 'pin') pinFromList(el.dataset.k, el.dataset.id);
+  else if (act === 'mapQ') focusQuarter(el.dataset.q);
+  else if (act === 'mapQnext') { mapQi += 1; const ex = explored(); if (ex?.unexplored.length) focusQuarter(ex.unexplored[mapQi % ex.unexplored.length].n); }
+  else if (act === 'moreOut') { outAll = true; paint(); }
+  else if (act === 'morePlace') { placeAll = true; paintSheet(); }
   else if (act === 'contactBack') { if (history.state?.contact) history.back(); else { contactId = null; paint(); } }
   else if (act === 'filter') { filters[el.dataset.f] = !filters[el.dataset.f]; resLimit = 30; paintSearch(); paintResults(); }
   else if (act === 'moreRes') { resLimit += 50; paintResults(); }
@@ -601,6 +754,11 @@ root.addEventListener('click', e => {
     localStorage.removeItem(CONFIG_KEY);
     localStorage.removeItem('lifelad.store');
     localStorage.removeItem(PIN_KEY);
+    localStorage.removeItem(MAPSHOW_KEY);
+    files?.clear();
+    files = null;
+    tracks = { state: 'idle', walks: null };
+    exCache = null;
     config = null; store = null; sheet = false; signOutArmed = false; clearInterval(syncTimer);
     go('welcome');
   }
