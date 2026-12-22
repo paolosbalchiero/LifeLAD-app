@@ -98,3 +98,12 @@ test('removing a close reopens the mission; undo puts it back', () => {
   assert.equal(s3.missions.c1.status, 'done');
   assert.deepEqual(s3.log['2026-12-19'].entries.map(e => e.id), ['e1', 'e2']);
 });
+
+test('moving fixes a two-digit year and rejects bad dates', async () => {
+  const { postponeMission, normalizeDay } = await import('../core/index.js');
+  assert.equal(normalizeDay('0027-01-12'), '2027-01-12');
+  assert.equal(normalizeDay('2027-02-30'), null);
+  const st = { missions: { k: { id: 'k', title: 'K', due: '2026-12-18' } } };
+  assert.equal(postponeMission(st, 'k', '0027-01-12').writes[0].data.due, '2027-01-12');
+  assert.equal(postponeMission(st, 'k', 'ciao'), null);
+});

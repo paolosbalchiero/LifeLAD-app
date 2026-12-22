@@ -1,6 +1,6 @@
 // La schermata Agenda rifatta (docs/design.md, grill-me del 21/12, tavola 9): selettore Agenda | Calendario.
 // Agenda: il prossimo impegno (che si espande), Saltati e scaduti, le prossime due settimane. Calendario: il mese.
-import { gameDay, addDays, weekStart, minuteOfDay, calendarDay } from './dates.js';
+import { gameDay, addDays, weekStart, minuteOfDay, calendarDay, normalizeDay } from './dates.js';
 import { isDone } from './missions.js';
 import { flattenLog } from './progress.js';
 import { entryContact, estimate } from './rules.js';
@@ -138,9 +138,10 @@ export const dayDetail = (state, d, nowMs) => {
 };
 
 // Sposta: una nuova data. Per un impegno cambia il giorno e tiene l'orario.
-export const postponeMission = (state, id, newDay) => {
+export const postponeMission = (state, id, dayIn) => {
   const m = state.missions[id];
-  if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(newDay || '')) return null;
+  const newDay = normalizeDay(dayIn);
+  if (!m || !newDay) return null;
   const data = m.type === 'evento' && m.when ? { ...strip(m), when: `${newDay}${m.when.slice(10)}` } : { ...strip(m), due: newDay };
   if (m.type === 'evento' && m.due) data.due = newDay;
   return {

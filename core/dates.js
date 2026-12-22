@@ -42,3 +42,13 @@ export const minuteOfDay = (ms, timeZone) => {
   const p = romeParts(ms, timeZone);
   return Number(p.hour) * 60 + Number(p.minute);
 };
+
+// Un giorno scritto a mano: l'anno a due o tre cifre ("0027") diventa 20xx; null se non è una data.
+export const normalizeDay = day => {
+  const m = String(day || '').match(/^(\d{1,4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  let y = Number(m[1]);
+  if (y < 1000) y = 2000 + (y % 100);
+  const d = `${y}-${m[2]}-${m[3]}`;
+  return toDay(parseDay(d)) === d ? d : null;
+};

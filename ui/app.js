@@ -2,7 +2,7 @@ import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../s
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, postponeMission, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { missionsTop, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
-import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project } from '../core/index.js';
+import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel } from './mappage.js';
 import { createMapView } from './mapview.js';
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
@@ -496,8 +496,8 @@ const closePlus = (fromHistory = false) => {
 // Un campo della bozza, dai bottoni o dagli input.
 const setField = (f, v) => {
   const d = plus.draft;
-  if (f === 'at') { if (v) d.at = romeMs(v.slice(0, 10), Number(v.slice(11, 13)) * 60 + Number(v.slice(14, 16))); }
-  else if (f === 'day') d.day = v || null;
+  if (f === 'at') { const dd = normalizeDay(String(v).slice(0, 10)); if (dd) d.at = romeMs(dd, Number(v.slice(11, 13)) * 60 + Number(v.slice(14, 16))); }
+  else if (f === 'day') d.day = normalizeDay(v);
   else if (f === 'mins') d.mins = Number(v) > 0 ? Math.round(Number(v)) : null;
   else if (f === 'weight') d.weight = Number(v);
   else if (f === 'event') { d.event = v === 'true'; if (d.event && !d.time) d.time = '09:00'; }
@@ -673,7 +673,8 @@ const saveEntry = (day, id) => {
   const v = sel => document.getElementById(sel)?.value;
   const patch = {};
   const w = v('eWhen');
-  if (w) patch.t = romeMs(w.slice(0, 10), Number(w.slice(11, 13)) * 60 + Number(w.slice(14, 16)));
+  const wd = w && normalizeDay(w.slice(0, 10));
+  if (wd) patch.t = romeMs(wd, Number(w.slice(11, 13)) * 60 + Number(w.slice(14, 16)));
   if (v('eMins')) patch.mins = Number(v('eMins'));
   const ms = document.getElementById('eMission');
   if (ms) patch.missionId = ms.value || null;
@@ -1058,7 +1059,7 @@ root.addEventListener('click', e => {
   else if (act === 'move') { moveId = el.dataset.id; paintMove(); }
   else if (act === 'moveShut') { moveId = null; paintMove(); }
   else if (act === 'moveTo') doMove(el.dataset.day);
-  else if (act === 'moveToPick') { const v = document.getElementById('moveDay')?.value; if (v) doMove(v); }
+  else if (act === 'moveToPick') { const v = normalizeDay(document.getElementById('moveDay')?.value); if (v && v >= todayIso()) doMove(v); else showToast(t('ag.badDay')); }
   else if (act === 'rmEntry') { const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e)); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
   else if (act === 'contact') openContact(el.dataset.c);
   else if (act === 'plusOpen') openPlus({ contact: el.dataset.c || null, day: el.dataset.day || null, story: el.dataset.story || '' }, el.dataset.label || '');
