@@ -9,11 +9,13 @@ import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft,
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
+import { streakInfo, seasonView, howAmI, needsCheckin, saveCheckin, diary, trophies, editEntry, sleepHours, sleepTarget, minToHm } from '../core/index.js';
+import { characterPage, checkinCard, entrySheet } from './character.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, toggleQueue, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
-import { nowCard, daySection, queueSection, contactTiles, wantedLine, dayTitle, navItems, familyOf, timerClock } from './today.js';
+import { nowCard, daySection, queueSection, contactTiles, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection } from './today.js';
 
 const COLLECTIONS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
 const CONFIG_KEY = 'lifelad.config';
@@ -87,6 +89,11 @@ let habAll = false;
 let offOpen = false;
 let prevStars = null;
 let fixingDay = null;
+// Personaggio, check-in, correzioni
+let prevTab = 'today';
+let ck = null;
+let ckForce = false;
+let entryOpen = null;
 let popped = null;
 let idk = { sheet: false, energy: 0, ids: [], seen: [], left: 0, sos: [], moves: [] };
 const PIN_KEY = 'lifelad.pin';
@@ -160,14 +167,14 @@ const screens = {
   </section>`,
 
   home: () => `<div class="home">
-    <aside class="side"><div id="sideLad" class="sidelad"></div><button class="sideplus" data-act="plusOpen">${glyph.plus}<span>${t('plus.open')}</span></button><nav class="sidenav" aria-label="LifeLAD">${navItems('si', tab)}</nav><span class="mono small muted sidefoot" id="sideData"></span></aside>
+    <aside class="side"><button id="sideLad" class="sidelad" data-act="openMe" aria-label="Lad"></button><button class="sideplus" data-act="plusOpen">${glyph.plus}<span>${t('plus.open')}</span></button><nav class="sidenav" aria-label="LifeLAD">${navItems('si', tab)}</nav><span class="mono small muted sidefoot" id="sideData"></span></aside>
     <section class="main">
       <div class="top"><span class="mono small muted" id="dataAt"></span>
         <span><span id="warnSlot"></span><button class="iconbtn" data-act="settings" aria-label="${t('settings')}">${glyph.gear}</button></span></div>
       <div id="warnPop"></div>
-      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="replay" aria-label="Lad"></button><div><h1 id="day"></h1><div id="wantedSlot"></div></div></div>
+      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div><h1 id="day"></h1><div id="wantedSlot"></div></div></div>
       <p class="mono small muted status" id="status"></p>
-      <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : ' ag'}"></div>
+      <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : tab === 'me' ? ' me' : ' ag'}"></div>
     </section>
     <nav class="pillnav" aria-label="LifeLAD">${navItems('ni', tab)}</nav>
     <button class="plusfab" data-act="plusOpen" aria-label="${t('plus.open')}">${glyph.plus}</button>
@@ -230,8 +237,7 @@ const paint = () => {
   const today = buildToday({ ...snapshot(), nowMs: Date.now(), pin: getPin() });
   current = today;
   paintedMinute = Math.floor(Date.now() / 60000);
-  // Ricercato (regole §10): la giornata si fissa una volta al giorno; tornando a 0 stelle il Lad lo dice.
-  if (today.fixPlan && fixingDay !== today.day) { fixingDay = today.day; store.set('game', 'dayplan', today.fixPlan, `Giornata fissata: ${today.day}`); }
+  // Ricercato (regole §10): tornando a 0 stelle il Lad lo dice.
   const backOnTrack = prevStars > 0 && today.wanted.stars === 0;
   prevStars = today.wanted.stars;
   if (backOnTrack) setTimeout(() => { showToast(t('o.backOnTrack')); replayLad(); }, 300);
@@ -241,17 +247,22 @@ const paint = () => {
   if (tab === 'today') {
     const now = Date.now();
     const waits = waitingList(missions, today.day, now);
-    $('body').innerHTML = `<div class="colnow">${waitStrips(waits, missions, now)}${nowM ? nowCard(nowM, { day: today.day, timer: today.timer }) : idkCard(idk, missions)}${queueSection(today, missions)}</div>
-    <div class="colday">${daySection(today, missions, claudeUrl(), dayOpen)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
-    <div class="colcon">${contactTiles(today.contacts)}${nowM ? idkLink() : ''}</div>`;
+    const days = store.all('days');
+    const showCk = needsCheckin(days, today.day) || ckForce;
+    if (showCk && !ck) { const tg = sleepTarget(store.all('char').me); ck = { bed: minToHm(tg.bed), wake: null, energy: null, mood: null, more: false }; }
+    $('body').innerHTML = `<div class="colnow">${showCk ? checkinCard(ck, { sleepH: sleepHours(ck.bed, ck.wake), watch: false }) : ''}${waitStrips(waits, missions, now)}${nowM ? nowCard(nowM, { day: today.day, timer: today.timer }) : idkCard(idk, missions)}${dayLine(today.line, missions, today.day, dayOpen)}</div>
+    <div class="colday">${thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
+    <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
-  } else if (tab === 'missions') paintMissions(today);
+  } else if (tab === 'me') paintMe(today);
+  else if (tab === 'missions') paintMissions(today);
   else if (tab === 'map') paintMap(today);
   else paintAgenda(today);
   paintSheet();
   paintAsk();
   paintIdk();
   paintOff(today);
+  paintEntry();
   const small = ladHtml(64, today);
   if (small.key !== shownLad) {
     $('ladSlot').innerHTML = small.html;
@@ -563,6 +574,10 @@ root.addEventListener('change', e => {
   if (el.dataset.f || el.dataset.step !== undefined) paintPlus();
   if (el.dataset.f === 'newStep') document.querySelector('.padd .pinp')?.focus();
 });
+root.addEventListener('change', e => {
+  const f = e.target.dataset?.ck;
+  if (f && ck && e.target.value) { ck[f] = e.target.value; paint(); }
+});
 root.addEventListener('keydown', e => {
   if (!plus || e.key !== 'Enter') return;
   if (e.target.id === 'plusText' && !e.shiftKey) { e.preventDefault(); if (plusOk(plus.draft, store.all('missions'))) doPlusGo(); }
@@ -622,8 +637,65 @@ const doHabit = hid => {
   showToast(r.summary.full && !r.summary.xp ? t('o.habitFull') : t('o.habitDone', { xp: r.summary.xp, v: r.summary.label }), r.undo);
 };
 
+// ---------- Personaggio (grill-me del 22/12) ----------
+const paintMe = today => {
+  const st = { ...snapshot(), seasons: store.all('seasons'), days: store.all('days'), char: store.all('char') };
+  document.getElementById('body').innerHTML = characterPage({
+    me: st.char.me, streak: streakInfo(st.log, today.day), season: seasonView(st, today.day), how: howAmI(st.days, today.day),
+    needCheckin: needsCheckin(st.days, today.day), diaryData: diary(st.log, today.day), contacts: today.contacts,
+    trophyList: trophies(st, today.day), ladState: today.lad, today: today.day
+  });
+};
+const openMe = () => {
+  if (tab === 'me') { replayLad(); return; }
+  prevTab = tab;
+  tab = 'me';
+  contactId = null;
+  history.pushState({ me: 1 }, '');
+  render();
+  window.scrollTo(0, 0);
+};
+const leaveMe = (fromHistory = false) => {
+  if (tab !== 'me') return;
+  tab = prevTab || 'today';
+  render();
+  window.scrollTo(0, 0);
+  if (!fromHistory && history.state?.me) { skipPop = true; history.back(); }
+};
+const paintEntry = () => {
+  const slot = document.getElementById('daySlot');
+  if (!slot || !entryOpen || moveId) return;
+  const e = store.all('log')[entryOpen.day]?.entries?.find(x => x.id === entryOpen.id);
+  if (!e) { entryOpen = null; slot.innerHTML = ''; return; }
+  if (!slot.querySelector('.esheet')) slot.innerHTML = entrySheet(e, { missions: store.all('missions'), day: entryOpen.day });
+};
+const saveEntry = (day, id) => {
+  const v = sel => document.getElementById(sel)?.value;
+  const patch = {};
+  const w = v('eWhen');
+  if (w) patch.t = romeMs(w.slice(0, 10), Number(w.slice(11, 13)) * 60 + Number(w.slice(14, 16)));
+  if (v('eMins')) patch.mins = Number(v('eMins'));
+  const ms = document.getElementById('eMission');
+  if (ms) patch.missionId = ms.value || null;
+  if (v('eContact')) patch.contact = v('eContact');
+  const r = runAction(s => editEntry(s, day, id, patch));
+  entryOpen = null;
+  document.getElementById('daySlot').innerHTML = '';
+  paint();
+  if (r) showToast(t('me.fixed'), r.undo);
+};
+const doCheckin = skip => {
+  const day = current?.day || todayIso();
+  const r = runAction(s => saveCheckin(s, day, skip ? { skip: true } : ck));
+  ck = null;
+  ckForce = false;
+  paint();
+  if (r) showToast(skip ? t('me.ckSkipped') : t('me.ckDone'), r.undo);
+};
+
 const goTab = next => {
   if (next === tab && !contactId) return;
+  if (tab === 'me' && history.state?.me) history.replaceState(null, '');
   tab = next;
   contactId = null;
   moveId = null;
@@ -756,14 +828,17 @@ root.addEventListener('touchcancel', endDrag);
 window.addEventListener('popstate', () => {
   if (skipPop) { skipPop = false; return; }
   if (plus) closePlus(true);
+  else if (entryOpen) { entryOpen = null; document.getElementById('daySlot').innerHTML = ''; }
   else if (idk.sheet) closeIdk(true);
   else if (offOpen && !openId && !moveId) closeOff(true);
   else if (openId || placeOpen) shutSheet(true);
   else if (contactId) { contactId = null; paint(); }
+  else if (tab === 'me') leaveMe(true);
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (plus) closePlus();
+  else if (entryOpen) { entryOpen = null; document.getElementById('daySlot').innerHTML = ''; }
   else if (idk.sheet) closeIdk();
   else if (moveId) { moveId = null; paintMove(); }
   else if (openId || placeOpen) shutSheet();
@@ -917,7 +992,7 @@ const finish = async () => {
 };
 
 const replayLad = () => {
-  const svg = document.querySelector('#ladSlot svg.lad');
+  const svg = document.querySelector(tab === 'me' ? '.melad svg.lad' : '#ladSlot svg.lad');
   if (!svg) return;
   const classes = [...svg.classList].filter(c => c !== 'lad');
   svg.classList.remove(...classes);
@@ -950,6 +1025,18 @@ root.addEventListener('click', e => {
   else if (act === 'habit') doHabit(el.dataset.h);
   else if (act === 'habAll') { habAll = true; paint(); }
   else if (act === 'idkOpen') openIdk();
+  else if (act === 'openMe') openMe();
+  else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
+  else if (act === 'meBack') leaveMe();
+  else if (act === 'diaryDay') { const d = el.dataset.day; tab = 'agenda'; agView = 'cal'; calDay = d; showLog = true; lateOpen = null; monthOff = (Number(d.slice(0, 4)) - Number(todayIso().slice(0, 4))) * 12 + Number(d.slice(5, 7)) - Number(todayIso().slice(5, 7)); if (history.state?.me) history.replaceState(null, ''); render(); window.scrollTo(0, 0); }
+  else if (act === 'ckOpen') { ckForce = true; ck = null; tab = 'today'; if (history.state?.me) history.replaceState(null, ''); render(); window.scrollTo(0, 0); }
+  else if (act === 'ckSet') { const f = el.dataset.f; ck[f] = ['energy', 'mood'].includes(f) ? Number(el.dataset.v) : el.dataset.v; paint(); }
+  else if (act === 'ckMore') { ck.more = true; paint(); }
+  else if (act === 'ckSave') doCheckin(false);
+  else if (act === 'ckSkip') doCheckin(true);
+  else if (act === 'entryEdit') { entryOpen = { day: el.dataset.day, id: el.dataset.e }; history.pushState({ entry: 1 }, ''); paintEntry(); }
+  else if (act === 'entryShut') { entryOpen = null; document.getElementById('daySlot').innerHTML = ''; if (history.state?.entry) { skipPop = true; history.back(); } }
+  else if (act === 'entrySave') { if (history.state?.entry) { skipPop = true; history.back(); } saveEntry(el.dataset.day, el.dataset.e); }
   else if (act === 'offOpen') { offOpen = true; history.pushState({ off: 1 }, ''); paint(); }
   else if (act === 'offShut') closeOff();
   else if (act === 'idkShut') closeIdk();

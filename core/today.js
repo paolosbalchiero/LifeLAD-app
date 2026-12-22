@@ -1,6 +1,6 @@
 // La schermata Oggi: cosa fare adesso, la giornata proposta e le azioni (Inizia, Ferma, Fatta, passo).
 // Solo funzioni: ricevono lo stato e restituiscono le scritture, che l'interfaccia passa allo store.
-import { calendarDay, gameDay, minuteOfDay, weekStart } from './dates.js';
+import { calendarDay, gameDay, minuteOfDay, weekStart, addDays } from './dates.js';
 import { isBlocked, isDone, isWaitStep, isWaiting, unlockAt } from './missions.js';
 import { flattenLog, activeDays } from './progress.js';
 import { wanted } from './wanted.js';
@@ -8,9 +8,10 @@ import { ladState } from './mood.js';
 import { planDay, linker, RULES } from './planner.js';
 import { closeXp, timerXp, contactLevels, missionContact, START_XP, RUSH_XP, RUSH_WINDOW_MIN, LAD_CONTACTS } from './rules.js';
 import { comboXp, COMBO_WINDOW_MIN } from './xp.js';
-import { offTrack, fixedBlocks } from './ontrack.js';
+import { offTrack } from './ontrack.js';
 
 const MIN = 60000;
+export const THEN_N = 3;
 
 export const newId = (prefix, ms, rand = Math.random) =>
   prefix + ms.toString(36) + Array.from({ length: 5 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(rand() * 36)]).join('');
@@ -75,12 +76,29 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
     if (c && !isDone(m, day)) openBy[c] += 1;
   }
   const levels = contactLevels(entries);
-  // Ricercato (regole §10): la giornata si fissa la prima volta che si apre l'app nel giorno.
-  const fixPlan = game.dayplan?.day === day ? null : { day, fixedAt: nowMs, blocks: fixedBlocks([...plan, ...events]) };
-  const off = offTrack({ missions, log, game }, day, nowMs, fixPlan || game.dayplan);
+  // Ricercato (regole §10): impegni saltati e scadute senza data nuova.
+  const off = offTrack({ missions, log, game }, day, nowMs);
+  // Oggi definitivo: niente orario inventato. Poi = coda di Claude, poi l'ordine del planner (con le agganciate), 3 righe.
+  const then = [];
+  for (const id of queue) if (then.length < THEN_N && id !== now?.id) then.push({ id, kind: 'queue' });
+  for (const i of [...plan].sort((x, y) => x.start - y.start)) {
+    if (then.length >= THEN_N) break;
+    if (!i.id || !['main', 'chain'].includes(i.kind) || i.id === now?.id || then.some(x => x.id === i.id)) continue;
+    then.push({ id: i.id, kind: i.kind, link: i.link || null, combo: i.combo || 0 });
+  }
+  // La linea del giorno: impegni di oggi con l'ora, scadenze di oggi e domani.
+  const tomorrow = addDays(day, 1);
+  const line = {
+    events: events.map(e => ({ ...e, done: isDone(missions[e.id], day) })).sort((a, b) => a.start - b.start),
+    passedEvents: Object.values(missions).filter(m => m.type === 'evento' && m.when?.slice(0, 10) === planDayId && isDone(m, day))
+      .map(m => { const st = Number(m.when.slice(11, 13)) * 60 + Number(m.when.slice(14, 16)); return { id: m.id, kind: 'event', start: st, end: st + (Number(m.mins) || 60), done: true }; }),
+    dues: Object.values(missions).filter(m => m.type !== 'evento' && !m.repeat && !isDone(m, day) && (m.due === day || m.due === tomorrow))
+      .sort((a, b) => a.due.localeCompare(b.due)).map(m => ({ id: m.id, due: m.due })),
+    nowMin
+  };
   return {
-    day, planDayId, nowMin, now, nowBlock, queue, items, timer,
-    wanted: off, urgent: w, activeToday, fixPlan,
+    day, planDayId, nowMin, now, nowBlock, queue, items, timer, then, line,
+    wanted: off, urgent: w, activeToday,
     lad: ladState({ activeToday, stars: off.stars }),
     contacts: LAD_CONTACTS.map(c => ({ id: c, ...levels[c], open: openBy[c] }))
   };
@@ -233,10 +251,21 @@ export const toggleStep = (state, id, index, nowMs, rand) => {
 };
 
 // Annulla: rimette le missioni com'erano, toglie dal registro solo le voci aggiunte, ripristina il timer.
-export const undoWrites = (state, undo) => {
+export const undoWrites = (state, undoIn) => {
+  let undo = undoIn;
   const writes = [];
   for (const [id, data] of Object.entries(undo.missions || {})) {
     writes.push(data ? { coll: 'missions', id, op: 'set', data, message: `Annullato: ${data.title}` } : { coll: 'missions', id, op: 'delete', message: 'Annullata missione nuova' });
+  }
+  if (undo.ids?.length && undo.restore?.entries?.length && undo.restore.day === undo.day) {
+    // Stessa giornata: togli le voci aggiunte e rimetti quelle di prima in una sola scrittura.
+    const doc = docOf(state, 'log', undo.day);
+    const entries = [...(doc?.entries || []).filter(e => !undo.ids.includes(e.id)), ...undo.restore.entries].sort((a, b) => a.t - b.t);
+    writes.push({ coll: 'log', id: undo.day, op: 'set', data: { ...(doc ? strip(doc) : {}), entries }, message: 'Ripristinato nel registro' });
+    undo = { ...undo, ids: [], restore: null };
+  }
+  for (const [id, data] of Object.entries(undo.days || {})) {
+    writes.push(data ? { coll: 'days', id, op: 'set', data, message: `Annullato: ${id}` } : { coll: 'days', id, op: 'delete', message: `Annullato: ${id}` });
   }
   if (undo.ids?.length) {
     const doc = docOf(state, 'log', undo.day);

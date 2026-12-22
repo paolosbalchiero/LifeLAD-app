@@ -1,5 +1,5 @@
 // Home "Oggi" (docs/design.md, tavola 4, alternativa D): solo disegno, nessuna scrittura.
-import { FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep } from '../core/index.js';
+import { FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 
@@ -126,7 +126,7 @@ export const queueSection = (today, missions) => {
   }).join('')}</ol></section>`;
 };
 
-export const contactTiles = contacts => `<section><div class="sech"><h3>${t('contacts')}</h3></div><div class="tiles">${contacts.map(c =>
+export const contactTiles = (contacts, title = t('contacts')) => `<section><div class="sech"><h3>${title}</h3></div><div class="tiles">${contacts.map(c =>
   `<button class="tile fam-${FAMILY[c.id]}" data-act="contact" data-c="${c.id}" aria-label="${esc(t('tileLabel', { name: t(`contact.${c.id}`), lv: c.level, n: c.open, xp: c.inLevel, need: c.toNext }))}">
     <span class="tn">${icon(c.id, 'ic s13')}${esc(t(`contact.${c.id}`))}</span>
     <span class="mono lv">Lv ${c.level} · ${c.open}</span>
@@ -142,3 +142,33 @@ export const dayTitle = day => new Date(`${day}T12:00:00`).toLocaleDateString(la
 const NAV = ['today', 'missions', 'agenda', 'map'];
 const READY = ['today', 'missions', 'agenda', 'map'];
 export const navItems = (cls, active = 'today') => NAV.map(k => `<button class="${cls}${k === active ? ' on' : ''}"${!READY.includes(k) ? ' disabled aria-disabled="true"' : k === active ? ' aria-current="page" data-act="nav" data-tab="' + k + '"' : ' data-act="nav" data-tab="' + k + '"'}><svg class="nh" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg><span>${t(`nav.${k}`)}</span></button>`).join('');
+
+// ---------- Oggi definitivo (grill-me del 22/12 sera) ----------
+const LINE_FROM = 8 * 60, LINE_TO = 24 * 60;
+const inH = (a, b) => { const d = b - a; return d < 60 ? t('o2.inMin', { n: d }) : t('o2.inH', { n: Math.round(d / 30) / 2 }); };
+const pos = min => Math.max(0, Math.min(100, (100 * (min - LINE_FROM)) / (LINE_TO - LINE_FROM)));
+
+// La linea del giorno: chiusa è una linea dalle 8 alle 24 con gli impegni; toccandola si espande in righe.
+export const dayLine = (line, missions, day, open) => {
+  const evs = [...line.passedEvents, ...line.events].sort((a, b) => a.start - b.start);
+  if (!evs.length && !line.dues.length) return '';
+  const next = line.events.find(e => e.start >= line.nowMin) || null;
+  const sum = [evs.length ? t(evs.length === 1 ? 'o2.eventsOne' : 'o2.eventsN', { n: evs.length }) : '', line.dues.length ? t(line.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: line.dues.length }) : ''].filter(Boolean).join(' · ');
+  const rows = [
+    ...evs.map(e => { const m = missions[e.id]; const c = missionContact(m); return `<div class="lnrow fam-${FAMILY[c]}${e.done ? ' done' : ''}${next?.id === e.id ? ' lnext' : ''}" data-act="open" data-id="${esc(m.id)}"><span class="mono lnt">${hm(e.start)}</span><span class="lnbar"></span><span class="lnc"><b>${esc(bareTitle(m.title))}</b>${next?.id === e.id ? `<span class="mono">${inH(line.nowMin, e.start)}</span>` : e.done ? `<span class="mono">${t('o2.done')}</span>` : ''}</span></div>`; }),
+    ...line.dues.map(x => { const m = missions[x.id]; const c = missionContact(m); return `<div class="lnrow due fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mono lnt">${x.due === day ? t('o2.today') : t('o2.tomorrow')}</span><span class="lnbar o"></span><span class="lnc"><b>${esc(m.title)}</b><span class="mono">${t('o2.due')}</span></span></div>`; })
+  ];
+  return `<section class="dline${open ? ' open' : ''}">
+    <button class="dlh" data-act="lineToggle" aria-expanded="${!!open}"><span class="mono">${t('o2.today')}</span><span class="mono muted">${esc(sum)}</span>${next ? `<span class="mono dln">${hm(next.start)} · ${esc(bareTitle(missions[next.id].title).slice(0, 26))} · ${inH(line.nowMin, next.start)}</span>` : ''}${glyph.chev}</button>
+    <div class="dtrack" aria-hidden="true"><span class="dtl"></span>${[8, 12, 16, 20, 24].map(h => `<span class="dth mono" style="left:${pos(h * 60)}%">${h}</span>`).join('')}
+      ${evs.map(e => `<span class="dte fam-${FAMILY[missionContact(missions[e.id])]}${e.done ? ' done' : ''}" style="left:${pos(e.start)}%;width:${Math.max(1.5, pos(e.end) - pos(e.start))}%"></span>`).join('')}
+      ${line.nowMin >= LINE_FROM && line.nowMin <= LINE_TO ? `<span class="dtn" style="left:${pos(line.nowMin)}%"></span>` : ''}</div>
+    <div class="dlrows"><div class="dlri">${rows.join('')}</div></div>
+  </section>`;
+};
+
+// Poi: le 3 dopo Adesso, col motivo e la combo se agganciate.
+export const thenSection = (then, missions) => !then.length ? '' : `<section class="thens"><div class="sech"><h3>${t('then')}</h3></div>
+  ${then.map(x => { const m = missions[x.id]; if (!m) return ''; const c = missionContact(m);
+    const why = x.kind === 'chain' && x.link ? linkWhy(x.link) : x.kind === 'queue' ? t('fromClaude') : '';
+    return `<div class="mrow fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mbar"></span><span class="mc">${why || x.combo ? `<span class="mono why">${esc(why)}${x.combo ? ` <span class="combo">+${comboXp(x.combo)} ${t('combo')}</span>` : ''}</span>` : ''}<b>${esc(m.title)}</b>${metaLine(m)}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${esc(t('startThis', { v: m.title }))}">${glyph.play}</button></div>`; }).join('')}</section>`;
