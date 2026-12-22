@@ -8,7 +8,7 @@ import { createMapView } from './mapview.js';
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
-import { waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody } from './oggi.js';
+import { waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, toggleQueue, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
@@ -84,6 +84,9 @@ let plus = null;
 let skipPop = false;
 // Oggi: Piccole cose e Non so che fare
 let habAll = false;
+let offOpen = false;
+let prevStars = null;
+let fixingDay = null;
 let popped = null;
 let idk = { sheet: false, energy: 0, ids: [], seen: [], left: 0, sos: [], moves: [] };
 const PIN_KEY = 'lifelad.pin';
@@ -173,6 +176,7 @@ const screens = {
     <div id="askSlot"></div>
     <div id="plusSlot"></div>
     <div id="idkSlot"></div>
+    <div id="offSlot"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>${sheet ? settingsSheet() : ''}`
 };
@@ -226,6 +230,11 @@ const paint = () => {
   const today = buildToday({ ...snapshot(), nowMs: Date.now(), pin: getPin() });
   current = today;
   paintedMinute = Math.floor(Date.now() / 60000);
+  // Ricercato (regole §10): la giornata si fissa una volta al giorno; tornando a 0 stelle il Lad lo dice.
+  if (today.fixPlan && fixingDay !== today.day) { fixingDay = today.day; store.set('game', 'dayplan', today.fixPlan, `Giornata fissata: ${today.day}`); }
+  const backOnTrack = prevStars > 0 && today.wanted.stars === 0;
+  prevStars = today.wanted.stars;
+  if (backOnTrack) setTimeout(() => { showToast(t('o.backOnTrack')); replayLad(); }, 300);
   $('day').textContent = dayTitle(today.day);
   $('wantedSlot').innerHTML = wantedLine(today.wanted);
   const nowM = today.now ? missions[today.now.id] : null;
@@ -242,6 +251,7 @@ const paint = () => {
   paintSheet();
   paintAsk();
   paintIdk();
+  paintOff(today);
   const small = ladHtml(64, today);
   if (small.key !== shownLad) {
     $('ladSlot').innerHTML = small.html;
@@ -560,6 +570,23 @@ root.addEventListener('keydown', e => {
 });
 
 // ---------- Oggi: attese, Scarta, Piccole cose, Non so che fare (tavola 11) ----------
+const paintOff = today => {
+  const slot = document.getElementById('offSlot');
+  if (!slot) return;
+  if (!offOpen) { if (slot.innerHTML) slot.innerHTML = ''; return; }
+  const box = slot.querySelector('.msheet');
+  const keep = box?.scrollTop ?? 0;
+  slot.innerHTML = offSheet(today.wanted, store.all('missions'));
+  if (!box) slot.querySelector('.msheet').style.animation = '';
+  else { slot.querySelector('.msheet').style.animation = 'none'; slot.querySelector('.msheet').scrollTop = keep; }
+};
+const closeOff = (fromHistory = false) => {
+  if (!offOpen) return;
+  offOpen = false;
+  document.getElementById('offSlot').innerHTML = '';
+  if (!fromHistory && history.state?.off) { skipPop = true; history.back(); }
+};
+
 const paintIdk = () => {
   const slot = document.getElementById('idkSlot');
   if (!slot) return;
@@ -717,7 +744,7 @@ const endDrag = e => {
   box.style.transition = 'transform .18s ease-out';
   if (dy > DRAG_CLOSE || (fast && dy > 30)) {
     box.style.transform = 'translateY(100%)';
-    setTimeout(() => (box.classList.contains('plus') ? closePlus() : box.classList.contains('idk') ? closeIdk() : shutSheet()), 170);
+    setTimeout(() => (box.classList.contains('plus') ? closePlus() : box.classList.contains('off') ? closeOff() : box.classList.contains('idk') ? closeIdk() : shutSheet()), 170);
   } else {
     box.style.transform = '';
     box.parentElement.style.backgroundColor = '';
@@ -730,6 +757,7 @@ window.addEventListener('popstate', () => {
   if (skipPop) { skipPop = false; return; }
   if (plus) closePlus(true);
   else if (idk.sheet) closeIdk(true);
+  else if (offOpen && !openId && !moveId) closeOff(true);
   else if (openId || placeOpen) shutSheet(true);
   else if (contactId) { contactId = null; paint(); }
 });
@@ -737,7 +765,9 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (plus) closePlus();
   else if (idk.sheet) closeIdk();
-  else if (moveId) { moveId = null; paintMove(); } else if (openId || placeOpen) shutSheet();
+  else if (moveId) { moveId = null; paintMove(); }
+  else if (openId || placeOpen) shutSheet();
+  else if (offOpen) closeOff();
 });
 
 const showToast = (text, undo = null) => {
@@ -920,6 +950,8 @@ root.addEventListener('click', e => {
   else if (act === 'habit') doHabit(el.dataset.h);
   else if (act === 'habAll') { habAll = true; paint(); }
   else if (act === 'idkOpen') openIdk();
+  else if (act === 'offOpen') { offOpen = true; history.pushState({ off: 1 }, ''); paint(); }
+  else if (act === 'offShut') closeOff();
   else if (act === 'idkShut') closeIdk();
   else if (act === 'idkE') { idkPick(Number(el.dataset.e)); if (idk.sheet) paintIdk(); else paint(); }
   else if (act === 'idkMore') { idkPick(idk.energy, true); if (idk.sheet) paintIdk(); else paint(); }

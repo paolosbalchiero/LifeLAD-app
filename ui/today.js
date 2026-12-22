@@ -133,7 +133,9 @@ export const contactTiles = contacts => `<section><div class="sech"><h3>${t('con
     <span class="lbar"><i style="width:${Math.round(100 * c.inLevel / c.toNext)}%"></i></span>
   </button>`).join('')}</div></section>`;
 
-export const wantedLine = w => w.stars ? `<p class="wanted"><span class="stars" aria-hidden="true">${glyph.star.repeat(w.stars)}</span><span class="mono muted">${t('wanted')} · ${t('missionsN', { n: w.missions.length })}${w.priority ? ' · ' + t('firstThese') : ''}</span></p>` : '';
+export const wantedLine = w => w.stars
+  ? `<button class="wanted wbtn" data-act="offOpen" aria-label="${esc(t('o.offN', { n: w.items.length }))}"><span class="stars" aria-hidden="true">${glyph.star.repeat(w.stars)}</span><span class="mono muted">${t('o.offN', { n: w.items.length })}</span>${glyph.chev}</button>`
+  : `<p class="wanted wcalm"><span class="mono muted">${t('o.onTrack')}</span></p>`;
 
 export const dayTitle = day => new Date(`${day}T12:00:00`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'long', day: 'numeric' }).replace(/^\w/, c => c.toUpperCase());
 

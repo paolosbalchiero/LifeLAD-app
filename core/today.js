@@ -8,6 +8,7 @@ import { ladState } from './mood.js';
 import { planDay, linker, RULES } from './planner.js';
 import { closeXp, timerXp, contactLevels, missionContact, START_XP, RUSH_XP, RUSH_WINDOW_MIN, LAD_CONTACTS } from './rules.js';
 import { comboXp, COMBO_WINDOW_MIN } from './xp.js';
+import { offTrack, fixedBlocks } from './ontrack.js';
 
 const MIN = 60000;
 
@@ -74,10 +75,13 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
     if (c && !isDone(m, day)) openBy[c] += 1;
   }
   const levels = contactLevels(entries);
+  // Ricercato (regole §10): la giornata si fissa la prima volta che si apre l'app nel giorno.
+  const fixPlan = game.dayplan?.day === day ? null : { day, fixedAt: nowMs, blocks: fixedBlocks([...plan, ...events]) };
+  const off = offTrack({ missions, log, game }, day, nowMs, fixPlan || game.dayplan);
   return {
     day, planDayId, nowMin, now, nowBlock, queue, items, timer,
-    wanted: w, activeToday,
-    lad: ladState({ activeToday, stars: w.stars }),
+    wanted: off, urgent: w, activeToday, fixPlan,
+    lad: ladState({ activeToday, stars: off.stars }),
     contacts: LAD_CONTACTS.map(c => ({ id: c, ...levels[c], open: openBy[c] }))
   };
 };

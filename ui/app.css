@@ -743,3 +743,20 @@ html.idk-open, html.idk-open body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .wstrip.ready, .hpop, .sugs.swap > *, .msheet.idk { animation: none; }
 }
+
+/* ---------- Ricercato: in pari con la giornata (regole §10) ---------- */
+.wbtn { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; text-align: left; color: inherit; }
+.wbtn .chev { width: 14px; height: 14px; color: var(--secondary-ink); transform: rotate(-90deg); }
+.wcalm .mono { color: var(--cura-mark); font-weight: 600; }
+.off-veil { z-index: 9; }
+.msheet.off .phead { align-items: center; }
+.msheet.off .phead .stars { margin-left: auto; }
+.offl { display: flex; flex-direction: column; gap: 10px; }
+.offr { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.offt { display: grid; grid-template-columns: 6px 1fr; gap: 10px; text-align: left; width: 100%; }
+.offt .late { color: var(--red); }
+.offb { display: flex; gap: 6px; padding-left: 16px; flex-wrap: wrap; }
+.offb button { min-height: 40px; padding: 0 13px; border-radius: var(--radius-pill); background: var(--neutral); font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 5px; }
+.offb button .gl { width: 15px; height: 15px; }
+.offb .go { background: var(--ink); color: var(--background); }
+.ohint { line-height: 1.5; }

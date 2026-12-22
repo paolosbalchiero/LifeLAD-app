@@ -57,3 +57,15 @@ export const idkSheet = (s, missions) => `<div class="veil msheet-veil idk-veil"
   <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="idkShut" aria-label="${t('close')}">${glyph.close}</button></div>
   <div class="phead"><h2>${t('o.idk')}</h2></div><span class="mono muted">${t('o.energyQ')}</span>${energyPick(s.energy)}<div id="idkBody">${idkBody(s, missions)}</div>
 </div></div>`;
+
+// Fuori posto (regole §10): l'elenco che si apre toccando le stelle, con Fatta / Sposta / Non serve.
+const hhmm = min => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+const dmy = d => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
+export const offSheet = (w, missions) => `<div class="veil msheet-veil off-veil" data-act="offShut"><div class="msheet idk off" role="dialog" aria-modal="true" aria-label="${t('o.offTitle')}" data-act="noop">
+  <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="offShut" aria-label="${t('close')}">${glyph.close}</button></div>
+  <div class="phead"><h2>${t('o.offTitle')}</h2><span class="stars" aria-hidden="true">${glyph.star.repeat(w.stars)}</span></div>
+  ${w.items.length ? `<div class="offl">${w.items.map(it => { const m = missions[it.id]; if (!m) return ''; const c = missionContact(m); return `<div class="offr fam-${FAMILY[c]}">
+    <button class="offt" data-act="open" data-id="${esc(m.id)}"><span class="mbar"></span><span class="mc">${tag(c, 'tc')}<b>${esc(m.title)}</b><span class="mono late">${it.why === 'skipped' ? t('o.skippedAt', { t: hhmm(it.start) }) : t('o.overdueOn', { d: dmy(it.day) })}</span></span></button>
+    <div class="offb"><button class="go" data-act="close" data-id="${esc(m.id)}" data-force="1">${glyph.check}<span>${t('done')}</span></button><button data-act="move" data-id="${esc(m.id)}">${t('ag.move')}</button><button data-act="settle" data-how="drop" data-id="${esc(m.id)}">${t('ag.drop')}</button></div></div>`; }).join('')}</div>` : `<p class="mono muted">${t('o.onTrack')}</p>`}
+  <p class="mono muted ohint">${t('o.offHint')}</p>
+</div></div>`;
