@@ -14,3 +14,5 @@ export * from './agenda.js';
 export * from './superseded.js';
 export * from './text.js';
 export * from './map.js';
+export * from './phrase.js';
+export * from './compose.js';

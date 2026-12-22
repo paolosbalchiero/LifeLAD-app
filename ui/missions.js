@@ -1,5 +1,5 @@
 // Schermata Missioni (docs/design.md, tavola 6, A con "manca 1"). Solo disegno: le azioni le fa app.js.
-import { FAMILY, missionContact, estimate, closeXp, isBlocked } from '../core/index.js';
+import { FAMILY, missionContact, estimate, closeXp, isBlocked, LAD_TO_OLD } from '../core/index.js';
 import { t } from './i18n.js';
 import { icon, glyph, lad } from './draw.js';
 import { esc, dm, HEX, tag, weightMark } from './today.js';
@@ -75,7 +75,7 @@ export const contactPage = (cb, ctx, { showClosed, family }) => {
   const name = t(`contact.${cb.id}`);
   const LIMIT = 4;
   return `<div class="mtopbar"><button class="backlink" data-act="contactBack">${glyph.back}${t('nav.missions')}</button></div>
-  <div class="chead fam-${family}">${lad({ state: 'pronto', family, size: 56, label: 'Lad' })}<div><h1>${esc(name)}</h1><span class="mono">${t('contactSummary', { n: cb.open, s: cb.stories.length, lv: cb.level })}</span></div></div>
+  <div class="chead fam-${family}">${lad({ state: 'pronto', family, size: 56, label: 'Lad' })}<div><h1>${esc(name)}</h1><span class="mono">${t('contactSummary', { n: cb.open, s: cb.stories.length, lv: cb.level })}</span></div><button class="cplus" data-act="plusOpen" data-c="${LAD_TO_OLD[cb.id]}" data-label="${esc(t('plus.ctxContact', { v: name }))}" aria-label="${esc(t('plus.newAt', { v: name }))}">${glyph.plus}</button></div>
   ${cb.next ? `<section class="blk"><div class="sech"><h3>${t('nextOne').replace(/^\w/, c => c.toUpperCase())}</h3></div>${missionRow(ctx.missions[cb.next], ctx)}</section>` : ''}
   ${cb.stories.map(s => `<section class="blk fam-${FAMILY[s.contact]}"><div class="sech"><h3>${esc(s.name)}</h3><span class="mono muted">${s.done}/${s.total}${s.left ? ` · ${s.left === 1 ? t('missingOne') : t('missingN', { n: s.left })}` : ''}</span></div>${hexes(s.total, s.done, 20)}${s.mine.slice(0, ctx.openStories?.has(s.name) ? 99 : LIMIT).map(id => missionRow(ctx.missions[id], ctx)).join('')}${s.mine.length > LIMIT && !ctx.openStories?.has(s.name) ? `<button class="more" data-act="moreStory" data-s="${esc(s.name)}">${t('moreN', { n: s.mine.length - LIMIT })}</button>` : ''}</section>`).join('')}
   ${cb.loose.length ? `<section class="blk"><div class="sech"><h3>${t('noStory')}</h3><span class="mono muted">${cb.loose.length}</span></div>${cb.loose.slice(0, ctx.openStories?.has('') ? 99 : 5).map(id => missionRow(ctx.missions[id], ctx)).join('')}${cb.loose.length > 5 && !ctx.openStories?.has('') ? `<button class="more" data-act="moreStory" data-s="">${t('moreN', { n: cb.loose.length - 5 })}</button>` : ''}</section>` : ''}

@@ -50,6 +50,7 @@ const stepsList = (m, v) => {
 };
 
 const storyList = (missions, m, v) => `<div class="sech"><h3>${esc(v.story.name)}</h3><span class="mono muted">${t('sheet.ofN', { a: v.story.done, b: v.story.list.length })}</span></div>
+  <button class="more addin" data-act="plusOpen" data-story="${esc(v.story.name)}" data-c="${esc(m.contact)}" data-label="${esc(t('plus.ctxStory', { v: v.story.name }))}">${glyph.plus}<span>${esc(t('plus.newIn', { v: v.story.name }))}</span></button>
   <ol class="story">${v.story.list.map(id => {
     const x = missions[id];
     const me = id === m.id;
@@ -108,7 +109,7 @@ export const sheetHtml = ({ m, v, missions, places, timer, tab }) => {
     ${notesBlock(m)}
     ${contextBlock(m, v, places)}
     ${linkedBlock(missions, v)}
-    ${v.done ? '' : `<div class="sfoot"><button class="pill2" data-act="queue" aria-pressed="${v.inQueue}">${v.inQueue ? glyph.check : glyph.plus}<span>${v.inQueue ? t('sheet.inQueue') : t('sheet.toQueue')}</span></button></div>`}
+    <div class="sfoot">${v.done ? '<span></span>' : `<button class="pill2" data-act="queue" aria-pressed="${v.inQueue}">${v.inQueue ? glyph.check : glyph.plus}<span>${v.inQueue ? t('sheet.inQueue') : t('sheet.toQueue')}</span></button>`}<button class="pill2" data-act="edit" data-id="${esc(m.id)}">${glyph.pen}<span>${t('plus.editTitle')}</span></button></div>
   </div></div>`;
 };
 

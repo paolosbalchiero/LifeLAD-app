@@ -76,7 +76,7 @@ const dayPanel = (dd, b, ctx) => {
   const minsLine = Object.entries(dd.mins).map(([c, n]) => `<span class="chip">${icon(c, 'ic s13')}${esc(t(`contact.${c}`))} · ${n} min</span>`).join('');
   const kindLabel = e => e.kind === 'mission' ? t('ag.kMission') : e.kind === 'time' ? t('ag.kTime', { n: e.mins || 0 }) : e.tag === 'start' ? t('ag.kStart') : e.tag === 'combo' ? t('combo') : e.kind;
   return `<div class="dpanel">
-    <div class="sech"><h3>${esc(dayName(dd.day, b.today))} <span class="mono muted">${dm(dd.day)}</span></h3>${dd.past || dd.isToday ? `<span class="xp">+${dd.xp} XP</span>` : ''}</div>
+    <div class="sech"><h3>${esc(dayName(dd.day, b.today))} <span class="mono muted">${dm(dd.day)}</span></h3><span class="dhr">${dd.past || dd.isToday ? `<span class="xp">+${dd.xp} XP</span>` : ''}${dd.day >= b.today ? `<button class="dplus" data-act="plusOpen" data-day="${dd.day}" data-label="${esc(t('plus.ctxDay', { v: `${dayName(dd.day, b.today)} ${dm(dd.day)}` }))}" aria-label="${t('plus.addDay')}">${glyph.plus}</button>` : ''}</span></div>
     ${dd.events.length || dd.dues.length ? `<div class="blk">${dd.events.map(e => evRow(missions[e.id], e.time)).join('')}${dd.dues.map(id => dueRow(missions[id], wanted)).join('')}</div>` : ''}
     ${dd.late.length ? `<div class="blk"><span class="mono warn">${t('ag.lateHere')}</span>${dd.late.map(id => lateRow(missions[id], b, { open: ctx.lateOpen === id, wanted })).join('')}</div>` : ''}
     ${minsLine ? `<div class="chips">${minsLine}</div>` : ''}

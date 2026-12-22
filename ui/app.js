@@ -5,6 +5,8 @@ import { agendaPage, moveHtml } from './agenda.js';
 import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project } from '../core/index.js';
 import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel } from './mappage.js';
 import { createMapView } from './mapview.js';
+import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
+import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, toggleQueue, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
@@ -75,6 +77,9 @@ let placeAll = false;
 const photos = {};
 const photoAsked = new Set();
 const HOME_W = 3.2;
+// Il + e Modifica
+let plus = null;
+let skipPop = false;
 const PIN_KEY = 'lifelad.pin';
 const getPin = () => JSON.parse(localStorage.getItem(PIN_KEY) || 'null');
 const setPin = id => localStorage.setItem(PIN_KEY, JSON.stringify({ day: gameDay(Date.now()), id }));
@@ -146,7 +151,7 @@ const screens = {
   </section>`,
 
   home: () => `<div class="home">
-    <aside class="side"><div id="sideLad" class="sidelad"></div><nav class="sidenav" aria-label="LifeLAD">${navItems('si', tab)}</nav><span class="mono small muted sidefoot" id="sideData"></span></aside>
+    <aside class="side"><div id="sideLad" class="sidelad"></div><button class="sideplus" data-act="plusOpen">${glyph.plus}<span>${t('plus.open')}</span></button><nav class="sidenav" aria-label="LifeLAD">${navItems('si', tab)}</nav><span class="mono small muted sidefoot" id="sideData"></span></aside>
     <section class="main">
       <div class="top"><span class="mono small muted" id="dataAt"></span>
         <span><span id="warnSlot"></span><button class="iconbtn" data-act="settings" aria-label="${t('settings')}">${glyph.gear}</button></span></div>
@@ -156,9 +161,11 @@ const screens = {
       <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : ' ag'}"></div>
     </section>
     <nav class="pillnav" aria-label="LifeLAD">${navItems('ni', tab)}</nav>
+    <button class="plusfab" data-act="plusOpen" aria-label="${t('plus.open')}">${glyph.plus}</button>
     <div id="daySlot"></div>
     <div id="sheetSlot"></div>
     <div id="askSlot"></div>
+    <div id="plusSlot"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>${sheet ? settingsSheet() : ''}`
 };
@@ -395,6 +402,152 @@ const focusQuarter = name => {
   if (w && w.getBoundingClientRect().top < 0) w.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
+// ---------- Il + e Modifica (tavola 10: anteprima A, la matita apre le righe B) ----------
+const plusCtx = () => {
+  const missions = store.all('missions');
+  const stories = [...new Set(Object.values(missions).map(m => m.story).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  return { missions, today: calendarDay(Date.now()), stories, xp: draftXp(snapshot(), plus.draft, Date.now()) };
+};
+
+const reparse = () => {
+  const before = `${plus.draft.kind}|${plus.draft.missionId}|${plus.draft.step}`;
+  const p = parsePhrase(plus.text, { missions: store.all('missions'), network: store.all('network'), nowMs: Date.now(), context: plus.ctx });
+  plus.draft = draftFromPhrase(p, plus.ctx);
+  plus.candidates = p.candidates;
+  plus.swap = before !== `${plus.draft.kind}|${plus.draft.missionId}|${plus.draft.step}`;
+};
+
+const paintPlus = (full = false) => {
+  const slot = document.getElementById('plusSlot');
+  if (!slot) return;
+  if (!plus) {
+    slot.innerHTML = '';
+    document.documentElement.classList.remove('plus-open');
+    return;
+  }
+  const body = document.getElementById('plusBody');
+  if (full || !body) slot.innerHTML = plusSheetHtml(plus, plusCtx());
+  else {
+    const box = slot.querySelector('.msheet');
+    const keep = box?.scrollTop ?? 0;
+    body.innerHTML = plusBodyHtml(plus, plusCtx());
+    if (box) box.scrollTop = keep;
+  }
+  plus.swap = false;
+  document.documentElement.classList.add('plus-open');
+};
+
+const growText = el => { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; };
+
+const openPlus = (ctx = {}, label = '') => {
+  plus = { text: '', ctx, ctxLabel: label, draft: emptyDraft(ctx), candidates: [], view: 'preview', open: null, which: false, swap: false };
+  history.pushState({ plus: 1 }, '');
+  paintPlus(true);
+  document.getElementById('plusText')?.focus();
+};
+
+const openEdit = id => {
+  const m = store.all('missions')[id];
+  if (!m) return;
+  plus = { text: '', ctx: {}, ctxLabel: '', draft: draftFromMission(m), candidates: [], view: 'edit', open: null, stepOpen: null, which: false, swap: false };
+  history.pushState({ plus: 1 }, '');
+  paintPlus(true);
+};
+
+const closePlus = (fromHistory = false) => {
+  if (!plus) return;
+  plus = null;
+  paintPlus(true);
+  if (!fromHistory && history.state?.plus) { skipPop = true; history.back(); }
+};
+
+// Un campo della bozza, dai bottoni o dagli input.
+const setField = (f, v) => {
+  const d = plus.draft;
+  if (f === 'at') { if (v) d.at = romeMs(v.slice(0, 10), Number(v.slice(11, 13)) * 60 + Number(v.slice(14, 16))); }
+  else if (f === 'day') d.day = v || null;
+  else if (f === 'mins') d.mins = Number(v) > 0 ? Math.round(Number(v)) : null;
+  else if (f === 'weight') d.weight = Number(v);
+  else if (f === 'event') { d.event = v === 'true'; if (d.event && !d.time) d.time = '09:00'; }
+  else if (f === 'kind') {
+    plus.swap = d.kind !== v;
+    d.kind = v;
+    if (v === 'new') { d.missionId = null; d.step = -1; d.mins ??= 30; }
+    if ((v === 'done' || v === 'time') && !d.at) d.at = Date.now();
+    if (v === 'time' && !d.mins) d.mins = 30;
+    if (v !== 'done') d.step = -1;
+    if (!d.title) d.title = cleanTitle(plus.text, { infinitive: true });
+  } else if (f === 'link') {
+    const u = String(v).trim();
+    if (/^https?:\/\/\S+$/.test(u)) d.links = [...(d.links || []), { t: linkName(u) || u, u }];
+  } else if (f === 'newStep') {
+    if (String(v).trim()) d.steps = [...(d.steps || []), { t: String(v).trim(), done: false }];
+  } else d[f] = v;
+};
+
+const toggleRow = (sel, key, prop) => {
+  const was = plus[prop];
+  plus[prop] = was === key ? null : key;
+  document.querySelectorAll(sel).forEach(el => {
+    const on = String(el.dataset.row ?? el.dataset.i) === String(plus[prop]);
+    el.classList.toggle('open', on);
+    el.querySelector('[aria-expanded]')?.setAttribute('aria-expanded', String(on));
+  });
+  if (plus[prop] !== null) setTimeout(() => document.querySelector(`${sel}.open .pinp`)?.focus({ preventScroll: true }), 230);
+};
+
+const doPlusGo = () => {
+  const d = plus.draft;
+  const missions = store.all('missions');
+  if (!plusOk(d, missions)) return;
+  if (d.kind === 'edit') {
+    const r = runAction(s => updateMission(s, d.missionId, d));
+    closePlus();
+    if (r) showToast(t('plus.saved'), r.undo);
+    return;
+  }
+  const r = runAction(s => applyDraft(s, d, Date.now()));
+  closePlus();
+  if (!r) { showToast(t('plus.failed')); return; }
+  const sm = r.summary;
+  if (sm.closedId) {
+    const by = store.all('missions')[sm.closedId];
+    if (by?.status === 'done') { askQueue = supersededBy(store.all('missions'), by, Date.now()); askTot = askQueue.length; }
+    celebrate = { family: familyOf(by || {}), at: Date.now() };
+    shownLad = null;
+    setTimeout(() => { celebrate = null; shownLad = null; paint(); }, 2600);
+  }
+  paint();
+  const name = sm.contact ? t(`contact.${sm.contact}`) : '';
+  showToast(sm.kind === 'close' ? t('gained', { xp: sm.xp, name }) : sm.kind === 'time' ? t('timeLogged', { xp: sm.xp, n: sm.mins }) : sm.kind === 'start' ? t('plus.started', { v: sm.title })
+    : sm.kind === 'step' ? t('plus.stepDone', { v: sm.title }) : t('plus.added', { v: sm.title }), r.undo);
+};
+
+root.addEventListener('input', e => {
+  if (!plus) return;
+  const el = e.target;
+  if (el.id === 'plusText') { plus.text = el.value; growText(el); reparse(); paintPlus(); return; }
+  if (el.dataset.step !== undefined && plus.draft.steps) {
+    const st = plus.draft.steps[Number(el.dataset.step)];
+    if (st) { if (el.dataset.sf === 't') st.t = el.value; else st.min = Number(el.value) || 0; }
+    return;
+  }
+  const f = el.dataset.f;
+  if (f && !['link', 'newStep'].includes(f)) setField(f, el.value);
+});
+root.addEventListener('change', e => {
+  if (!plus) return;
+  const el = e.target;
+  if (el.dataset.f === 'link' || el.dataset.f === 'newStep') { setField(el.dataset.f, el.value); el.value = ''; }
+  if (el.dataset.f || el.dataset.step !== undefined) paintPlus();
+  if (el.dataset.f === 'newStep') document.querySelector('.padd .pinp')?.focus();
+});
+root.addEventListener('keydown', e => {
+  if (!plus || e.key !== 'Enter') return;
+  if (e.target.id === 'plusText' && !e.shiftKey) { e.preventDefault(); if (plusOk(plus.draft, store.all('missions'))) doPlusGo(); }
+  else if (e.target.matches?.('input.pinp')) { e.preventDefault(); e.target.blur(); }
+});
+
 const goTab = next => {
   if (next === tab && !contactId) return;
   tab = next;
@@ -517,7 +670,7 @@ const endDrag = e => {
   box.style.transition = 'transform .18s ease-out';
   if (dy > DRAG_CLOSE || (fast && dy > 30)) {
     box.style.transform = 'translateY(100%)';
-    setTimeout(() => shutSheet(), 170);
+    setTimeout(() => (box.classList.contains('plus') ? closePlus() : shutSheet()), 170);
   } else {
     box.style.transform = '';
     box.parentElement.style.backgroundColor = '';
@@ -527,12 +680,15 @@ root.addEventListener('touchend', endDrag);
 root.addEventListener('touchcancel', endDrag);
 
 window.addEventListener('popstate', () => {
-  if (openId || placeOpen) shutSheet(true);
+  if (skipPop) { skipPop = false; return; }
+  if (plus) closePlus(true);
+  else if (openId || placeOpen) shutSheet(true);
   else if (contactId) { contactId = null; paint(); }
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (moveId) { moveId = null; paintMove(); } else if (openId || placeOpen) shutSheet();
+  if (plus) closePlus();
+  else if (moveId) { moveId = null; paintMove(); } else if (openId || placeOpen) shutSheet();
 });
 
 const showToast = (text, undo = null) => {
@@ -729,6 +885,24 @@ root.addEventListener('click', e => {
   else if (act === 'moveToPick') { const v = document.getElementById('moveDay')?.value; if (v) doMove(v); }
   else if (act === 'rmEntry') { const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e)); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
   else if (act === 'contact') openContact(el.dataset.c);
+  else if (act === 'plusOpen') openPlus({ contact: el.dataset.c || null, day: el.dataset.day || null, story: el.dataset.story || '' }, el.dataset.label || '');
+  else if (act === 'plusShut') closePlus();
+  else if (act === 'edit') openEdit(el.dataset.id || openId);
+  else if (plus && act === 'plusEdit') { plus.view = 'edit'; plus.which = false; plus.swap = true; const row = el.dataset.row || null; plus.open = null; paintPlus(); if (row) requestAnimationFrame(() => toggleRow('.prow', row, 'open')); }
+  else if (plus && act === 'plusBack') { plus.view = 'preview'; plus.open = null; plus.swap = true; paintPlus(); }
+  else if (plus && act === 'plusRow') toggleRow('.prow', el.dataset.row, 'open');
+  else if (plus && act === 'plusSet') { setField(el.dataset.f, el.dataset.v); paintPlus(); }
+  else if (plus && act === 'plusAt') { const now = Date.now(), today = calendarDay(now); const v = el.dataset.v; plus.draft.at = v === 'now' ? now : v === 'hour' ? now - 3600000 : v === 'morning' ? romeMs(today, 600) : romeMs(calendarDay(now - 86400000), 1260); paintPlus(); }
+  else if (plus && act === 'plusWhich') { plus.which = !plus.which; paintPlus(); }
+  else if (plus && act === 'plusMission') { const d = plus.draft; const id = el.dataset.id; plus.swap = true; if (!id) { d.missionId = null; d.step = -1; d.title ||= cleanTitle(plus.text, { infinitive: true }); if (d.kind === 'timer' || d.kind === 'done') d.mins ??= 15; } else { d.missionId = id; d.step = el.dataset.step !== undefined ? Number(el.dataset.step) : -1; } plus.which = false; paintPlus(); }
+  else if (plus && act === 'plusToggle') { plus.draft.closeToo = !plus.draft.closeToo; paintPlus(); }
+  else if (plus && act === 'plusEx') { const ta = document.getElementById('plusText'); const add = el.dataset.text; plus.text = add.startsWith(' ') ? `${plus.text.trim()}${add}` : `${add}${plus.text}`; ta.value = plus.text; reparse(); paintPlus(); ta.focus(); const at = add.startsWith(' ') ? 0 : add.length; ta.setSelectionRange(add.startsWith(' ') ? 0 : at, add.startsWith(' ') ? 0 : at); }
+  else if (plus && act === 'plusLinkDel') { plus.draft.links = plus.draft.links.filter((_, i) => i !== Number(el.dataset.i)); paintPlus(); }
+  else if (plus && act === 'stepOpen') toggleRow('.psteps li[data-i]', el.dataset.i, 'stepOpen');
+  else if (plus && act === 'stepWait') { const st = plus.draft.steps[Number(el.dataset.i)]; st.wait = !isWaitStep(st); paintPlus(); }
+  else if (plus && act === 'stepMove') { const i = Number(el.dataset.i), j = i + Number(el.dataset.d), a = plus.draft.steps; if (a[j]) { [a[i], a[j]] = [a[j], a[i]]; plus.stepOpen = String(j); paintPlus(); } }
+  else if (plus && act === 'stepDel') { plus.draft.steps.splice(Number(el.dataset.i), 1); plus.stepOpen = null; paintPlus(); }
+  else if (plus && act === 'plusGo') doPlusGo();
   else if (act === 'mz') { if (!mapView?.view) return; if (el.dataset.z === 'home') { const h = homeOf(store.all('places')); const xy = h && project(h.lon, h.lat); mapView.glide({ cx: xy?.[0] ?? 0, cy: xy?.[1] ?? 0, w: HOME_W }); } else mapView.zoom(el.dataset.z === 'in' ? 1 / 1.6 : 1.6); }
   else if (act === 'mf') { const k = el.dataset.k; mapShow = { ...mapShow, [k]: mapShow[k] === false }; localStorage.setItem(MAPSHOW_KEY, JSON.stringify(mapShow)); paint(); }
   else if (act === 'pin') pinFromList(el.dataset.k, el.dataset.id);
@@ -755,6 +929,7 @@ root.addEventListener('click', e => {
     localStorage.removeItem('lifelad.store');
     localStorage.removeItem(PIN_KEY);
     localStorage.removeItem(MAPSHOW_KEY);
+    plus = null;
     files?.clear();
     files = null;
     tracks = { state: 'idle', walks: null };
