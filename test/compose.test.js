@@ -44,7 +44,7 @@ test('done without a mission creates it closed; undo deletes it', () => {
   const id = r.summary.closedId;
   assert.equal(s2.missions[id].title, 'Chiamare la banca');
   assert.equal(s2.missions[id].status, 'done');
-  assert.equal(s2.missions[id].contact, 'banca');
+  assert.equal(s2.missions[id].contact, 'soldi');
   assert.equal(s2.log['2026-12-22'].entries.length, 1);
   assert.equal(draftXp(s, d, NOW), s2.log['2026-12-22'].entries[0].xp);
   const s3 = apply(s2, undoWrites(s2, r.undo));
@@ -81,7 +81,7 @@ test('time without a mission goes on the contact', () => {
   const r = applyDraft(s, draft(s, 'pulizia del bagno 30 min'), NOW, rand);
   const e = apply(s, r.writes).log['2026-12-22'].entries[0];
   assert.equal(e.missionId, undefined);
-  assert.equal(e.contact, 'safehouse');
+  assert.equal(e.contact, 'casa');
   assert.equal(e.label, 'Pulizia del bagno · 30 min');
 });
 
@@ -99,7 +99,7 @@ test('new mission: due date, event with time, context', () => {
   const r = applyDraft(s, draft(s, 'chiamare il commercialista venerdì'), NOW, rand);
   const m = Object.values(apply(s, r.writes).missions).find(x => x.title === 'Chiamare il commercialista');
   assert.equal(m.due, '2026-12-25');
-  assert.equal(m.contact, 'banca');
+  assert.equal(m.contact, 'soldi');
   assert.equal(m.type, 'secondaria');
   const e = applyDraft(s, draft(s, 'dentista il 29 alle 15:30'), NOW, rand);
   const ev = Object.values(apply(s, e.writes).missions).find(x => x.title === 'Dentista');

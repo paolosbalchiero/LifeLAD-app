@@ -75,7 +75,7 @@ export const entrySheet = (e, { missions, day }) => {
     <label class="ef"><span class="mono">${t('me.when')}</span><input type="datetime-local" id="eWhen" value="${local}"></label>
     ${e.kind === 'time' ? `<label class="ef"><span class="mono">${t('me.mins')}</span><input type="number" id="eMins" min="1" max="600" inputmode="numeric" value="${e.mins || ''}"></label>` : ''}
     ${e.kind === 'mission' || e.kind === 'time' ? `<label class="ef"><span class="mono">${t('me.mission')}</span><select id="eMission">${e.kind === 'time' ? `<option value=""${e.missionId ? '' : ' selected'}>${t('me.noMission')}</option>` : ''}${opts.map(m => `<option value="${esc(m.id)}"${m.id === e.missionId ? ' selected' : ''}>${esc(m.title.slice(0, 70))}</option>`).join('')}</select></label>` : ''}
-    ${e.kind === 'time' ? `<label class="ef"><span class="mono">${t('me.contact')}</span><select id="eContact">${LAD_CONTACTS.map(k => `<option value="${LAD_TO_OLD[k]}"${OLD_TO_LAD[e.contact] === k || e.contact === k ? ' selected' : ''}>${esc(t(`contact.${k}`))}</option>`).join('')}</select></label>` : ''}
+    ${e.kind === 'time' ? `<label class="ef"><span class="mono">${t('me.contact')}</span><select id="eContact">${LAD_CONTACTS.map(k => `<option value="${k}"${OLD_TO_LAD[e.contact] === k || e.contact === k ? ' selected' : ''}>${esc(t(`contact.${k}`))}</option>`).join('')}</select></label>` : ''}
     <button class="go" data-act="entrySave" data-day="${day}" data-e="${esc(e.id)}">${glyph.check}<span>${t('plus.go.save')}</span></button>
   </div></div>`;
 };

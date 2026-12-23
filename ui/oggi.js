@@ -27,7 +27,7 @@ export const habitsSection = (h, { all = false, popped = null } = {}) => {
   const shown = all ? h.list : h.list.slice(0, 6);
   return `<section class="habs"><div class="sech"><h3>${t('o.habits')}</h3><span class="mono muted">${t('o.habitsXp', { a: h.xp, b: h.cap })}</span></div>
     <div class="hcap" aria-hidden="true"><i style="width:${Math.min(100, Math.round(100 * h.xp / h.cap))}%"></i></div>
-    <div class="hchips">${shown.map(x => { const c = OLD_TO_LAD[x.contact]; return `<button class="hc fam-${FAMILY[c]}${x.done ? ' on' : ''}${popped === x.id ? ' hpop' : ''}" data-act="habit" data-h="${x.id}"${x.done ? ' disabled aria-pressed="true"' : ''}>${icon(c, 'ic')}<span>${esc(x.t)}</span><b class="mono">${x.done ? '✓' : `+${x.xp}`}</b></button>`; }).join('')}</div>
+    <div class="hchips">${shown.map(x => { const c = OLD_TO_LAD[x.contact] || x.contact; return `<button class="hc fam-${FAMILY[c]}${x.done ? ' on' : ''}${popped === x.id ? ' hpop' : ''}" data-act="habit" data-h="${x.id}"${x.done ? ' disabled aria-pressed="true"' : ''}>${icon(c, 'ic')}<span>${esc(x.t)}</span><b class="mono">${x.done ? '✓' : `+${x.xp}`}</b></button>`; }).join('')}</div>
     ${all ? '' : `<button class="more" data-act="habAll">${t('o.allN', { n: h.list.length })}</button>`}</section>`;
 };
 

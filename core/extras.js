@@ -12,16 +12,16 @@ const MIN = 60000;
 const strip = ({ id, ...data }) => data;
 
 // ---------- micro-abitudini (lista di dashbored, valori raddoppiati: regole.md §5) ----------
-// [id, testo, contatto (id di dashbored), XP, momento in cui ha senso: m mattina, p pranzo, s sera, x sempre]
+// [id, testo, contatto (nome di LifeLAD), XP, momento in cui ha senso: m mattina, p pranzo, s sera, x sempre]
 export const HABITS = [
-  ['h-letto', 'Letto rifatto', 'safehouse', 2, 'm'], ['h-camera', 'Check camera: vestiti, bucato, ordine', 'safehouse', 4, 'x'], ['h-casa', 'Check casa: piatti, spazzatura, cucina', 'safehouse', 4, 'x'], ['h-kit', 'Kit della sera: vestiti, cucina, prima cosa di domani', 'palestra', 6, 's'],
-  ['h-acq', "Bicchiere d'acqua", 'palestra', 2, 'x'], ['h-col', 'Colazione vera', 'palestra', 4, 'm'], ['h-luce', 'Dieci minuti di luce fuori', 'palestra', 4, 'm'],
-  ['h-stretch', 'Due minuti di stretching', 'palestra', 4, 'x'], ['h-strum', 'Due minuti con lo strumento', 'studio', 4, 'x'], ['h-voc', 'Due minuti di voce o vocalizzi', 'studio', 4, 'x'],
-  ['h-verd', 'Verdura o frutta in un pasto', 'palestra', 4, 'p'], ['h-cuc', 'Pasto cucinato invece del delivery', 'palestra', 6, 'p'], ['h-piatti', 'Piatti lavati subito dopo mangiato', 'safehouse', 4, 'p'],
-  ['h-scale', "Scale invece dell'ascensore", 'palestra', 4, 'x'], ['h-piedi', 'Un tratto a piedi invece dei mezzi', 'palestra', 6, 'x'], ['h-spazz', 'Spazzatura portata giù passando', 'safehouse', 4, 'x'],
-  ['h-spesa', 'Spesa segnata appena fatta', 'banca', 4, 'x'], ['h-risp', 'Risposto a un messaggio in sospeso', 'crew', 4, 'x'], ['h-msg', 'Scrivi a un amico invece di scrollare', 'crew', 6, 's'],
-  ['h-mus', 'Musica invece di Instagram', 'studio', 6, 's'], ['h-alb', 'Un album intero, senza fare altro', 'studio', 6, 's'], ['h-read', 'Dieci pagine di un libro', 'safehouse', 6, 's'],
-  ['h-pranzo', 'Pranzo di domani preparato', 'palestra', 6, 's'], ['h-tel', 'Telefono fuori dal letto stanotte', 'safehouse', 6, 's']
+  ['h-letto', 'Letto rifatto', 'casa', 2, 'm'], ['h-camera', 'Check camera: vestiti, bucato, ordine', 'casa', 4, 'x'], ['h-casa', 'Check casa: piatti, spazzatura, cucina', 'casa', 4, 'x'], ['h-kit', 'Kit della sera: vestiti, cucina, prima cosa di domani', 'salute', 6, 's'],
+  ['h-acq', "Bicchiere d'acqua", 'salute', 2, 'x'], ['h-col', 'Colazione vera', 'salute', 4, 'm'], ['h-luce', 'Dieci minuti di luce fuori', 'salute', 4, 'm'],
+  ['h-stretch', 'Due minuti di stretching', 'salute', 4, 'x'], ['h-strum', 'Due minuti con lo strumento', 'studio', 4, 'x'], ['h-voc', 'Due minuti di voce o vocalizzi', 'studio', 4, 'x'],
+  ['h-verd', 'Verdura o frutta in un pasto', 'salute', 4, 'p'], ['h-cuc', 'Pasto cucinato invece del delivery', 'salute', 6, 'p'], ['h-piatti', 'Piatti lavati subito dopo mangiato', 'casa', 4, 'p'],
+  ['h-scale', "Scale invece dell'ascensore", 'salute', 4, 'x'], ['h-piedi', 'Un tratto a piedi invece dei mezzi', 'salute', 6, 'x'], ['h-spazz', 'Spazzatura portata giù passando', 'casa', 4, 'x'],
+  ['h-spesa', 'Spesa segnata appena fatta', 'soldi', 4, 'x'], ['h-risp', 'Risposto a un messaggio in sospeso', 'persone', 4, 'x'], ['h-msg', 'Scrivi a un amico invece di scrollare', 'persone', 6, 's'],
+  ['h-mus', 'Musica invece di Instagram', 'studio', 6, 's'], ['h-alb', 'Un album intero, senza fare altro', 'studio', 6, 's'], ['h-read', 'Dieci pagine di un libro', 'casa', 6, 's'],
+  ['h-pranzo', 'Pranzo di domani preparato', 'salute', 6, 's'], ['h-tel', 'Telefono fuori dal letto stanotte', 'casa', 6, 's']
 ].map(([id, t, contact, xp, when]) => ({ id, t, contact, xp, when }));
 export const HABIT_CAP = 40;
 
@@ -63,7 +63,7 @@ export const logHabit = (state, hid, nowMs, rand) => {
   if (!h && !MOVES[mi]) return null;
   const base = h ? h.xp : MOVE_XP;
   const xp = Math.min(base, Math.max(0, HABIT_CAP - got));
-  const entry = { id: newId('e', nowMs, rand), t: nowMs, kind: 'bonus', tag: 'habit', hid, contact: h ? h.contact : 'officina', xp, label: h ? h.t : `Micro-mossa: ${MOVES[mi]}` };
+  const entry = { id: newId('e', nowMs, rand), t: nowMs, kind: 'bonus', tag: 'habit', hid, contact: h ? h.contact : 'making', xp, label: h ? h.t : `Micro-mossa: ${MOVES[mi]}` };
   return { writes: [appendEntry(state, day, entry, `${entry.label} +${xp} XP`)], undo: { day, ids: [entry.id], missions: {} }, summary: { kind: 'habit', xp, full: xp < base, label: entry.label } };
 };
 

@@ -22,9 +22,11 @@ test('matches stato.json from the private data', { skip: !dir || !existsSync(joi
   assert.deepEqual(p.activeDays, s.giorni_attivi);
   assert.equal(p.week.start, s.xp_settimana_corrente.dal);
   assert.equal(p.week.total, s.xp_settimana_corrente.totale);
-  assert.deepEqual(p.week.byContact, s.xp_settimana_corrente.per_contatto);
+  // Dal passaggio (22/12) i contatti hanno i nomi nuovi e i livelli la curva nuova (regole §1 e §6): si confrontano col nucleo nuovo.
+  const entries = Object.values(docs('log')).flatMap(d => d.entries || []);
+  const lv = contactLevels(entries);
   for (const [c, x] of Object.entries(s.contatti)) {
-    assert.deepEqual(p.contacts[c], { xp: x.xp, minutes: x.minuti_in_sessione, level: x.livello, inLevel: x.xp_nel_livello, toNext: x.xp_per_il_prossimo }, c);
+    assert.deepEqual([lv[c].xp, lv[c].level, lv[c].inLevel, lv[c].toNext], [x.xp, x.livello, x.xp_nel_livello, x.xp_per_il_prossimo], c);
   }
 });
 

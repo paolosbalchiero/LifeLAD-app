@@ -69,7 +69,7 @@ test('done without a mission: new closed mission with words contact', () => {
   assert.equal(r.kind, 'done');
   assert.equal(r.match, null);
   assert.equal(r.title, 'Chiamare la banca');
-  assert.equal(r.contact, 'banca');
+  assert.equal(r.contact, 'soldi');
   assert.equal(r.at, NOW);
   const q = P('ho preparato le slide per Boo');
   assert.deepEqual(q.people, ['Boo']);
@@ -94,7 +94,7 @@ test('new: due date, event, link, context', () => {
   assert.equal(r.kind, 'new');
   assert.equal(r.day, '2026-12-25');
   assert.equal(r.due, true);
-  assert.equal(r.contact, 'banca');
+  assert.equal(r.contact, 'soldi');
   const e = P('dentista il 29 alle 15:30');
   assert.equal(e.event, true);
   assert.equal(e.time, '15:30');

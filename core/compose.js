@@ -50,7 +50,7 @@ export const draftFromMission = m => ({
 });
 
 const newMissionDoc = (d, nowMs) => ({
-  title: d.title.trim(), contact: d.contact || 'safehouse', type: d.event ? 'evento' : WEIGHT_TYPE[d.weight] || 'secondaria',
+  title: d.title.trim(), contact: d.contact || 'casa', type: d.event ? 'evento' : WEIGHT_TYPE[d.weight] || 'secondaria',
   energy: 2, mins: Number(d.mins) || (d.event ? 60 : 30), ctx: [], story: d.story || '', people: d.people || '',
   steps: [], notes: d.notes || '', links: d.links || [],
   due: !d.event && d.day ? d.day : '', when: d.event && d.day ? `${d.day}T${d.time || '09:00'}` : '',
@@ -106,7 +106,7 @@ const timeStep = (d, at, rand) => s => {
   const mins = Math.round(Number(d.mins) || 0);
   if (mins < 1) return null;
   const day = gameDay(at);
-  const entry = { id: newId('e', at, rand), t: at, kind: 'time', contact: m?.contact || d.contact || 'safehouse', xp: timerXp(mins), mins, meta: !!m?.meta, label: `${m ? m.title : d.title.trim()} · ${mins} min` };
+  const entry = { id: newId('e', at, rand), t: at, kind: 'time', contact: m?.contact || d.contact || 'casa', xp: timerXp(mins), mins, meta: !!m?.meta, label: `${m ? m.title : d.title.trim()} · ${mins} min` };
   if (m) entry.missionId = m.id;
   const prev = s.log?.[day];
   const data = { ...(prev ? strip(prev) : {}), entries: [...(prev?.entries || []), entry].sort((a, b) => a.t - b.t) };

@@ -136,7 +136,7 @@ export const editHtml = (p, { missions, today, stories, xp }) => {
   }
   if (whenEd) rows.push(rowHtml('when', t('plus.r.when'), esc(whenText(d, today)), whenEd, p.open === 'when'));
   if (isNew) rows.push(rowHtml('contact', t('plus.r.contact'), c ? `${icon(c, 'ic')}${esc(t(`contact.${c}`))}` : '—',
-    `<div class="pcons">${LAD_CONTACTS.map(k => `<button class="fam-${FAMILY[k]}${c === k ? ' on' : ''}" data-act="plusSet" data-f="contact" data-v="${LAD_TO_OLD[k]}">${icon(k, 'ic')}<span>${esc(t(`contact.${k}`))}</span></button>`).join('')}</div>`, p.open === 'contact'));
+    `<div class="pcons">${LAD_CONTACTS.map(k => `<button class="fam-${FAMILY[k]}${c === k ? ' on' : ''}" data-act="plusSet" data-f="contact" data-v="${k}">${icon(k, 'ic')}<span>${esc(t(`contact.${k}`))}</span></button>`).join('')}</div>`, p.open === 'contact'));
   if (d.kind === 'time' || (isNew && d.kind !== 'timer')) rows.push(rowHtml('mins', t('plus.r.mins'), d.mins ? `${d.mins} min` : '—',
     `<div class="pquick">${[10, 15, 30, 45, 60, 90, 120].map(n => `<button class="${Number(d.mins) === n ? 'on' : ''}" data-act="plusSet" data-f="mins" data-v="${n}">${n}</button>`).join('')}</div><input class="pinp pshort" type="number" min="1" max="600" inputmode="numeric" data-f="mins" value="${d.mins || ''}">`, p.open === 'mins'));
   if (isNew && d.kind !== 'time' && d.kind !== 'timer' && !d.event) rows.push(rowHtml('weight', t('plus.r.weight'), dots(d.weight),

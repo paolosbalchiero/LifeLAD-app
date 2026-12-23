@@ -25,16 +25,16 @@ const stem = w => w.length > 5 ? w.slice(0, 5) : w;
 const SYN = { palestra: ['allenamento', 'mcfit'], corsa: ['allenamento'], correre: ['allenamento', 'corsa'], chitarra: ['suonare', 'musicale'], suonato: ['suonare'], canto: ['cantare', 'voce', 'canto'], cantato: ['canto'], bucato: ['lavatrice'], lavatrice: ['bucato'] };
 const words = s => norm(s).replace(/https?:\/\/\S+/g, ' ').split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !STOP.has(w) && !/^\d+$/.test(w));
 
-// Contatti (id di dashbored, finché i dati restano lì) da parole tipiche. Prima la missione collegata, poi le persone.
+// Contatti (nomi di LifeLAD, dal passaggio del 22/12) da parole tipiche. Prima la missione collegata, poi le persone.
 const CONTACT_WORDS = {
   studio: 'canzone canzoni brano brani testo topline mix master provino produzione produrre ep beat registrare registrato take strofa ritornello demo stems artwork copertina',
-  palco: 'chitarra suonare suonato canto cantare voce live locale locali busking repertorio prove serata palco concerto',
-  agenzia: 'cliente clienti portfolio reel kubota preventivo progetto curriculum colloquio consulenza',
-  palestra: 'palestra corsa correre corso allenamento camminata camminare dormire sonno medico dentista visita cucinare cucinato pranzo cena colazione mcfit',
-  banca: 'banca bolletta bollette tasse fattura budget pagare pagato bonifico comune documento dichiarazione spid inps conto commercialista',
-  officina: 'lifelad dashbored stampa stampare stampato app codice sito',
-  crew: 'amici amico famiglia mamma regalo regali compleanno messaggio',
-  safehouse: 'casa lavatrice bucato pulizia pulire spesa piatti spazzatura letto camera armadio stendere'
+  live: 'chitarra suonare suonato canto cantare voce live locale locali busking repertorio prove serata palco concerto',
+  lavoro: 'cliente clienti portfolio reel kubota preventivo progetto curriculum colloquio consulenza',
+  salute: 'palestra corsa correre corso allenamento camminata camminare dormire sonno medico dentista visita cucinare cucinato pranzo cena colazione mcfit',
+  soldi: 'banca bolletta bollette tasse fattura budget pagare pagato bonifico comune documento dichiarazione spid inps conto commercialista',
+  making: 'lifelad dashbored stampa stampare stampato app codice sito',
+  persone: 'amici amico famiglia mamma regalo regali compleanno messaggio',
+  casa: 'casa lavatrice bucato pulizia pulire spesa piatti spazzatura letto camera armadio stendere'
 };
 const WORD_CONTACT = Object.fromEntries(Object.entries(CONTACT_WORDS).flatMap(([c, ws]) => ws.split(' ').map(w => [w, c])));
 
@@ -208,7 +208,7 @@ export const parsePhrase = (text, { missions = {}, network = {}, nowMs, context 
   const matches = kind === 'new' ? [] : matchMissions(what || raw, missions, day);
   const people = findPeople(raw, network);
   const best = matches[0] && missions[matches[0].id];
-  const contact = best?.contact || context.contact || contactFromWords(raw) || people[0]?.contacts?.[0] || (people.length ? 'crew' : null);
+  const contact = best?.contact || context.contact || contactFromWords(raw) || people[0]?.contacts?.[0] || (people.length ? 'persone' : null);
   const at = kind === 'done' || kind === 'time' ? (parsePast(raw, nowMs) ?? nowMs) : null;
   return {
     kind,
