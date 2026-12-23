@@ -1,12 +1,39 @@
 import { parseJsonl, serializeJsonl, applyOp } from './jsonl.js';
+import { eq, resolve } from './merge.js';
 
 const empty = () => ({ order: [], docs: new Map(), raw: new Map() });
 const MAX_RETRIES = 3;
 
-const joinMessages = ops => {
-  if (ops.length === 1) return ops[0].message;
-  const text = ops.map(o => o.message).join('; ');
-  return `${ops.length} modifiche: ${text.length > 200 ? text.slice(0, 197) + '…' : text}`;
+const cut = (text, n) => text.length > n ? text.slice(0, n - 3) + '…' : text;
+
+const joinMessages = (ops, conflicts = []) => {
+  const head = ops.length === 1 ? ops[0].message : `${ops.length} modifiche: ${cut(ops.map(o => o.message).join('; '), 200)}`;
+  return conflicts.length ? `${head}\n\nUnione con un altro dispositivo, conflitti: ${cut(conflicts.join('; '), 400)}` : head;
+};
+
+// Applica le modifiche in coda sopra un file. Ogni modifica ricorda il documento da cui è partita (`prev`):
+// se sul file c'è ancora quello, si scrive com'è; se qualcuno l'ha cambiato nel frattempo, si fa l'unione a tre
+// (store/merge.js) invece di riscrivere sopra.
+export const replay = (file, ops, conflicts = []) => ops.reduce((f, o) => {
+  const cur = f.docs.get(o.id);
+  const theirs = cur ? cur.data : null;
+  if (eq(theirs, o.prev ?? null)) return applyOp(f, o, o.at);
+  const r = resolve(o, theirs, cur?.updatedAt, `${o.coll}/${o.id}`, conflicts);
+  // dopo un'unione il documento porta l'ora della parte più recente, per i confronti delle modifiche successive
+  const at = cur?.updatedAt && Date.parse(cur.updatedAt) > Date.parse(o.at) ? cur.updatedAt : o.at;
+  return r ? applyOp(f, { ...o, ...r }, at) : f;
+}, file);
+
+// Modifiche salvate da una versione dell'app senza `prev`: lo ricostruisce dalla copia del server salvata
+// sul dispositivo, che è quella su cui erano state calcolate (salvo una sincronizzazione nel frattempo).
+const fillPrev = (base, pending) => {
+  const files = {};
+  for (const o of pending) {
+    const f = files[o.coll] ?? base[o.coll]?.file ?? empty();
+    if (!('prev' in o)) o.prev = f.docs.get(o.id)?.data ?? null;
+    files[o.coll] = applyOp(f, o, o.at);
+  }
+  return pending;
 };
 
 export const createStore = ({
@@ -32,7 +59,7 @@ export const createStore = ({
     views = {};
     for (const name of collections) {
       const ops = pending.filter(o => o.coll === name);
-      views[name] = ops.reduce((f, o) => applyOp(f, o, o.at), base[name]?.file ?? empty());
+      views[name] = replay(base[name]?.file ?? empty(), ops);
     }
     status = { ...status, pending: pending.length };
   };
@@ -57,7 +84,7 @@ export const createStore = ({
     if (!saved) return false;
     const s = JSON.parse(saved);
     base = Object.fromEntries(Object.entries(s.files).map(([n, f]) => [n, { file: parseJsonl(f.text), sha: f.sha }]));
-    pending = s.pending ?? [];
+    pending = fillPrev(base, s.pending ?? []);
     head = s.head ?? { sha: null, etag: null };
     status = { ...status, lastSync: s.lastSync ?? null };
     return true;
@@ -81,9 +108,10 @@ export const createStore = ({
       let done = false;
       for (let attempt = 0; attempt < MAX_RETRIES && !done; attempt++) {
         const current = base[coll] ?? { file: empty(), sha: null };
-        const text = serializeJsonl(ops.reduce((f, o) => applyOp(f, o, o.at), current.file));
+        const conflicts = [];
+        const text = serializeJsonl(replay(current.file, ops, conflicts));
         try {
-          const r = await github.putFile(pathOf(coll), text, current.sha, joinMessages(ops));
+          const r = await github.putFile(pathOf(coll), text, current.sha, joinMessages(ops, conflicts));
           base[coll] = { file: parseJsonl(text), sha: r.sha };
           pending = pending.filter(o => !ops.includes(o));
           done = true;
@@ -147,7 +175,8 @@ export const createStore = ({
   };
 
   const write = op => {
-    pending.push({ ...op, at: now() });
+    const prev = views[op.coll]?.docs.get(op.id)?.data ?? null;
+    pending.push({ ...op, at: now(), prev: prev === null ? null : JSON.parse(JSON.stringify(prev)) });
     persist();
     emit();
     return flush();
