@@ -6,9 +6,13 @@ const MAX_RETRIES = 3;
 
 const cut = (text, n) => text.length > n ? text.slice(0, n - 3) + '…' : text;
 
-const joinMessages = (ops, conflicts = []) => {
+const joinMessages = (ops, conflicts = [], version = null) => {
   const head = ops.length === 1 ? ops[0].message : `${ops.length} modifiche: ${cut(ops.map(o => o.message).join('; '), 200)}`;
-  return conflicts.length ? `${head}\n\nUnione con un altro dispositivo, conflitti: ${cut(conflicts.join('; '), 400)}` : head;
+  const body = [
+    conflicts.length ? `Unione con un altro dispositivo, conflitti: ${cut(conflicts.join('; '), 400)}` : '',
+    version ? `App: ${version}` : ''
+  ].filter(Boolean);
+  return body.length ? `${head}\n\n${body.join('\n')}` : head;
 };
 
 // Applica le modifiche in coda sopra un file. Ogni modifica ricorda il documento da cui è partita (`prev`):
@@ -42,6 +46,7 @@ export const createStore = ({
   collections,
   dir = 'dati/collezioni',
   key = 'lifelad.store',
+  version = null,
   now = () => new Date().toISOString()
 }) => {
   let base = {};
@@ -111,7 +116,7 @@ export const createStore = ({
         const conflicts = [];
         const text = serializeJsonl(replay(current.file, ops, conflicts));
         try {
-          const r = await github.putFile(pathOf(coll), text, current.sha, joinMessages(ops, conflicts));
+          const r = await github.putFile(pathOf(coll), text, current.sha, joinMessages(ops, conflicts, version));
           base[coll] = { file: parseJsonl(text), sha: r.sha };
           pending = pending.filter(o => !ops.includes(o));
           done = true;

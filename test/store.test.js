@@ -117,3 +117,11 @@ test('subscribers hear every change', async () => {
   assert.ok(seen.length >= 3);
   assert.equal(seen.at(-1), 'ready');
 });
+
+test('ogni commit dice da quale versione dell\'app arriva', async () => {
+  const gh = fakeGitHub(seed());
+  const s = createStore({ github: gh, storage: memoryStorage(), collections: ['missions', 'log'], now, version: 'lifelad-v99' });
+  await s.load();
+  await s.set('missions', 'v', { title: 'V' }, 'Nuova: V');
+  assert.equal(gh.state.commits.at(-1).message, 'Nuova: V\n\nApp: lifelad-v99');
+});

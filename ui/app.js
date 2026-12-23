@@ -13,6 +13,8 @@ import { streakInfo, seasonView, howAmI, needsCheckin, saveCheckin, diary, troph
 import { characterPage, checkinCard, entrySheet } from './character.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, toggleQueue, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
+import { APP_VERSION } from './version.js';
+import { createPull } from './pull.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
 import { nowCard, daySection, queueSection, contactTiles, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection } from './today.js';
@@ -108,7 +110,7 @@ const startStore = () => {
   const [owner, repo] = config.repo.split('/');
   const github = createGitHub({ owner, repo, token: config.token });
   files = createPrivateFiles({ github, storage: localStorage });
-  store = createStore({ github, storage: localStorage, collections: COLLECTIONS });
+  store = createStore({ github, storage: localStorage, collections: COLLECTIONS, version: APP_VERSION });
   store.subscribe(() => paint());
   return store.load();
 };
@@ -172,6 +174,7 @@ const screens = {
       <div class="top"><span class="mono small muted" id="dataAt"></span>
         <span><span id="warnSlot"></span><button class="iconbtn" data-act="settings" aria-label="${t('settings')}">${glyph.gear}</button></span></div>
       <div id="warnPop"></div>
+      <div id="updSlot"></div>
       <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div><h1 id="day"></h1><div id="wantedSlot"></div></div></div>
       <p class="mono small muted status" id="status"></p>
       <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : tab === 'me' ? ' me' : ' ag'}"></div>
@@ -195,6 +198,7 @@ const settingsSheet = () => {
     <div class="sheethead"><h2>${t('settings')}</h2><button class="iconbtn" data-act="closeSheet" aria-label="${t('close')}">${glyph.close}</button></div>
     <div class="row"><b>${t('key')}</b><span class="val"><span class="mono">${d !== null && d < 0 ? t('expired') : t('expiresOn', { date: fmtDate(config.expires) })}</span>${d !== null && d >= 0 ? `<span class="mono small muted">${t('inDays', { n: d })}</span>` : ''}</span></div>
     <div class="row"><b>${t('repo')}</b><span class="mono">${esc(config.repo)}</span></div>
+    <div class="row"><b>${t('version')}</b><span class="mono">${APP_VERSION.replace('lifelad-', '')}</span></div>
     <div class="row"><span class="mono small muted">${t(`status.${st.state}`)}${st.pending ? ' · ' + t('pending', { n: st.pending }) : ''}</span></div>
     <div class="row"><button class="rowbtn" data-act="refresh">${t('refresh')}</button></div>
     <div class="row"><button class="rowbtn" data-act="changeKey">${t('changeKey')}</button></div>
@@ -231,6 +235,7 @@ const paint = () => {
   const warn = st.state === 'auth' ? t('keyBroken') : d !== null && d <= WARN_DAYS ? t('keyExpiring', { n: Math.max(d, 0) }) : '';
   $('warnSlot').innerHTML = warn ? `<button class="iconbtn" data-act="warn" aria-label="${esc(warn)}">${glyph.warning}</button>` : '';
   $('warnSlot').dataset.text = warn;
+  $('updSlot').innerHTML = updateReady ? `<button class="updbar" data-act="appUpdate">${t('appUpdate')}</button>` : '';
   $('status').textContent = st.state === 'ready' && !st.pending ? '' : t(`status.${st.state}`) + (st.pending ? ' · ' + t('pending', { n: st.pending }) : '');
   $('day').textContent = dayTitle(todayIso());
   if (!loaded) return;
@@ -1015,7 +1020,7 @@ root.addEventListener('click', e => {
   else if (act === 'finish') finish();
   else if (act === 'settings') { sheet = true; render(); }
   else if (act === 'closeSheet') { sheet = false; render(); }
-  else if (act === 'refresh') store?.sync();
+  else if (act === 'refresh') refreshAll();
   else if (act === 'replay') replayLad();
   else if (act === 'close') doClose(el.dataset.id, !!el.dataset.force);
   else if (act === 'settle') doSettle(el.dataset.how, el.dataset.id, el.dataset.by);
@@ -1098,6 +1103,7 @@ root.addEventListener('click', e => {
   else if (act === 'reopen') doReopen();
   else if (act === 'queue') doQueue();
   else if (act === 'unlock') doUnlock();
+  else if (act === 'appUpdate') location.reload();
   else if (act === 'warn') { const p = document.getElementById('warnPop'); p.innerHTML = p.innerHTML ? '' : `<p class="pop">${esc(document.getElementById('warnSlot').dataset.text)}</p>`; }
   else if (act === 'changeKey') { sheet = false; draft = { ...draft, repo: config.repo, token: '' }; view = 'step'; step = 1; render(); }
   else if (act === 'signOut') {
@@ -1116,9 +1122,52 @@ root.addEventListener('click', e => {
   }
 });
 
+// Versione nuova: il service worker nuovo si installa da solo, ma la pagina aperta resta quella vecchia
+// finché non si ricarica (sull'iPhone l'app dalla Home può restare aperta per giorni). Si controlla
+// tornando nell'app e ogni 5 minuti; quando c'è una versione nuova compare "Nuova versione", e tornando
+// nell'app senza niente di aperto si ricarica da sola. Le modifiche in coda restano salvate sul dispositivo.
+let updateReady = false;
+let swReg = null;
+const UPDATE_MS = 5 * 60 * 1000;
+const appBusy = () => Boolean(plus || openId || moveId || entryOpen || placeOpen || offOpen || idk.sheet || sheet);
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+    swReg = reg;
+    const check = () => reg.update().catch(() => {});
+    setInterval(() => { if (document.visibilityState === 'visible') check(); }, UPDATE_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      if (updateReady && !appBusy()) location.reload();
+      else check();
+    });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return; // prima installazione, la pagina è già quella giusta
+    updateReady = true;
+    paint();
+  });
 }
+
+// Aggiorna tutto: dati da GitHub e, se c'è, la versione nuova dell'app (allora ricarica la pagina).
+// Ritorna false se i dati non sono arrivati (senza rete, chiave scaduta).
+const refreshAll = async () => {
+  const update = swReg ? swReg.update().catch(() => {}) : Promise.resolve();
+  await Promise.all([store?.sync(), update]);
+  if (swReg?.installing || swReg?.waiting) await new Promise(r => {
+    const stop = setTimeout(r, 2500);
+    navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(stop); r(); }, { once: true });
+  });
+  if (updateReady) { location.reload(); return new Promise(() => {}); }
+  return store?.status.state === 'ready';
+};
+
+// Trascina giù per aggiornare: solo nella home, in cima alla pagina, con niente di aperto e fuori dalla mappa.
+createPull({
+  canStart: target => view === 'home' && tab !== 'map' && !appBusy() && !target.closest('.mapw, .pillnav, input, textarea, select'),
+  refresh: refreshAll,
+  content: () => document.querySelector('#app .main')
+});
 
 render();
 if (config) { startStore().then(() => paint()); scheduleSync(); }
