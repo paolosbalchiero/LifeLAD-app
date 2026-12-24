@@ -181,7 +181,7 @@ const screens = {
         <span><span id="warnSlot"></span><button class="iconbtn" data-act="settings" aria-label="${t('settings')}">${glyph.gear}</button></span></div>
       <div id="warnPop"></div>
       <div id="updSlot"></div>
-      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div><h1 id="day"></h1><div id="wantedSlot"></div></div><div id="lineSlot"></div></div>
+      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div><h1 id="day" data-act="dayAgenda" role="button" tabindex="0"></h1><div id="wantedSlot"></div></div><div id="lineSlot"></div></div>
       <p class="mono small muted status" id="status"></p>
       <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : tab === 'me' ? ' me' : ' ag'}"></div>
     </section>
@@ -281,10 +281,12 @@ const paint = () => {
   if (backOnTrack) setTimeout(() => { showToast(t('o.backOnTrack')); replayLad(); }, 300);
   $('day').textContent = dayTitle(today.day);
   $('wantedSlot').innerHTML = wantedLine(today.wanted);
+  // Aperta da sola sul prossimo impegno; chiusa resta chiusa finché il prossimo impegno è lo stesso.
+  { const nx = today.line.events.find(e => e.start >= today.line.nowMin); if (lineSel === null && nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true }; }
   $('lineSlot').innerHTML = tab === 'today' ? dayLine(today.line, missions, today.day, lineSel) : '';
   // Il tono cambia con l'ora (Oggi dinamica, 24/12): mattina, giorno, sera.
   const hr = new Date(Date.now()).getHours();
-  document.querySelector('.home')?.setAttribute('data-tone', hr >= 5 && hr < 12 ? 'm' : hr >= 12 && hr < 18 ? 'd' : 'e');
+  document.body.dataset.tone = tab === 'today' ? (hr >= 5 && hr < 12 ? 'm' : hr >= 12 && hr < 18 ? 'd' : 'e') : 'd';
   const nowM = today.now ? missions[today.now.id] : null;
   if (tab === 'today') {
     const now = Date.now();
@@ -925,7 +927,7 @@ root.addEventListener('change', e => {
 });
 
 // ---------- Oggi dinamica (grill-me del 24/12) ----------
-let lineSel = null, nowEnter = false, meteo = meteoCached();
+let lineSel = null, lineSkip = null, nowEnter = false, meteo = meteoCached();
 const tileFlip = new Set();
 let tilePrev = {};
 const refreshMeteo = () => loadMeteo().then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); }).catch(() => {});
@@ -959,7 +961,7 @@ const tilesHtml = today => {
   return tilesStrip(d, { flip: tileFlip, bump });
 };
 // La nuvoletta della barra si chiude toccando altrove.
-root.addEventListener('click', e => { if (lineSel && !e.target.closest('.dline')) { lineSel = null; paint(); } }, true);
+root.addEventListener('click', e => { if (lineSel && !e.target.closest('.dline')) { if (lineSel.k === 'e') lineSkip = lineSel.id; lineSel = null; paint(); } }, true);
 // Il Lad vive: ogni tanto guarda verso Adesso, la sera tardi sbadiglia, si agita se qualcosa scade o inizia tra poco.
 setInterval(() => {
   if (document.visibilityState !== 'visible' || tab !== 'today' || !current || celebrate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1104,53 +1106,69 @@ const hapEl = Object.assign(document.createElement('label'), { className: 'hapti
 hapEl.setAttribute('aria-hidden', 'true');
 document.body.appendChild(hapEl);
 const haptic = () => { try { hapEl.click(); } catch {} try { navigator.vibrate?.(8); } catch {} };
+// Fluido (Pol, 24/12: era la parte meno stabile): misure prese una volta all'appoggio del dito, un aggiornamento per fotogramma,
+// anteprima già pronta, solo trasformazioni (niente sfocature né ritardi).
+let navGeo = null, navRaf = 0, navX = 0;
 const navIndexAt = x => {
-  const nr = navEl().getBoundingClientRect();
-  return Math.max(0, Math.min(NAV_TABS.length - 1, Math.floor(((x - nr.left) / nr.width) * NAV_TABS.length)));
+  const g = navGeo || (() => { const r = navEl().getBoundingClientRect(); return { left: r.left, width: r.width }; })();
+  return Math.max(0, Math.min(NAV_TABS.length - 1, Math.floor(((x - g.left) / g.width) * NAV_TABS.length)));
 };
+let navPv = null;
 const navPreview = () => {
-  let pv = document.querySelector('.navpv');
-  if (!pv) {
-    pv = document.createElement('div');
-    pv.className = 'navpv';
-    pv.innerHTML = `<div class="npvt">${NAV_TABS.map(k => `<div class="npvs"><span class="npvi">${navIcon('npv', k)}</span><b>${t(`nav.${k}`)}</b></div>`).join('')}</div>`;
-    document.body.appendChild(pv);
-    requestAnimationFrame(() => pv.classList.add('on'));
+  if (!navPv) {
+    navPv = document.createElement('div');
+    navPv.className = 'navpv';
+    navPv.innerHTML = `<div class="npvt">${NAV_TABS.map(k => `<div class="npvs"><span class="npvi">${navIcon('npv', k)}</span><b>${t(`nav.${k}`)}</b></div>`).join('')}</div>`;
+    document.body.appendChild(navPv);
   }
-  return pv;
+  return navPv;
 };
-const navMove = x => {
-  const nav = navEl(), nr = nav.getBoundingClientRect();
-  const f = Math.max(0, Math.min(1, (x - nr.left) / nr.width)) * NAV_TABS.length - 0.5;
-  const pos = Math.max(0, Math.min(NAV_TABS.length - 1, f));
-  const pv = navPreview();
-  pv.querySelector('.npvt').style.transform = `translateX(${-pos * 100}vw)`;
-  const i = navIndexAt(x);
-  const lab = nav.querySelector('.nlab');
-  lab.textContent = t(`nav.${NAV_TABS[i]}`);
-  lab.style.transform = `translateX(${Math.max(40, Math.min(nr.width - 40, x - nr.left))}px) translateX(-50%)`;
-  placeInd(x);
-  if (i !== navScrub.i) { navScrub.i = i; haptic(); }
+const navFrame = () => {
+  navRaf = 0;
+  if (!navScrub || !navGeo) return;
+  const g = navGeo, x = navX;
+  const rel = Math.max(0, Math.min(g.width, x - g.left));
+  const pos = Math.max(0, Math.min(NAV_TABS.length - 1, (rel / g.width) * NAV_TABS.length - 0.5));
+  // Calamita: il logo segue il dito ma si ferma al centro e passa in fretta al successivo.
+  const base = Math.floor(pos), f = pos - base;
+  const snap = base + (f < 0.5 ? 4 * f * f * f : 1 - 4 * (1 - f) ** 3);
+  g.track.style.transform = `translate3d(${-snap * g.vw}px,0,0)`;
+  const left = Math.max(5, Math.min(g.width - g.btnW - 5, rel - g.btnW / 2));
+  g.ind.style.transform = `translate3d(${left}px,0,0)`;
+  g.lab.style.transform = `translate3d(${Math.max(40, Math.min(g.width - 40, rel))}px,0,0) translateX(-50%)`;
+  const i = Math.max(0, Math.min(NAV_TABS.length - 1, Math.floor((rel / g.width) * NAV_TABS.length)));
+  if (i !== navScrub.i) { navScrub.i = i; g.lab.textContent = t(`nav.${NAV_TABS[i]}`); haptic(); }
 };
 function navStart(e) {
   if (e.touches.length !== 1) return;
+  const nav = navEl(), r = nav.getBoundingClientRect(), btn = navBtns()[0];
+  const pv = navPreview();
+  navGeo = { left: r.left, width: r.width, btnW: btn ? btn.getBoundingClientRect().width : r.width / 4, vw: innerWidth,
+    ind: nav.querySelector('.nind'), lab: nav.querySelector('.nlab'), track: pv.querySelector('.npvt') };
   navScrub = { moved: false, x: e.touches[0].clientX, i: navIndexAt(e.touches[0].clientX) };
 }
 function navTouchMove(e) {
   if (!navScrub) return;
   const p = e.touches[0];
   if (!navScrub.moved && Math.abs(p.clientX - navScrub.x) < 8) return;
-  if (!navScrub.moved) { navScrub.moved = true; navEl()?.classList.add('scrubbing'); }
+  if (!navScrub.moved) {
+    navScrub.moved = true;
+    navEl()?.classList.add('scrubbing');
+    navGeo.lab.textContent = t(`nav.${NAV_TABS[navScrub.i]}`);
+    navPreview().classList.add('on');
+  }
   e.preventDefault();
-  navMove(p.clientX);
+  navX = p.clientX;
+  if (!navRaf) navRaf = requestAnimationFrame(navFrame);
 }
 function navEnd(e) {
   if (!navScrub) return;
   const { moved, i } = navScrub;
   navScrub = null;
   navEl()?.classList.remove('scrubbing');
-  const pv = document.querySelector('.navpv');
-  if (pv) { pv.classList.remove('on'); setTimeout(() => pv.remove(), 180); }
+  navPv?.classList.remove('on');
+  if (navRaf) { cancelAnimationFrame(navRaf); navRaf = 0; }
+  navGeo = null;
   if (!moved) return;
   e?.preventDefault?.();
   navBar.dataset.justScrubbed = '1';
@@ -1388,7 +1406,8 @@ root.addEventListener('click', e => {
   else if (act === 'habAll') { habAll = true; paint(); }
   else if (act === 'idkOpen') openIdk();
   else if (act === 'openMe') openMe();
-  else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; paint(); }
+  else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; if (!lineSel && k === 'e') lineSkip = id; paint(); }
+  else if (act === 'dayAgenda') { agJumpTo = current?.day || null; goTab('agenda'); }
   else if (act === 'tileFlip') { const k = el.dataset.k; if (tileFlip.has(k)) tileFlip.delete(k); else tileFlip.add(k); el.classList.toggle('flip'); el.setAttribute('aria-pressed', String(tileFlip.has(k))); }
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
   else if (act === 'meBack') leaveMe();

@@ -146,15 +146,18 @@ export const dayTitle = day => new Date(`${day}T12:00:00`).toLocaleDateString(la
 
 const NAV = ['today', 'missions', 'agenda', 'map'];
 const READY = ['today', 'missions', 'agenda', 'map'];
-// Icone della barra (Pol, 24/12): esagoni pieni con il simbolo ritagliato dentro (maschera, quindi trasparente su ogni sfondo).
-// Oggi: il sole. Missioni: un percorso di tre esagoni. Agenda: il calendario. Mappa: lo spillo.
+// Icone della barra (scelte di Pol, 24/12): esagoni pieni con il simbolo ritagliato dentro (maschera, quindi trasparente su ogni sfondo).
+// Oggi: la faccia del Lad (le due teste-bullone restano unite come nel Lad vero). Missioni: percorso con la bandierina in cima.
+// Agenda: il calendario. Mappa: lo spillo.
 const NAV_CUT = {
-  today: '<circle cx="12" cy="12" r="2.9" fill="#000"/><g stroke="#000" stroke-width="1.7" stroke-linecap="round"><path d="M12 6.4v1.7M12 15.9v1.7M6.4 12h1.7M15.9 12h1.7M8 8l1.2 1.2M14.8 14.8 16 16M8 16l1.2-1.2M14.8 9.2 16 8"/></g>',
-  missions: '<g fill="#000"><path d="M8 13.1l1.9 1.1v2.2L8 17.5l-1.9-1.1v-2.2Z"/><path d="M12 10.2l1.9 1.1v2.2L12 14.6l-1.9-1.1v-2.2Z"/><path d="M16 7.3l1.9 1.1v2.2L16 11.7l-1.9-1.1V8.4Z"/></g>',
+  missions: '<g fill="#000"><path d="M7.6 13.4l2 1.15v2.3l-2 1.15-2-1.15v-2.3Z"/><path d="M11.6 10.4l2 1.15v2.3l-2 1.15-2-1.15v-2.3Z"/></g><path d="M15.4 7.2v6.6" stroke="#000" stroke-width="1.6" stroke-linecap="round"/><path d="M16 7.3h3.3l-1.1 1.5 1.1 1.5H16Z" fill="#000"/>',
   agenda: '<g fill="#000"><path d="M7.2 8.6a1.4 1.4 0 0 1 1.4-1.4h6.8a1.4 1.4 0 0 1 1.4 1.4v1.4H7.2Z"/><path d="M7.2 11.2h9.6v4.6a1.4 1.4 0 0 1-1.4 1.4H8.6a1.4 1.4 0 0 1-1.4-1.4Z" fill="none" stroke="#000" stroke-width="1.5"/><circle cx="10" cy="13.6" r=".95"/><circle cx="14" cy="13.6" r=".95"/></g>',
   map: '<path d="M12 6.4a3.9 3.9 0 0 1 3.9 3.9c0 2.9-3.9 7.2-3.9 7.2s-3.9-4.3-3.9-7.2A3.9 3.9 0 0 1 12 6.4Z" fill="#000"/>'
 };
-export const navIcon = (cls, k) => `<svg class="nh" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="nm-${cls}-${k}"><path d="${HEX}" fill="#fff"/>${NAV_CUT[k] || ''}</mask></defs>${k === 'map' ? `<path d="${HEX}" mask="url(#nm-${cls}-${k})"/><circle cx="12" cy="10.3" r="1.5"/>` : `<path d="${HEX}" mask="url(#nm-${cls}-${k})"/>`}</svg>`;
+const LAD_HEADS = 'M17.67 14 26.33 19v10l-8.66 5-8.66-5V19Z M34.33 14 42.99 19v10l-8.66 5-8.66-5V19Z';
+const LAD_EYES = 'M17.67 20.45 20.74 22.23v3.54l-3.07 1.78-3.07-1.78v-3.54Z M34.33 20.45 37.4 22.23v3.54l-3.07 1.78-3.07-1.78v-3.54Z';
+const navLad = id => `<svg class="nh" viewBox="8 9 36 36" aria-hidden="true"><defs><mask id="${id}" maskUnits="userSpaceOnUse" x="8" y="9" width="36" height="36"><rect x="8" y="9" width="36" height="36" fill="#fff"/><path d="${LAD_EYES}" fill="#000"/></mask></defs><path d="${LAD_HEADS}" mask="url(#${id})"/><circle cx="26" cy="37" r="2.9"/></svg>`;
+export const navIcon = (cls, k) => k === 'today' ? navLad(`nm-${cls}-${k}`) : `<svg class="nh" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="nm-${cls}-${k}"><path d="${HEX}" fill="#fff"/>${NAV_CUT[k] || ''}</mask></defs>${k === 'map' ? `<path d="${HEX}" mask="url(#nm-${cls}-${k})"/><circle cx="12" cy="10.3" r="1.5"/>` : `<path d="${HEX}" mask="url(#nm-${cls}-${k})"/>`}</svg>`;
 export const navItems = (cls, active = 'today') => NAV.map(k => `<button class="${cls}${k === active ? ' on' : ''}"${!READY.includes(k) ? ' disabled aria-disabled="true"' : k === active ? ' aria-current="page" data-act="nav" data-tab="' + k + '"' : ' data-act="nav" data-tab="' + k + '"'}>${navIcon(cls, k)}<span>${t(`nav.${k}`)}</span></button>`).join('');
 
 // ---------- Oggi dinamica (grill-me del 24/12): la barra del giorno ----------

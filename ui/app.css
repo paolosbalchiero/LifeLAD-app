@@ -1057,11 +1057,11 @@ html { scroll-padding-top: 16px; }
 .tweek i.fu { opacity: .3; }
 .tgo { align-self: flex-start; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1.5px solid currentColor; font-weight: 700; font-size: 13px; color: inherit; }
 @keyframes tBump { 0% { transform: scale(.7); } 60% { transform: scale(1.25); } 100% { transform: none; } }
-/* Tono dell'ora: una fascia leggera dietro la testata. */
-.home .main { position: relative; }
-.home .main::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 240px; pointer-events: none; z-index: -1; transition: background .6s; }
-.home[data-tone="m"] .main::before { background: linear-gradient(to bottom, color-mix(in srgb, var(--musica-container) 70%, transparent), transparent); }
-.home[data-tone="e"] .main::before { background: linear-gradient(to bottom, color-mix(in srgb, var(--doveri-container) 75%, transparent), transparent); }
+/* Tono dell'ora sullo sfondo della pagina (da bordo a bordo, sfuma, non si muove trascinando per aggiornare). */
+body { background-repeat: no-repeat; transition: background-color .6s; }
+body[data-tone="m"] { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--musica-container) 55%, var(--background)) 0, var(--background) 340px); }
+body[data-tone="e"] { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--doveri-container) 60%, var(--background)) 0, var(--background) 340px); }
+#day[data-act] { cursor: pointer; }
 /* Adesso: chiusa vola via, la prossima entra da sotto. */
 .now.fly { animation: nowFly .26s ease-in forwards; }
 .nenter > .now { animation: nowIn .45s cubic-bezier(.3, 1.4, .5, 1); }
@@ -1114,13 +1114,14 @@ html { scroll-padding-top: 16px; }
 .pillnav .ni span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .pillnav .ni.on { background: transparent; }
 .pillnav .nh { width: 26px; height: 26px; }
-.nind { position: absolute; top: 5px; bottom: 5px; left: 0; width: 0; border-radius: var(--radius-pill); background: var(--active-pill); transition: transform .32s cubic-bezier(.3, 1.3, .5, 1), width .2s; }
+.nind { position: absolute; top: 5px; bottom: 5px; left: 0; width: 0; border-radius: var(--radius-pill); background: var(--active-pill); transition: transform .32s cubic-bezier(.3, 1.3, .5, 1), width .2s; will-change: transform; }
 .pillnav.scrubbing .nind { transition: none; transform-origin: center; }
-.nlab { position: absolute; left: 0; bottom: calc(100% + 10px); padding: 6px 14px; border-radius: var(--radius-pill); background: var(--ink); color: var(--background); font-weight: 800; font-size: 15px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.nlab { will-change: transform; position: absolute; left: 0; bottom: calc(100% + 10px); padding: 6px 14px; border-radius: var(--radius-pill); background: var(--ink); color: var(--background); font-weight: 800; font-size: 15px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; }
 .pillnav.scrubbing .nlab { opacity: 1; }
-.navpv { position: fixed; inset: 0; z-index: 4; background: color-mix(in srgb, var(--background) 90%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); opacity: 0; transition: opacity .15s; overflow: hidden; pointer-events: none; }
+.navpv { position: fixed; inset: 0; z-index: 4; background: var(--background); opacity: 0; visibility: hidden; transition: opacity .12s, visibility 0s .12s; overflow: hidden; pointer-events: none; contain: strict; }
+.navpv.on { visibility: visible; transition: opacity .12s; }
 .navpv.on { opacity: 1; }
-.npvt { display: flex; width: 400vw; height: 100%; transition: transform .1s linear; }
+.npvt { display: flex; width: 400vw; height: 100%; will-change: transform; }
 .npvs { width: 100vw; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding-bottom: 80px; }
 .npvi svg { width: 150px; height: 150px; fill: var(--ink); }
 .npvs b { font-size: 30px; font-weight: 900; }
