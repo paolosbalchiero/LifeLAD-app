@@ -1078,7 +1078,7 @@ const ensureNav = () => {
     navBar.setAttribute('aria-label', 'LifeLAD');
     navBar.innerHTML = `<span class="nind" aria-hidden="true"></span><span class="nlab" aria-hidden="true"></span>${navItems('ni', tab)}`;
     document.body.appendChild(navBar);
-    navBar.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && !navBar.dataset.justScrubbed) goTab(b.dataset.tab); delete navBar.dataset.justScrubbed; });
+    navBar.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && !navBar.dataset.justScrubbed) { haptic(); goTab(b.dataset.tab); } delete navBar.dataset.justScrubbed; });
     navBar.addEventListener('touchstart', navStart, { passive: true });
     navBar.addEventListener('touchmove', navTouchMove, { passive: false });
     navBar.addEventListener('touchend', navEnd);
@@ -1105,7 +1105,10 @@ addEventListener('resize', () => placeInd());
 const hapEl = Object.assign(document.createElement('label'), { className: 'haptic', innerHTML: '<input type="checkbox" switch tabindex="-1" aria-hidden="true">' });
 hapEl.setAttribute('aria-hidden', 'true');
 document.body.appendChild(hapEl);
+// Su iPhone Safari non dà la vibrazione alle app web: da iOS 18 l'interruttore `switch` fa un tocco aptico quando cambia.
+// Funziona solo dentro un gesto vero (tocco, rilascio del dito), non mentre il dito scorre (deduzione: Pol non lo sentiva sulla barra).
 const haptic = () => { try { hapEl.click(); } catch {} try { navigator.vibrate?.(8); } catch {} };
+const HAPTIC_ACTS = new Set(['close', 'settle', 'start', 'stop', 'step', 'habit', 'ckSave', 'undo', 'nav', 'tileFlip', 'resume']);
 // Fluido (Pol, 24/12: era la parte meno stabile): misure prese una volta all'appoggio del dito, un aggiornamento per fotogramma,
 // anteprima già pronta, solo trasformazioni (niente sfocature né ritardi).
 let navGeo = null, navRaf = 0, navX = 0;
@@ -1171,6 +1174,7 @@ function navEnd(e) {
   navGeo = null;
   if (!moved) return;
   e?.preventDefault?.();
+  haptic();
   navBar.dataset.justScrubbed = '1';
   setTimeout(() => { if (navBar) delete navBar.dataset.justScrubbed; }, 400);
   const next = NAV_TABS[i];
@@ -1206,7 +1210,7 @@ const toastEnd = () => {
   if (!toastDrag) return;
   const { el, dy } = toastDrag;
   toastDrag = null;
-  if (Math.abs(dy) > TOAST_AWAY) { el.style.transition = 'opacity .15s, transform .15s'; el.style.transform = `translate(-50%, ${dy > 0 ? 80 : -80}px)`; el.style.opacity = '0'; setTimeout(() => hideToast(el), 160); }
+  if (Math.abs(dy) > TOAST_AWAY) { haptic(); el.style.transition = 'opacity .15s, transform .15s'; el.style.transform = `translate(-50%, ${dy > 0 ? 80 : -80}px)`; el.style.opacity = '0'; setTimeout(() => hideToast(el), 160); }
   else { el.style.transition = el.style.transform = el.style.opacity = ''; }
 };
 root.addEventListener('touchend', toastEnd);
@@ -1385,6 +1389,7 @@ root.addEventListener('click', e => {
   if (!el) return;
   if (el.dataset.act === 'closeSheet' && e.target.closest('[data-stop]') && !e.target.closest('.iconbtn')) return;
   const act = el.dataset.act;
+  if (HAPTIC_ACTS.has(act)) haptic();
   if (act !== 'signOut') signOutArmed = false;
   if (act === 'lang') { setLang(el.dataset.lang); render(); }
   else if (act === 'begin') { view = 'step'; step = 1; error = ''; render(); }
