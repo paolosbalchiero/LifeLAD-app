@@ -7,6 +7,7 @@ import { estimate, missionContact } from './rules.js';
 import { wanted } from './wanted.js';
 import { newId, toggleStep, startTimer } from './today.js';
 import { chain } from './compose.js';
+import { feasibleNow } from './next.js';
 
 const MIN = 60000;
 const strip = ({ id, ...data }) => data;
@@ -124,7 +125,7 @@ export const suggest = ({ missions, log, game }, { energy = 2, nowMs, exclude = 
   const seen = new Set(exclude);
   if (game?.timer?.active && game.timer.missionId) seen.add(game.timer.missionId);
   const pool = Object.values(missions).filter(m => !isDone(m, day) && m.type !== 'evento' && !isBlocked(m, missions, nowMs) && !isWaiting(m) && !m.sos
-    && (Number(m.energy) || 2) <= lim.maxEnergy && estimate(m) <= lim.maxMins && fitsNow(m, nowMs));
+    && (Number(m.energy) || 2) <= lim.maxEnergy && estimate(m) <= lim.maxMins && fitsNow(m, nowMs) && feasibleNow(m, missions, nowMs, day));
   const score = m => (w.has(m.id) ? 3 : 0) + (m.due && m.due <= day ? 1.5 : 0) + (energy === 3 && (Number(m.energy) || 2) === 3 ? 1 : 0) + rand() * 2.5;
   const ranked = pool.filter(m => !seen.has(m.id)).map(m => ({ m, s: score(m) })).sort((a, b) => b.s - a.s);
   const out = [], used = new Set();

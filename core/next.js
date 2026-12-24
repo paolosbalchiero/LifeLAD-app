@@ -4,9 +4,9 @@
 // Energia: dai livelli 6 e 7 escono le missioni troppo pesanti (energia bassa nel check-in, oppure dopo le 22).
 // Agganciate ad Adesso: solo per spareggiare dentro lo stesso livello. Varietà: fuori dalle urgenze al massimo
 // una missione per storyline.
-import { addDays } from './dates.js';
+import { addDays, calendarDay, minuteOfDay } from './dates.js';
 import { isBlocked, isDone, isWaiting, isWaitStep } from './missions.js';
-import { linker, RULES } from './planner.js';
+import { linker, splitNames, RULES } from './planner.js';
 
 export const LEVEL = { before: 1, today: 2, off: 3, tomorrow: 4, main: 5, week: 6, rest: 7 };
 export const URGENT_MAX = LEVEL.tomorrow;
@@ -33,6 +33,51 @@ const fitsHour = (m, nowMin) => {
 
 const eventStart = m => Number(m.when.slice(11, 13)) * 60 + Number(m.when.slice(14, 16));
 
+// ---------- Fattibilità (campo `need`, dati/schema.md; ripasso con Pol del 24/12: vale anche una chiamata) ----------
+export const EVENT_EARLY_MIN = 30;
+export const SHOPS = [8 * 60, 20 * 60];
+// Con la luce a Milano, approssimato mese per mese (alba, tramonto), ora locale: basta per non proporre
+// una foto all'aperto alle 18 di dicembre.
+export const LIGHT = [[480, 1020], [455, 1060], [410, 1110], [400, 1180], [360, 1215], [340, 1235], [350, 1235], [385, 1200], [420, 1145], [455, 1090], [440, 1010], [475, 1000]];
+const hm = v => { const [h, m] = String(v).split(':').map(Number); return h * 60 + (m || 0); };
+const inWindow = (min, a, b) => a <= b ? min >= a && min < b : min >= a || min < b;
+
+// Cosa serve adesso: il prossimo passo da fare (che, senza segno proprio, eredita quello della missione).
+export const needNow = m => {
+  const steps = m?.steps || [];
+  const s = steps.find(x => !x.done);
+  if (s && s.need) return s.need;
+  return m?.need || null;
+};
+
+// Impegni in corso adesso (da mezz'ora prima dell'inizio alla fine), non chiusi.
+export const activeEvents = (missions, calDay, nowMin, day = calDay) => Object.values(missions).filter(e => {
+  if (e.type !== 'evento' || !e.when || e.when.slice(0, 10) !== calDay || isDone(e, day)) return false;
+  const st = eventStart(e);
+  return nowMin >= st - EVENT_EARLY_MIN && nowMin < st + (Number(e.mins) || 60);
+});
+
+export const feasible = (need, { events = [], nowMin, month }) => {
+  if (!need) return true;
+  if (need.cond) return false;
+  if (need.when) {
+    const [a, b] = need.when === 'shops' ? SHOPS : need.when === 'light' ? LIGHT[month] : String(need.when).split('-').map(hm);
+    if (!inWindow(nowMin, a, b)) return false;
+  }
+  if (need.session && !events.some(e => (e.ctx || []).includes('session') || /\bsession/i.test(e.title || ''))) return false;
+  for (const name of need.with || []) {
+    const n = name.toLowerCase();
+    if (!events.some(e => splitNames(e.people).some(p => p.toLowerCase() === n))) return false;
+  }
+  return true;
+};
+
+// Per chi non ha già impegni e ora: la missione m si può fare adesso?
+export const feasibleNow = (m, missions, nowMs, day = calendarDay(nowMs)) => {
+  const calDay = calendarDay(nowMs), nowMin = minuteOfDay(nowMs);
+  return feasible(needNow(m), { events: activeEvents(missions, calDay, nowMin, day), nowMin, month: Number(calDay.slice(5, 7)) - 1 });
+};
+
 export const nextStep = m => {
   const steps = m?.steps || [];
   const i = steps.findIndex(s => !s.done);
@@ -58,9 +103,11 @@ export const rankNext = ({ missions, day, calDay = day, nowMs, nowMin, offIds = 
     }
   }
   const cap = energyCap({ energy, nowMin });
+  const ctx = { events: activeEvents(missions, calDay, nowMin, day), nowMin, month: Number(calDay.slice(5, 7)) - 1 };
   const out = [];
   for (const m of Object.values(missions)) {
     if (skip.has(m.id) || m.sos || m.type === 'evento' || m.dropped || isDone(m, day) || isBlocked(m, missions, nowMs) || isWaiting(m)) continue;
+    if (!feasible(needNow(m), ctx)) continue;
     let level, why;
     const due = m.repeat ? '' : m.due || '';
     if (before.has(m.id)) { level = LEVEL.before; why = { kind: 'before', event: before.get(m.id) }; }
@@ -71,10 +118,10 @@ export const rankNext = ({ missions, day, calDay = day, nowMs, nowMin, offIds = 
     else if (weekStoryId && (m.id === weekStoryId || (weekStory && m.story === weekStory))) { level = LEVEL.week; why = { kind: 'week' }; }
     else { level = LEVEL.rest; why = null; }
     if (level >= LEVEL.week && energyOf(m) > cap) continue;
-    out.push({ id: m.id, level, why, sub: level === LEVEL.rest ? -(WEIGHT[m.type] || 1) : level === LEVEL.week && m.id === weekStoryId ? -1 : 0, due: due || '9999', fit: fitsHour(m, nowMin) ? 0 : 1 });
+    out.push({ id: m.id, level, why, solo: !!m.need && !feasible(m.need, ctx), sub: level === LEVEL.rest ? -(WEIGHT[m.type] || 1) : level === LEVEL.week && m.id === weekStoryId ? -1 : 0, due: due || '9999', fit: fitsHour(m, nowMin) ? 0 : 1 });
   }
   out.sort((a, b) => a.level - b.level || a.sub - b.sub || a.due.localeCompare(b.due) || a.fit - b.fit);
-  return out.map(({ id, level, why, sub }) => ({ id, level, why, sub }));
+  return out.map(({ id, level, why, sub, solo }) => ({ id, level, why, sub, solo }));
 };
 
 // Poi: dopo la coda di Claude, le prime della gerarchia; dentro lo stesso livello vince chi è agganciata ad Adesso.
@@ -101,7 +148,7 @@ export const pickThen = ({ ranked, missions, now = null, queue = [], n = 3, plac
     if (then.length >= n) break;
     const story = missions[r.id]?.story || '';
     if (r.level > URGENT_MAX && story && stories.has(story)) continue;
-    then.push({ id: r.id, kind: r.link ? 'chain' : 'main', level: r.level, why: r.why, link: r.link });
+    then.push({ id: r.id, kind: r.link ? 'chain' : 'main', level: r.level, why: r.why, link: r.link, solo: r.solo });
     if (story) stories.add(story);
   }
   let combo = 2;

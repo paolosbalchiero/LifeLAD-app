@@ -184,7 +184,7 @@ export const reasonLabel = (why, missions) => {
 // Poi: 3 righe con il motivo (e l'aggancio ad Adesso con la combo), il titolo e il prossimo passo da spuntare.
 export const thenSection = (then, missions) => !then.length ? '' : `<section class="thens"><div class="sech"><h3>${t('then')}</h3></div>
   ${then.map(x => { const m = missions[x.id]; if (!m) return ''; const c = missionContact(m);
-    const why = [reasonLabel(x.why, missions), x.link ? linkWhy(x.link) : ''].filter(Boolean).join(' · ');
+    const why = [reasonLabel(x.why, missions), x.solo ? t('nx.solo') : '', x.link ? linkWhy(x.link) : ''].filter(Boolean).join(' · ');
     const st = nextStep(m);
     return `<div class="mrow trow fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mbar"></span><span class="mc">${why || x.combo ? `<span class="mono why">${esc(why)}${x.combo ? ` <span class="combo">+${comboXp(x.combo)} ${t('combo')}</span>` : ''}</span>` : ''}<b>${esc(m.title)}</b>${st
       ? `<span class="nstep"><button class="tick" data-act="step" data-id="${esc(m.id)}" data-i="${st.i}" aria-label="${esc(t('stepDone'))}"></button><span>${esc(st.t)}${st.min ? `<span class="mono"> · ${st.min} min</span>` : ''}</span></span>`
