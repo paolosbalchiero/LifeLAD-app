@@ -1,7 +1,8 @@
 [
-  { "in": { "activeToday": true, "stars": 0 }, "expect": "pronto" },
-  { "in": { "activeToday": false, "stars": 0 }, "expect": "meta" },
-  { "in": { "activeToday": true, "stars": 2 }, "expect": "meta" },
-  { "in": { "activeToday": true, "stars": 3 }, "expect": "ricercato" },
-  { "in": { "activeToday": false, "stars": 5 }, "expect": "ricercato" }
+  {"in": {"activeToday": true, "stars": 0}, "expect": "pronto"},
+  {"in": {"activeToday": false, "stars": 0}, "expect": "pronto"},
+  {"in": {"activeToday": true, "stars": 1}, "expect": "meta"},
+  {"in": {"activeToday": true, "stars": 2}, "expect": "meta"},
+  {"in": {"activeToday": true, "stars": 3}, "expect": "ricercato"},
+  {"in": {"activeToday": false, "stars": 5}, "expect": "ricercato"}
 ]

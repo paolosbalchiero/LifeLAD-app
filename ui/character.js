@@ -53,7 +53,7 @@ const WAKES = ['08:00', '08:30', '09:00', '09:30', '10:30'];
 const pick = (f, opts, cur) => `<div class="ckq">${opts.map(v => `<button class="${cur === v ? 'on' : ''}" data-act="ckSet" data-f="${f}" data-v="${v}">${v}</button>`).join('')}<input class="ckt" type="time" data-ck="${f}" value="${cur && !opts.includes(cur) ? cur : ''}" aria-label="${t(`me.${f}`)}"></div>`;
 const scale = (f, cur) => `<div class="cks">${[1, 2, 3, 4, 5].map(n => `<button class="${cur === n ? 'on' : ''}" data-act="ckSet" data-f="${f}" data-v="${n}">${n}</button>`).join('')}</div>`;
 export const checkinCard = (ck, { sleepH, watch }) => `<section class="ckin">
-  <div class="ckh"><b>${t('me.ckTitle')}</b><button class="mono lnk2" data-act="ckSkip">${t('me.ckSkip')}</button></div>
+  <div class="ckh"><b>${t('me.ckTitle')}</b><button class="ckx" data-act="ckSkip" aria-label="${t('me.ckSkip')}" title="${t('me.ckSkip')}">${glyph.close}</button></div>
   ${watch ? `<span class="mono muted">${t('me.fromWatch')}</span>` : ''}
   <div class="ckr"><span class="mono">${t('me.bed')}</span>${pick('bed', BEDS, ck.bed)}</div>
   <div class="ckr"><span class="mono">${t('me.wake')}</span>${pick('wake', WAKES, ck.wake)}</div>

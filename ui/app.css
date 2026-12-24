@@ -727,8 +727,6 @@ html.plus-open, html.plus-open body { overflow: hidden; }
 .hc.on { background: var(--c); color: var(--o); }
 .hc.on .ic { color: var(--o); }
 .hc.on b { background: var(--o); color: var(--c); }
-.hpop { animation: hPop .38s cubic-bezier(.3, 1.6, .5, 1); }
-@keyframes hPop { 0% { transform: scale(.9); } 60% { transform: scale(1.06); } 100% { transform: none; } }
 .idkl { display: flex; justify-content: center; margin-top: 26px; }
 .idkbtn { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: var(--radius-pill); color: var(--secondary-ink); font-weight: 700; font-size: 13px; border: 1.5px solid var(--line); }
 .idkbtn .gl { width: 16px; height: 16px; }
@@ -953,3 +951,37 @@ html.idk-open, html.idk-open body { overflow: hidden; }
 .mbox-st { background: var(--neutral); color: var(--secondary-ink); }
 .mbox-op { background: var(--doveri-container); color: var(--doveri-on); }
 html { scroll-padding-top: 16px; }
+/* Ritocchi di Oggi (review del 24/12): check-in in una riga, + con la scelta, barra a scorrimento, Piccole cose. */
+.ckin.ckrow { flex-direction: row; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; }
+.ckopen { display: flex; align-items: center; gap: 8px; min-height: 44px; flex: 1; text-align: left; }
+.ckopen .gl { width: 18px; height: 18px; fill: currentColor; }
+.ckopen .chev { width: 14px; height: 14px; transform: rotate(-90deg); opacity: .7; }
+.ask.pick { --c: var(--background); --o: var(--ink); background: var(--background); color: var(--ink); display: flex; flex-direction: column; gap: 10px; }
+.ask.pick .row1 b { font-size: 20px; }
+.ask.pick a.go { text-decoration: none; }
+.ask.pick .done { gap: 6px; }
+.pillnav .scrub { background: var(--active-pill); transform: scale(1.06); }
+.hpop { position: relative; animation: hPop .5s cubic-bezier(.3, 1.6, .5, 1); }
+.hpop::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; border: 2px solid var(--k); opacity: 0; animation: hRing .55s ease-out; pointer-events: none; }
+.hpop b { animation: hTick .5s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes hPop { 0% { transform: scale(.88); } 45% { transform: scale(1.08); } 70% { transform: scale(.98); } 100% { transform: none; } }
+@keyframes hRing { 0% { opacity: .9; transform: scale(.92); } 100% { opacity: 0; transform: scale(1.12); } }
+@keyframes hTick { 0% { transform: scale(.3) rotate(-30deg); } 60% { transform: scale(1.35) rotate(8deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .hpop, .hpop::after, .hpop b { animation: none; } }
+/* Caselle dei motivi (Pol, 24/12: avvisi visivi, non scritti). */
+:root { --late-bg: #FDE2DF; --late-ink: #9E1E14; }
+@media (prefers-color-scheme: dark) { :root { --late-bg: #4A1712; --late-ink: #FFB4A9; } }
+.rbs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 3px; }
+.rbadge { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 999px; font-family: var(--font-mono); font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--neutral); color: var(--secondary-ink); }
+.rbadge .gl, .rbadge .ic { width: 13px; height: 13px; flex: none; fill: currentColor; }
+.rbadge b { font-weight: 600; }
+.rb-due { background: var(--warning-container); color: var(--warning-ink); }
+.rb-late { background: var(--late-bg); color: var(--late-ink); }
+.rb-ev { background: var(--doveri-container); color: var(--doveri-on); }
+.rb-main, .rb-week { background: var(--ink); color: var(--background); }
+.rb-combo { background: var(--musica-container); color: var(--musica-on); font-weight: 700; }
+.now .row1 .rbadge { background: color-mix(in srgb, var(--background) 70%, transparent); color: var(--o); }
+.now .row1 .rb-due { background: var(--warning-container); color: var(--warning-ink); }
+.now .row1 .rb-late { background: var(--late-bg); color: var(--late-ink); }
+.ckx { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: inherit; opacity: .7; }
+.ckx .gl { width: 18px; height: 18px; }

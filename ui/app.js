@@ -185,6 +185,7 @@ const screens = {
     <nav class="pillnav" aria-label="LifeLAD">${navItems('ni', tab)}</nav>
     <button class="plusfab" data-act="plusOpen" aria-label="${t('plus.open')}">${glyph.plus}</button>
     <div id="daySlot"></div>
+    <div id="pickSlot"></div>
     <div id="sheetSlot"></div>
     <div id="askSlot"></div>
     <div id="plusSlot"></div>
@@ -228,7 +229,19 @@ const snapshot = () => ({
   weeks: store.all('weeks'), places: store.all('places')
 });
 
-const claudeUrl = () => `https://claude.ai/code/new?repo=${encodeURIComponent(config.repo)}&q=${encodeURIComponent(t('claudeAsk'))}`;
+const claudeUrl = (q = t('claudeAsk')) => `https://claude.ai/code/new?repo=${encodeURIComponent(config.repo)}&q=${encodeURIComponent(q)}`;
+// Il + (review del 24/12): racconta a Claude, oppure segna veloce col + di prima.
+let plusPick = false;
+const paintPick = () => {
+  const slot = document.getElementById('pickSlot');
+  if (!slot) return;
+  slot.innerHTML = !plusPick ? '' : `<div class="veil ask-veil" data-act="pickShut"><div class="ask pick" role="dialog" aria-modal="true" aria-labelledby="pkT" data-act="noop">
+    <div class="row1"><b id="pkT">${t('pk.title')}</b><button class="x" data-act="pickShut" aria-label="${t('close')}">${glyph.close}</button></div>
+    <a class="go" href="${esc(claudeUrl(t('pk.q')))}" target="_blank" rel="noopener" data-act="pickShut">${t('pk.claude')}</a>
+    <button class="done" data-act="plusQuick">${glyph.plus}<span>${t('pk.quick')}</span></button>
+    <p class="mono muted">${t('pk.hint')}</p>
+  </div></div>`;
+};
 
 const ladHtml = (size, today) => {
   const fam = celebrate ? celebrate.family : today?.now ? familyOf(store.all('missions')[today.now.id] || {}) : null;
@@ -245,7 +258,9 @@ const paint = () => {
   const missions = store.all('missions');
   const loaded = Object.keys(missions).length > 0;
   const dataAt = st.lastSync ? t('dataAt', { date: fmtDate(st.lastSync), time: fmtTime(st.lastSync) }) : t('noData');
-  $('dataAt').textContent = dataAt;
+  // In cima solo se i dati sono vecchi (più di un'ora) o la sincronizzazione ha problemi (review del 24/12).
+  const stale = !st.lastSync || Date.now() - st.lastSync > 3600e3 || store?.status.state !== 'ready';
+  $('dataAt').textContent = stale ? dataAt : '';
   $('sideData').textContent = dataAt;
   const d = daysLeft();
   const warn = st.state === 'auth' ? t('keyBroken') : d !== null && d <= WARN_DAYS ? t('keyExpiring', { n: Math.max(d, 0) }) : '';
@@ -270,9 +285,11 @@ const paint = () => {
     const now = Date.now();
     const waits = waitingList(missions, today.day, now);
     const days = store.all('days');
-    const showCk = needsCheckin(days, today.day) || ckForce;
+    // Check-in (review del 24/12): solo dopo le 8, in una riga sotto Adesso che si apre toccandola.
+    const showCk = (needsCheckin(days, today.day) && new Date(now).getHours() >= 8) || ckForce;
     if (showCk && !ck) { const tg = sleepTarget(store.all('char').me); ck = { bed: minToHm(tg.bed), wake: null, energy: null, mood: null, more: false }; }
-    $('body').innerHTML = `<div class="colnow">${showCk ? checkinCard(ck, { sleepH: sleepHours(ck.bed, ck.wake), watch: false }) : ''}${waitStrips(waits, missions, now)}${nowM ? nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) : idkCard(idk, missions)}</div>
+    const ckHtml = !showCk ? '' : (ck.open || ckForce) ? checkinCard(ck, { sleepH: sleepHours(ck.bed, ck.wake), watch: false }) : checkinRow();
+    $('body').innerHTML = `<div class="colnow">${waitStrips(waits, missions, now)}${nowM ? nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) : idkCard(idk, missions)}${ckHtml}</div>
     <div class="colday">${thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
@@ -660,6 +677,8 @@ const doHabit = hid => {
   showToast(r.summary.full && !r.summary.xp ? t('o.habitFull') : t('o.habitDone', { xp: r.summary.xp, v: r.summary.label }), r.undo);
 };
 
+const checkinRow = () => `<section class="ckin ckrow"><button class="ckopen" data-act="ckExpand"><svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg><b>${t('me.ckTitle')}</b>${glyph.chev}</button><button class="ckx" data-act="ckSkip" aria-label="${t('me.ckSkip')}" title="${t('me.ckSkip')}">${glyph.close}</button></section>`;
+
 // ---------- Personaggio (grill-me del 22/12) ----------
 const paintMe = today => {
   const st = { ...snapshot(), seasons: store.all('seasons'), days: store.all('days'), char: store.all('char') };
@@ -973,6 +992,30 @@ const showToast = (text, undo = null) => {
   toastTimer = setTimeout(() => { el.classList.remove('on'); lastUndo = null; }, undo ? 7000 : 3000);
 };
 
+// Barra: si cambia schermata anche scorrendo il dito sopra le voci, si apre quella dove lo alzi (Pol, 24/12).
+let navScrub = null;
+const navAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('.pillnav [data-tab]') || null;
+root.addEventListener('touchstart', e => {
+  if (!e.target.closest?.('.pillnav') || e.touches.length !== 1) return;
+  navScrub = { moved: false, over: navAt(e.touches[0].clientX, e.touches[0].clientY), x: e.touches[0].clientX };
+}, { passive: true });
+root.addEventListener('touchmove', e => {
+  if (!navScrub) return;
+  const p = e.touches[0];
+  if (!navScrub.moved && Math.abs(p.clientX - navScrub.x) < 8) return;
+  navScrub.moved = true;
+  e.preventDefault();
+  const el = navAt(p.clientX, Math.min(p.clientY, innerHeight - 8));
+  if (el && el !== navScrub.over) { navScrub.over?.classList.remove('scrub'); navScrub.over = el; el.classList.add('scrub'); navigator.vibrate?.(5); }
+}, { passive: false });
+root.addEventListener('touchend', e => {
+  if (!navScrub) return;
+  const { moved, over } = navScrub;
+  navScrub = null;
+  document.querySelectorAll('.pillnav .scrub').forEach(x => x.classList.remove('scrub'));
+  if (moved && over?.dataset.tab) { e.preventDefault(); goTab(over.dataset.tab); }
+});
+
 // Avvisi: uno swipe (in giù, o in su quando l'avviso sta in alto) li nasconde subito (Pol, 24/12).
 let toastDrag = null;
 const TOAST_AWAY = 36;
@@ -1181,6 +1224,7 @@ root.addEventListener('click', e => {
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
   else if (act === 'meBack') leaveMe();
   else if (act === 'diaryDay') { const d = el.dataset.day; tab = 'agenda'; agView = 'cal'; calDay = d; showLog = true; lateOpen = null; monthOff = (Number(d.slice(0, 4)) - Number(todayIso().slice(0, 4))) * 12 + Number(d.slice(5, 7)) - Number(todayIso().slice(5, 7)); if (history.state?.me) history.replaceState(null, ''); render(); window.scrollTo(0, 0); }
+  else if (act === 'ckExpand') { if (ck) ck.open = true; paint(); }
   else if (act === 'ckOpen') { ckForce = true; ck = null; tab = 'today'; if (history.state?.me) history.replaceState(null, ''); render(); window.scrollTo(0, 0); }
   else if (act === 'ckSet') { const f = el.dataset.f; ck[f] = ['energy', 'mood'].includes(f) ? Number(el.dataset.v) : el.dataset.v; paint(); }
   else if (act === 'ckMore') { ck.more = true; paint(); }
@@ -1213,6 +1257,9 @@ root.addEventListener('click', e => {
   else if (act === 'moveToPick') { const v = normalizeDay(document.getElementById('moveDay')?.value); if (v && v >= todayIso()) doMove(v); else showToast(t('ag.badDay')); }
   else if (act === 'rmEntry') { const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e)); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
   else if (act === 'contact') openContact(el.dataset.c);
+  else if (act === 'plusOpen' && !el.dataset.day && !el.dataset.c && !el.dataset.story) { plusPick = true; paintPick(); }
+  else if (act === 'pickShut') { plusPick = false; setTimeout(paintPick); }
+  else if (act === 'plusQuick') { plusPick = false; paintPick(); openPlus({}); }
   else if (act === 'plusOpen') openPlus({ contact: el.dataset.c || null, day: el.dataset.day || null, story: el.dataset.story || '' }, el.dataset.label || '');
   else if (act === 'plusShut') closePlus();
   else if (act === 'edit') openEdit(el.dataset.id || openId);
@@ -1281,7 +1328,7 @@ root.addEventListener('click', e => {
 let updateReady = false;
 let swReg = null;
 const UPDATE_MS = 5 * 60 * 1000;
-const appBusy = () => Boolean(plus || openId || moveId || entryOpen || placeOpen || offOpen || idk.sheet || sheet);
+const appBusy = () => Boolean(plusPick || plus || openId || moveId || entryOpen || placeOpen || offOpen || idk.sheet || sheet);
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {

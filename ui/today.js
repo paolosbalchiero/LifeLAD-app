@@ -56,15 +56,20 @@ export const nowCard = (m, { day, timer, why = null, missions = {} }) => {
   const c = missionContact(m);
   const running = timer && timer.missionId === m.id;
   return `<article class="now fam-${FAMILY[c]}" aria-label="${t('now')}" data-act="open" data-id="${esc(m.id)}">
-    <div class="row1">${tag(c)}<span class="mono">${esc(whenLabel(m, day) || reasonLabel(why, missions))}</span></div>
+    <div class="row1">${tag(c)}${reasonBadge(why, missions, m, day)}</div>
     <h2 class="ntitle">${esc(m.title)}</h2>
     ${metaLine(m)}
     ${stepBlock(m)}
     <div class="btns">
       ${running
-        ? `<button class="go" data-act="stop"><span class="mono clk" id="clock">${timerClock(timer)}</span><span>${t('stop')}</span></button>`
-        : `<button class="go" data-act="start" data-id="${esc(m.id)}">${glyph.play}<span>${t('start')}</span></button>`}
-      <button class="done" data-act="close" data-id="${esc(m.id)}">${glyph.check}<span>${t('done')}</span></button>
+        ? `<button class="go" data-act="stop"><span class="mono clk" id="clock">${timerClock(timer)}</span><span>${t('stop')}</span></button>
+      <button class="done" data-act="close" data-id="${esc(m.id)}">${glyph.check}<span>${t('done')}</span></button>`
+        : estimate(m) <= 15
+          // Le cose corte si fanno e basta: Fatta è il bottone grande (review del 24/12).
+          ? `<button class="go" data-act="close" data-id="${esc(m.id)}">${glyph.check}<span>${t('done')}</span></button>
+      <button class="done" data-act="start" data-id="${esc(m.id)}">${glyph.play}<span>${t('start')}</span></button>`
+          : `<button class="go" data-act="start" data-id="${esc(m.id)}">${glyph.play}<span>${t('start')}</span></button>
+      <button class="done" data-act="close" data-id="${esc(m.id)}">${glyph.check}<span>${t('done')}</span></button>`}
     </div>
     ${running ? `<div class="dropl"><span class="mono">${t('o.dropQ')}</span><button class="lnk" data-act="discard">${t('o.drop')}</button></div>` : ''}
   </article>`;
@@ -156,7 +161,7 @@ export const dayLine = (line, missions, day, open) => {
   const dues = line.dues.length ? t(line.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: line.dues.length }) : '';
   const short = v => v.length > 15 ? `${v.slice(0, 14).trim()}…` : v;
   const lead = next ? `${hm(next.start)} ${short(bareTitle(missions[next.id].title))} · ${inH(line.nowMin, next.start)}` : evs.length ? t(evs.length === 1 ? 'o2.eventsOne' : 'o2.eventsN', { n: evs.length }) : '';
-  const sum = [lead, dues].filter(Boolean).join(' · ');
+  const sum = lead;
   const rows = [
     ...evs.map(e => { const m = missions[e.id]; const c = missionContact(m); return `<div class="lnrow fam-${FAMILY[c]}${e.done ? ' done' : ''}${next?.id === e.id ? ' lnext' : ''}" data-act="open" data-id="${esc(m.id)}"><span class="mono lnt">${hm(e.start)}</span><span class="lnbar"></span><span class="lnc"><b>${esc(bareTitle(m.title))}</b>${next?.id === e.id ? `<span class="mono">${inH(line.nowMin, e.start)}</span>` : e.done ? `<span class="mono">${t('o2.done')}</span>` : ''}</span></div>`; }),
     ...line.dues.map(x => { const m = missions[x.id]; const c = missionContact(m); return `<div class="lnrow due fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mono lnt">${x.due === day ? t('o2.today') : t('o2.tomorrow')}</span><span class="lnbar o"></span><span class="lnc"><b>${esc(m.title)}</b><span class="mono">${t('o2.due')}</span></span></div>`; })
@@ -167,7 +172,7 @@ export const dayLine = (line, missions, day, open) => {
       <span class="dtrack" aria-hidden="true"><span class="dtl"></span>${[8, 12, 16, 20, 24].map(h => `<span class="dth mono" style="left:${pos(h * 60)}%">${h}</span>`).join('')}
       ${evs.map(e => `<span class="dte fam-${FAMILY[missionContact(missions[e.id])]}${e.done ? ' done' : ''}" style="left:${pos(e.start)}%;width:${Math.max(1.5, pos(e.end) - pos(e.start))}%"></span>`).join('')}
       ${line.nowMin >= LINE_FROM && line.nowMin <= LINE_TO ? `<span class="dtn" style="left:${pos(line.nowMin)}%"></span>` : ''}</span>
-      <span class="dls"><span class="mono">${esc(sum)}</span>${glyph.chev}</span>
+      <span class="dls">${sum ? `<span class="mono">${esc(sum)}</span>` : ''}${line.dues.length ? `<span class="rbadge rb-due" aria-label="${esc(dues)}" title="${esc(dues)}">${RB_CLOCK}<b>${line.dues.length}</b></span>` : ''}${glyph.chev}</span>
     </button>
     <div class="dlrows"><div class="dlri">${rows.join('')}</div></div>
   </section>`;
@@ -181,11 +186,36 @@ export const reasonLabel = (why, missions) => {
   return t(`nx.${why.kind}`);
 };
 
+// Caselle al posto delle scritte (Pol, 24/12: infografico, iconico): perché una cosa è lì, con un'icona e poco testo.
+const RB_CLOCK = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 7.6V12l3 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+const RB_HEX = `<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg>`;
+const badge = (k, ico, text, label) => `<span class="rbadge rb-${k}" title="${esc(label)}" aria-label="${esc(label)}">${ico}${text ? `<b>${esc(text)}</b>` : ''}</span>`;
+export const reasonBadge = (why, missions, m = null, day = null) => {
+  const k = why?.kind;
+  if (k === 'today') return badge('due', RB_CLOCK, t('rb.today'), t('nx.today'));
+  if (k === 'tomorrow') return badge('soon', RB_CLOCK, t('rb.tomorrow'), t('nx.tomorrow'));
+  if (k === 'off') return badge('late', glyph.star, why.day ? dm(why.day) : '', why.day ? t('nx.off', { d: dm(why.day) }) : t('o.offTitle'));
+  if (k === 'before') { const ev = missions[why.event]; return ev?.when ? badge('ev', icon('evento', 'ic'), ev.when.slice(11, 16), t('nx.before', { t: ev.when.slice(11, 16) })) : ''; }
+  if (k === 'main') return badge('main', RB_HEX, t('rb.main'), t('nx.main'));
+  if (k === 'week') return badge('week', RB_HEX, t('rb.week'), t('nx.week'));
+  if (k === 'queue') return badge('q', glyph.pen, t('rb.queue'), t('nx.queue'));
+  // Senza motivo (timer, toccata): la data della missione, se c'è.
+  if (m && day) {
+    if (m.type === 'evento' && m.when) return badge('ev', icon('evento', 'ic'), m.when.slice(0, 10) === day ? m.when.slice(11, 16) : dm(m.when), whenLabel(m, day));
+    if (m.due && m.due < day) return badge('late', glyph.star, dm(m.due), t('overdue', { d: dm(m.due) }));
+    if (m.due === day) return badge('due', RB_CLOCK, t('rb.today'), t('dueToday'));
+    if (m.due === addDays(day, 1)) return badge('soon', RB_CLOCK, t('rb.tomorrow'), t('dueTomorrow'));
+    if (m.due) return badge('soon', RB_CLOCK, dm(m.due), t('dueBy', { d: dm(m.due) }));
+  }
+  return '';
+};
+const linkBadge = link => link ? badge('link', link.kind === 'people' ? icon('persone', 'ic') : link.kind === 'place' ? glyph.pin : RB_HEX, link.kind === 'place' ? (link.value ? `${link.value}′` : '') : String(link.kind === 'ctx' ? t(`ctx.${link.value}`) : link.value), linkWhy(link)) : '';
+
 // Poi: 3 righe con il motivo (e l'aggancio ad Adesso con la combo), il titolo e il prossimo passo da spuntare.
 export const thenSection = (then, missions) => !then.length ? '' : `<section class="thens"><div class="sech"><h3>${t('then')}</h3></div>
   ${then.map(x => { const m = missions[x.id]; if (!m) return ''; const c = missionContact(m);
-    const why = [reasonLabel(x.why, missions), x.solo ? t('nx.solo') : '', x.link ? linkWhy(x.link) : ''].filter(Boolean).join(' · ');
+    const badges = `${reasonBadge(x.why, missions)}${x.solo ? badge('solo', icon('persone', 'ic'), '', t('nx.solo')) : ''}${linkBadge(x.link)}${x.combo ? badge('combo', '', `+${comboXp(x.combo)}`, t('combo')) : ''}`;
     const st = nextStep(m);
-    return `<div class="mrow trow fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mbar"></span><span class="mc">${why || x.combo ? `<span class="mono why">${esc(why)}${x.combo ? ` <span class="combo">+${comboXp(x.combo)} ${t('combo')}</span>` : ''}</span>` : ''}<b>${esc(m.title)}</b>${st
+    return `<div class="mrow trow fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mbar"></span><span class="mc">${badges ? `<span class="rbs">${badges}</span>` : ''}<b>${esc(m.title)}</b>${st
       ? `<span class="nstep"><button class="tick" data-act="step" data-id="${esc(m.id)}" data-i="${st.i}" aria-label="${esc(t('stepDone'))}"></button><span>${esc(st.t)}${st.min ? `<span class="mono"> · ${st.min} min</span>` : ''}</span></span>`
       : metaLine(m)}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${esc(t('startThis', { v: m.title }))}">${glyph.play}</button></div>`; }).join('')}</section>`;
