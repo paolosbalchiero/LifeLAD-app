@@ -2,7 +2,7 @@ import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../s
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, postponeMission, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { missionsTop, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
-import { peopleIndex, personCard, peopleList } from '../core/index.js';
+import { peopleIndex, personCard, peopleList, placeStory } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
 import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel } from './mappage.js';
@@ -744,7 +744,7 @@ const paintSheet = () => {
   if (!slot) return;
   const missions = store.all('missions');
   if (placeOpen?.k === 'u') {
-    const c = personCard(placeOpen.id, { missions, log: store.all('log'), network: store.all('network') }, Date.now(), todayIso());
+    const c = personCard(placeOpen.id, { missions, log: store.all('log'), network: store.all('network'), places: store.all('places') }, Date.now(), todayIso());
     if (c) {
       const old = slot.querySelector('.msheet');
       const keep = old && old.dataset.id === placeOpen.id ? old.scrollTop : 0;
@@ -765,7 +765,7 @@ const paintSheet = () => {
       const old = slot.querySelector('.msheet');
       const keep = old && old.dataset.id === placeOpen.id ? old.scrollTop : 0;
       slot.innerHTML = p
-        ? placeSheetHtml({ p, home, missionIds: placeMissions(p, missions, todayIso()), missions, ctx: rowCtx(current), all: placeAll })
+        ? placeSheetHtml({ p, home, missionIds: placeMissions(p, missions, todayIso()), missions, ctx: rowCtx(current), all: placeAll, story: placeStory(p, { missions, log: store.all('log'), network: store.all('network') }, Date.now()) })
         : discSheetHtml({ d, home, photo: photos[d.photo] });
       const box = slot.querySelector('.msheet');
       box.dataset.id = placeOpen.id;
@@ -1133,6 +1133,7 @@ root.addEventListener('click', e => {
   else if (act === 'moreOut') { outAll = true; paint(); }
   else if (act === 'morePlace') { placeAll = true; paintSheet(); }
   else if (act === 'person') openPerson(el.dataset.p, el.dataset.k);
+  else if (act === 'placeCard') { placeAll = false; openPlace('p', el.dataset.id); }
   else if (act === 'morePerson') { personAll = true; paintSheet(); }
   else if (act === 'morePeople') { peopleAll = true; paint(); }
   else if (act === 'contactBack') { if (history.state?.contact) history.back(); else { contactId = null; paint(); } }

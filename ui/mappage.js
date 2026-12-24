@@ -66,7 +66,7 @@ export const mapSide = ({ ex, tracksState, out, ctx, outAll, qi, disc, home, pho
 };
 
 // Scheda di un posto: quanto è lontano a piedi, come arrivarci, orari, cosa prendo, con chi, missioni, indicazioni.
-export const placeSheetHtml = ({ p, home, missionIds, missions, ctx, all }) => {
+export const placeSheetHtml = ({ p, home, missionIds, missions, ctx, all, story = null }) => {
   const c = placeContact(p);
   const ty = placeType(p);
   const w = fromHome(home, p);
@@ -83,14 +83,15 @@ export const placeSheetHtml = ({ p, home, missionIds, missions, ctx, all }) => {
       ${links.length ? `<div class="plinks">${links.map(l => `<a class="pill2" href="${esc(l.u)}" target="_blank" rel="noopener">${t(`map.l.${l.k}`)}<span class="mono">↗</span></a>`).join('')}</div>` : ''}
     </div>
     ${p.desc || p.notes ? `<section class="blk">${p.desc ? `<p class="note">${esc(p.desc)}</p>` : ''}${p.notes ? `<p class="note">${linkify(p.notes)}</p>` : ''}</section>` : ''}
-    ${p.hours || p.fav?.length || ppl.length ? `<section class="blk"><dl class="kv">
+    ${p.hours || p.fav?.length || ppl.length || story?.people.length ? `<section class="blk"><dl class="kv">
       ${p.hours ? `<dt class="mono">${t('map.hours')}</dt><dd>${esc(p.hours)}${p.hoursCheck ? ` <span class="mono muted">· ${t('map.check')}</span>` : ''}</dd>` : ''}
       ${p.fav?.length ? `<dt class="mono">${t('map.fav')}</dt><dd>${p.fav.map(f => `<span class="chip">${esc(f)}</span>`).join('')}</dd>` : ''}
-      ${ppl.length ? `<dt class="mono">${t('sheet.with')}</dt><dd>${personChips(ppl)}</dd>` : ''}
+      ${story?.people.length ? `<dt class="mono">${t('p.seeHere')}</dt><dd>${story.people.map(x => `<button class="chip pchip" data-act="person" data-k="${esc(x.key)}">${icon('persone', 'ic s13')}${esc(x.name)}</button>`).join('')}</dd>` : ppl.length ? `<dt class="mono">${t('sheet.with')}</dt><dd>${personChips(ppl)}</dd>` : ''}
     </dl></section>` : ''}
     ${missionIds.length ? `<section class="blk"><div class="sech"><h3>${t('map.missionsHere')}</h3><span class="mono muted">${missionIds.length}</span></div>
       ${missionIds.slice(0, all ? missionIds.length : 4).map(id => missionRow(missions[id], ctx)).join('')}
       ${!all && missionIds.length > 4 ? `<button class="more" data-act="morePlace">${t('map.allN', { n: missionIds.length })}</button>` : ''}</section>` : ''}
+    ${story?.done.length ? `<section class="blk"><div class="sech"><h3>${t('p.doneHere')}</h3><span class="mono muted">${story.last ? t('p.lastOn', { d: new Date(story.last.t).toLocaleDateString(loc(), { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' }) }) : ''}</span></div>${story.done.slice(0, 3).map(id => missionRow(missions[id], ctx)).join('')}</section>` : ''}
   </div></div>`;
 };
 

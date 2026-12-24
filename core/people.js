@@ -47,7 +47,7 @@ const nowLocal = nowMs => {
 };
 
 // La scheda: chi è, aperte insieme, impegni in arrivo, storyline in comune, ultima volta insieme, spesso con, aree, legami.
-export const personCard = (key, { missions = {}, log = {}, network = {} }, nowMs, day) => {
+export const personCard = (key, { missions = {}, log = {}, network = {}, places = {} }, nowMs, day) => {
   const idx = peopleIndex(network, missions);
   const person = idx.people.get(key);
   if (!person) return null;
@@ -75,7 +75,11 @@ export const personCard = (key, { missions = {}, log = {}, network = {} }, nowMs
   for (const c of person.areas) if (!(c in areaCount)) areaCount[c] = 0;
   const areas = Object.entries(areaCount).sort((a, b) => b[1] - a[1]).map(([c]) => c);
   const links = person.links.filter(l => l?.who && l?.how).map(l => ({ key: idx.resolve(l.who), name: idx.people.get(idx.resolve(l.who)).name, how: l.how }));
-  return { ...person, open, events, stories: Object.entries(stories).sort((a, b) => b[1] - a[1]).map(([s]) => s), last, often, areas, links, total: mids.length };
+  // Posti in comune: dove la scheda del posto la nomina, o dove stanno le missioni insieme.
+  const placeIds = new Set(ms.map(m => m.placeId).filter(id => places[id]));
+  for (const [id, pl] of Object.entries(places)) if (splitNames(pl.people).some(n => idx.resolve(n) === key)) placeIds.add(id);
+  const placeList = [...placeIds].map(id => ({ id, name: places[id].name }));
+  return { ...person, places: placeList, open, events, stories: Object.entries(stories).sort((a, b) => b[1] - a[1]).map(([s]) => s), last, often, areas, links, total: mids.length };
 };
 
 // L'elenco per Missioni e la cerchia per il Personaggio: persone e organizzazioni (non i luoghi), con le cose aperte.
@@ -92,4 +96,19 @@ export const peopleList = ({ missions = {}, network = {} }, day) => {
   return [...idx.people.values()].filter(p => p.kind !== 'luogo')
     .map(p => ({ key: p.key, name: p.name, kind: p.kind, closeness: p.closeness, card: p.card, open: open[p.key] || 0, total: total[p.key] || 0 }))
     .sort((a, b) => (a.closeness ?? 9) - (b.closeness ?? 9) || b.open - a.open || b.total - a.total || a.name.localeCompare(b.name));
+};
+
+// Scheda del posto (review del 24/12): chi ci vedi (le persone della scheda e delle missioni lì), cosa ci hai fatto
+// (missioni chiuse lì, la più recente prima) e l'ultima volta.
+export const placeStory = (place, { missions = {}, log = {}, network = {} }, nowMs) => {
+  const idx = peopleIndex(network, missions);
+  const here = Object.values(missions).filter(m => m.placeId === place.id);
+  const keys = new Set(splitNames(place.people).map(idx.resolve));
+  for (const m of here) for (const k of idx.byMission[m.id] || []) keys.add(k);
+  const people = [...keys].map(k => ({ key: k, name: idx.people.get(k).name }));
+  const done = here.filter(m => m.doneAt && m.doneAt <= nowMs).sort((a, b) => b.doneAt - a.doneAt).map(m => m.id);
+  let last = done.length ? { t: missions[done[0]].doneAt, missionId: done[0] } : null;
+  const ids = new Set(here.map(m => m.id));
+  for (const e of flattenLog(log)) if (e.missionId && ids.has(e.missionId) && e.t <= nowMs && (!last || e.t > last.t)) last = { t: e.t, missionId: e.missionId };
+  return { people, done, last };
 };

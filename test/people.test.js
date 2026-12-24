@@ -61,3 +61,22 @@ test("l'elenco: per vicinanza, senza i luoghi, con le cose aperte", () => {
   assert.equal(list.find(p => p.key === 'bo').open, 2);
   assert.equal(list.find(p => p.name === 'Ugo').closeness, null);
 });
+
+test('posti: chi ci vedi, cosa ci hai fatto, posti in comune nella scheda della persona', async () => {
+  const { placeStory } = await import('../core/index.js');
+  const places = { bar: { id: 'bar', name: 'Bar Centrale', people: 'Te' }, sala: { id: 'sala', name: 'Sala prove' } };
+  const ms = {
+    ...missions,
+    p1: M('p1', { placeId: 'sala', people: 'Bo', status: 'done', doneAt: Date.parse('2026-12-21T20:00:00+01:00') }),
+    p2: M('p2', { placeId: 'sala', people: 'Lia' })
+  };
+  const st = placeStory(places.sala, { missions: ms, network }, NOW);
+  assert.deepEqual(st.people.map(p => p.name).sort(), ['Bo', 'Lia']);
+  assert.deepEqual(st.done, ['p1']);
+  assert.equal(st.last.missionId, 'p1');
+  assert.deepEqual(placeStory(places.bar, { missions: ms, network }, NOW).people.map(p => p.key), ['teo']);
+  const teo = personCard('teo', { missions: ms, network, places }, NOW, DAY);
+  assert.deepEqual(teo.places, [{ id: 'bar', name: 'Bar Centrale' }]);
+  const bo = personCard('bo', { missions: ms, network, places }, NOW, DAY);
+  assert.deepEqual(bo.places, [{ id: 'sala', name: 'Sala prove' }]);
+});

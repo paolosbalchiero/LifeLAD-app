@@ -71,8 +71,10 @@ const contextBlock = (m, v, places) => {
   const rows = [];
   const ppl = String(m.people || '').split(/,|\s+e\s+|\//).map(x => x.trim()).filter(Boolean);
   if (ppl.length) rows.push([t('sheet.with'), personChips(ppl)]);
-  const where = [...(m.ctx || []).map(k => t(`ctx.${k}`)), ...(m.placeId && places[m.placeId] ? [places[m.placeId].name] : m.place ? [m.place] : [])];
-  if (where.length) rows.push([t('sheet.where'), where.map(w => `<span class="chip">${esc(w)}</span>`).join('')]);
+  // Il posto si tocca e apre la sua scheda (review del 24/12).
+  const where = [...(m.ctx || []).map(k => `<span class="chip">${esc(t(`ctx.${k}`))}</span>`),
+    ...(m.placeId && places[m.placeId] ? [`<button class="chip pchip" data-act="placeCard" data-id="${esc(m.placeId)}">${icon('casa', 'ic s13')}${esc(places[m.placeId].name)}</button>`] : m.place ? [`<span class="chip">${esc(m.place)}</span>`] : [])];
+  if (where.length) rows.push([t('sheet.where'), where.join('')]);
   if (v.story.name) rows.push([t('sheet.story'), `<b>${esc(v.story.name)}</b> <span class="mono muted">${v.story.done}/${v.story.list.length}</span>`]);
   if (m.due) rows.push([t('sheet.due'), `${dm(m.due)}${!v.done && m.due < v.day ? ` · <b class="late">${t('sheet.passed')}</b>` : ''}`]);
   rows.push([t('sheet.energy'), `${t(`sheet.energyLv.${Number(m.energy) || 2}`)} · ${estimate(m)} min`]);

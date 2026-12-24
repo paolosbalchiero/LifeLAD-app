@@ -37,6 +37,7 @@ export const personSheetHtml = ({ c, missions, ctx, all }) => {
       ${c.links.length ? `<dt class="mono">${t('p.links')}</dt><dd class="plinks2">${c.links.map(l => `<span>${personChip(l.name)} <span class="mono">${esc(l.how)}</span></span>`).join('')}</dd>` : ''}
       ${c.often.length ? `<dt class="mono">${t('p.often')}</dt><dd>${c.often.map(o => `<button class="chip pchip" data-act="person" data-k="${esc(o.key)}">${icon('persone', 'ic s13')}${esc(o.name)}<span class="mono">${o.n}</span></button>`).join('')}</dd>` : ''}
     </dl></section>` : ''}
+    ${c.places.length ? `<section class="blk"><dl class="kv"><dt class="mono">${t('p.places')}</dt><dd>${c.places.map(pl => `<button class="chip pchip" data-act="placeCard" data-id="${esc(pl.id)}">${icon('casa', 'ic s13')}${esc(pl.name)}</button>`).join('')}</dd></dl></section>` : ''}
     ${lastM ? `<section class="blk"><div class="sech"><h3>${t('p.last')}</h3><span class="mono muted">${when(c.last.t)}</span></div>${missionRow(lastM, ctx)}</section>` : ''}
     ${c.notes ? `<section class="blk"><p class="note">${esc(c.notes)}</p></section>` : ''}
     ${!c.card ? `<p class="mono muted ohint">${t('p.autoHint')}</p>` : ''}

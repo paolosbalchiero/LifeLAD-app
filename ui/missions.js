@@ -19,7 +19,7 @@ export const missionRow = (m, { day, missions, nowMs, wanted }) => {
   const blocked = isBlocked(m, missions, nowMs);
   const steps = m.steps || [];
   const bits = [
-    m.due ? dueText(m.due, day) : '',
+    m.due && m.status !== 'done' ? dueText(m.due, day) : '',
     steps.length ? t('stepsN', { a: steps.filter(s => s.done).length, b: steps.length }) : '',
     `${estimate(m)} min`, `+${closeXp(m)} XP`
   ].filter(Boolean);
