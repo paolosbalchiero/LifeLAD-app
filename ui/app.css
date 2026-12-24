@@ -1017,46 +1017,42 @@ html { scroll-padding-top: 16px; }
 @keyframes dtmRun { to { background-position: 24px 0; } }
 @keyframes dtkIn { 0% { transform: scale(0); } 60% { transform: scale(1.6); } 100% { transform: none; } }
 @keyframes dbubIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-/* Griglia 2×2 di tessere colorate (Pol, 24/12): le cose principali davanti, il dettaglio girandola. */
-.tiles2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.tile2 { position: relative; height: 124px; perspective: 700px; border-radius: 18px; cursor: pointer; }
-.tile2 .tf, .tile2 .tb { position: absolute; inset: 0; border-radius: 18px; display: flex; flex-direction: column; backface-visibility: hidden; transition: transform .45s cubic-bezier(.3, 1.3, .5, 1); padding: 10px 12px; }
-.tile2 .tf { background: var(--c); color: var(--o); justify-content: space-between; }
-.tile2 .tb { background: var(--o); color: var(--c); transform: rotateY(180deg); justify-content: center; gap: 6px; }
-.tile2.flip .tf { transform: rotateY(-180deg); }
-.tile2.flip .tb { transform: none; }
-.tile2 .mono { font-size: 11px; line-height: 1.25; }
-.ttop { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 22px; }
-.ttop .mono { opacity: .8; }
-.tmid { display: flex; align-items: center; gap: 6px; }
-.tbot { display: flex; align-items: center; gap: 6px; min-height: 18px; }
-.tile2 b { font-weight: 900; line-height: 1; }
-.tmid b { font-size: 28px; }
-.tmid b.tbig { font-size: 36px; letter-spacing: -1px; }
-.tile2.bump .tmid b { animation: tBump .6s cubic-bezier(.3, 1.8, .5, 1); }
-.tico { width: 24px; height: 24px; display: grid; place-items: center; }
-.tico svg { width: 24px; height: 24px; fill: currentColor; }
-.tico.w-sun { color: #F5A623; }
-.tfl { display: inline-flex; align-items: center; gap: 2px; color: var(--red); }
-.tfl svg { width: 18px; height: 18px; fill: currentColor; }
-.tfl b { font-size: 15px; color: var(--o); }
-.tring { width: 40px; height: 40px; flex: none; }
-.tring circle { fill: none; stroke-width: 4.5; }
-.tring .tr0 { stroke: color-mix(in srgb, var(--o) 18%, transparent); }
-.tring .tr1 { stroke: var(--k); stroke-linecap: round; transition: stroke-dasharray .6s; }
-.tdots { display: flex; gap: 3px; }
-.tdots i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--o) 22%, transparent); }
-.tdots i.on { background: var(--k); }
-.tsn { font-weight: 800; font-size: 13px; line-height: 1.15; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thex { display: flex; gap: 2px; flex-wrap: wrap; }
-.thex svg { width: 12px; height: 12px; fill: none; stroke: var(--o); stroke-width: 2.4; opacity: .45; }
-.thex svg.d { fill: var(--o); opacity: 1; }
-.tnx { font-size: 12px; font-weight: 700; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.tweek { display: flex; gap: 3px; }
-.tweek i { width: 10px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--c) 30%, transparent); }
-.tweek i.on { background: var(--musica-mark); }
-.tweek i.fu { opacity: .3; }
-.tgo { align-self: flex-start; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1.5px solid currentColor; font-weight: 700; font-size: 13px; color: inherit; }
+/* Fila di quattro tessere (grill-me del 24/12 sera): icona e numero, il dettaglio in un pannello sotto; grigia se manca il dato. */
+.tiles3 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.tile3 { height: 76px; min-width: 0; padding: 0; border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; background: var(--c); color: var(--o); }
+.tile3 svg { width: 28px; height: 28px; fill: currentColor; flex: none; display: block; }
+.tile3 b { font-weight: 900; font-size: 18px; line-height: 1; white-space: nowrap; }
+.tile3.tempty { background: var(--neutral); color: var(--secondary-ink); }
+.tile3.tload svg { animation: tLoad 1s linear infinite; }
+.tile3.bump b { animation: tBump .6s cubic-bezier(.3, 1.8, .5, 1); }
+.tscr { display: flex; width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: inherit; }
+.tscr::-webkit-scrollbar { display: none; }
+.tpg { flex: 0 0 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; background: var(--c); color: var(--o); }
+.tnone { background: var(--neutral); color: var(--secondary-ink); }
+.trun { transition: stroke-dasharray .6s; }
+.tpanel { position: relative; margin-top: 10px; padding: 14px 16px; border-radius: 18px; background: var(--c); color: var(--o); display: flex; flex-direction: column; gap: 10px; }
+.tpin { animation: dbubIn .18s ease-out; }
+.tpanel::before { content: ''; position: absolute; top: -6px; left: calc(var(--tx) - 7px); width: 14px; height: 14px; border-radius: 3px; background: inherit; transform: rotate(45deg); }
+.tph { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; }
+.tph b { font-weight: 800; font-size: 17px; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
+.tpr { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.tpanel .mono { font-size: 12px; }
+.tfl { display: inline-flex; align-items: center; gap: 3px; }
+.tfl svg { width: 20px; height: 20px; fill: var(--red); }
+.tdots { display: flex; gap: 4px; }
+.tdots i { width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--o) 22%, transparent); }
+.tdots i.on { background: var(--o); }
+.thex, .tweek { display: flex; gap: 4px; flex-wrap: wrap; }
+.thex svg, .tweek svg { width: 20px; height: 20px; fill: currentColor; opacity: .22; }
+.thex svg.d, .tweek svg.on { opacity: 1; }
+.tweek svg.fu { opacity: .1; }
+.tweekb { width: 44px; height: 44px; margin: -8px -8px -8px 0; flex: none; display: grid; place-items: center; color: inherit; }
+.tweekb svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.tweekb svg path + path { opacity: .35; }
+.tweekb.chosen svg { fill: currentColor; }
+.tweekb.chosen svg path + path { stroke: var(--c); opacity: 1; }
+.tnext { min-height: 44px; margin: -8px 0; display: flex; align-items: center; gap: 8px; text-align: left; color: inherit; font-size: 14px; font-weight: 600; line-height: 1.25; }
+@keyframes tLoad { to { transform: rotate(360deg); } }
 @keyframes tBump { 0% { transform: scale(.7); } 60% { transform: scale(1.25); } 100% { transform: none; } }
 #day[data-act] { cursor: pointer; }
 /* Adesso: chiusa vola via, la prossima entra da sotto. */
@@ -1072,7 +1068,7 @@ html { scroll-padding-top: 16px; }
 @keyframes yawn { 0%, 100% { transform: none; } 35%, 60% { transform: scale(1.05, .9) translateY(2px); } }
 @keyframes yawnEyes { 0%, 100% { transform: none; } 35%, 60% { transform: scaleY(.25); } }
 .fidget .all { animation: sway .5s ease-in-out 3; }
-@media (prefers-reduced-motion: reduce) { .dev.live, .dtm, .dtk.fresh, .dbub, .tile2 .tf, .tile2 .tb, .tile2.bump .tf b, .now.fly, .nenter > .now { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .dev.live, .dtm, .dtk.fresh, .dbub, .tpin, .trun, .tile3.tload svg, .tile3.bump b, .now.fly, .nenter > .now { animation: none !important; transition: none !important; } }
 /* Agenda nuova (review del 24/12): giorni che scorrono, striscia di 7 esagoni per saltare. */
 .ajump { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
 .ajh { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 0; }

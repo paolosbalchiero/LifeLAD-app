@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { storylines, missionsBoard, contactBoard, findMissions } from '../core/index.js';
+import { storyPicks, chooseWeekStory, storylines, missionsBoard, contactBoard, findMissions } from '../core/index.js';
 
 const T0 = Date.parse('2026-12-21T10:30:00+01:00');
 const DAY_MS = 864e5;
@@ -54,4 +54,18 @@ test('findMissions: text in title, notes, steps; filters', () => {
   assert.deepEqual(findMissions(state(), T0, { repeat: true }), ['d1']);
   assert.deepEqual(findMissions(state(), T0, { done: true }), ['a1', 'd2', 'b1']);
   assert.deepEqual(findMissions(state(), T0, { done: true, q: 'bolletta' }), ['b1']);
+});
+
+test('storyPicks: week storyline first, then moving, then still', () => {
+  const s = { ...state(), weeks: { '2026-12-21': { story: 'b1', target: 500 } } };
+  assert.deepEqual([storyPicks(s, T0).week, storyPicks(s, T0).list.map(x => x.name)], ['Conti', ['Conti', 'EP', 'Lavoro']]);
+  assert.equal(storyPicks(state(), T0).week, null, 'nothing chosen');
+});
+
+test('chooseWeekStory: saves the next mission, keeps the rest of the week, can be cleared', () => {
+  const s = { ...state(), weeks: { '2026-12-21': { id: '2026-12-21', story: 'b2', target: 500 } } };
+  const [w] = chooseWeekStory(s, 'EP', T0).writes;
+  assert.deepEqual([w.coll, w.id, w.data], ['weeks', '2026-12-21', { story: 'a3', target: 500 }]);
+  assert.deepEqual(chooseWeekStory(state(), null, T0).writes[0].data, { story: '' });
+  assert.equal(chooseWeekStory(s, 'Sparita', T0), null);
 });

@@ -3,7 +3,7 @@ import { agendaDays, planMission } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, postponeMission, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { missionsTop, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
-import { peopleIndex, personCard, peopleList, placeStory, nearbyFind, discoverWrites, quarterProgress, storylines, weekStart } from '../core/index.js';
+import { peopleIndex, personCard, peopleList, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
 import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel, scoperteSection, catalogSheetHtml } from './mappage.js';
@@ -20,7 +20,8 @@ import { APP_VERSION } from './version.js';
 import { createPull } from './pull.js';
 import { createSwipe } from './swipe.js';
 import { swipeActions } from '../core/index.js';
-import { tilesStrip, loadMeteo, meteoCached } from './tiles.js';
+import { tilesStrip, tilePanel, storyPages, loadMeteo, meteoCached, meteoFresh } from './tiles.js';
+import { storyPicks, chooseWeekStory } from '../core/index.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
 import { navIcon } from './today.js';
@@ -258,7 +259,7 @@ const ladHtml = (size, today) => {
 let swipe = null, paintLater = false;
 const paint = () => {
   if (view !== 'home' || !store) return;
-  if (swipe?.busy()) { paintLater = true; return; }
+  if (swipe?.busy() || tileScroll || tileTouch) { paintLater = true; return; }
   const st = store.status;
   const $ = id => document.getElementById(id);
   if (!$('body')) return;
@@ -303,6 +304,7 @@ const paint = () => {
     <div class="colday">${thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
+    tilesReady();
   } else if (tab === 'me') paintMe(today);
   else if (tab === 'missions') paintMissions(today);
   else if (tab === 'map') paintMap(today);
@@ -966,9 +968,8 @@ root.addEventListener('change', e => {
 
 // ---------- Oggi dinamica (grill-me del 24/12) ----------
 let lineSel = null, lineSkip = null, nowEnter = false, meteo = meteoCached();
-const tileFlip = new Set();
-let tilePrev = {};
-const refreshMeteo = () => loadMeteo().then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); }).catch(() => {});
+let tileOpen = null, tileStory = null, tileData = null, tileScroll = false, tileTouch = false, tileGo = false, meteoBusy = false, tilePrev = {};
+const refreshMeteo = () => loadMeteo().then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); return true; }).catch(() => false);
 refreshMeteo();
 setInterval(() => { if (document.visibilityState === 'visible') refreshMeteo(); }, 30 * 60e3);
 const tilesHtml = today => {
@@ -980,23 +981,97 @@ const tilesHtml = today => {
   const sk = streakInfo(log, day);
   const dd = days[day] || {};
   const sleepH = dd.sleepH != null ? Math.round(Number(dd.sleepH) * 10) / 10 : (dd.bed && dd.wake ? sleepHours(dd.bed, dd.wake) : null);
-  const st = snapshot();
-  const ws = st.weeks[weekStart(day)]?.story;
-  const wsName = ws && st.missions[ws]?.story;
-  const all = storylines(st, Date.now());
-  const sy = all.find(x => x.name === wsName) || [...all].sort((a, b) => b.last - a.last)[0] || null;
+  const st = snapshot(), picks = storyPicks(st, Date.now());
+  const stories = picks.list.map(s => ({ name: s.name, done: s.done, total: s.total, next: s.next ? (st.missions[s.next]?.short || st.missions[s.next]?.title) : '', nextId: s.next || null, fam: FAMILY[s.contact] || 'musica' }));
+  // La storyline che stai guardando resta finché esiste; altrimenti quella della settimana (o la tessera vuota).
+  if (!stories.some(s => s.name === tileStory)) tileStory = picks.week;
+  if (tileOpen === 'sy' && !tileStory) tileOpen = null;
   const d = {
     xp, xpAvg, closed: entries.filter(e => e.kind === 'mission').length, timerMin: entries.filter(e => e.kind === 'time').reduce((a, e) => a + (e.mins || 0), 0),
-    streak: sk.current, best: sk.best, week: sk.week, meteo,
+    streak: sk.current, best: sk.best, weekDays: sk.week, meteo: meteoFresh(meteo),
     sleepH: sleepH != null && !Number.isNaN(sleepH) ? sleepH : null, steps: dd.steps != null ? Number(dd.steps) : null, energy: dd.energy != null ? Number(dd.energy) : null,
     bed: dd.bed || null, wake: dd.wake || null,
-    story: sy ? { name: sy.name, done: sy.done, total: sy.total, next: sy.next ? (st.missions[sy.next]?.short || st.missions[sy.next]?.title) : '', nextId: sy.next || null, fam: FAMILY[sy.contact] } : null
+    stories, week: picks.week, storyName: tileStory
   };
   // Un numero che cambia fa un piccolo salto (bump).
-  const vals = { xp: `${d.xp}|${d.streak}`, me: meteo?.temp, bo: d.sleepH, sy: d.story?.done };
+  const vals = { xp: `${d.xp}|${d.streak}`, me: d.meteo?.temp, bo: d.sleepH, sy: `${tileStory}|${stories.find(s => s.name === tileStory)?.done}` };
   const bump = new Set(Object.keys(vals).filter(k => tilePrev[k] !== undefined && tilePrev[k] !== vals[k]));
   tilePrev = vals;
-  return tilesStrip(d, { flip: tileFlip, bump });
+  if (!String(vals.sy).startsWith(`${tileSeen}|`)) bump.delete('sy');
+  tileSeen = tileStory;
+  tileData = d;
+  return tilesStrip(d, { open: tileOpen, bump, loading: meteoBusy });
+};
+let tileSeen = null;
+// Dopo ogni ridisegno la tessera torna sulla storyline che si stava guardando; scorrendola cambia anche il pannello aperto.
+const tilesReady = () => {
+  const el = document.getElementById('tscr');
+  if (!el || !tileData) return;
+  const pages = storyPages(tileData);
+  el.scrollLeft = Math.max(0, pages.findIndex(p => (p?.name || null) === tileStory)) * el.clientWidth;
+  let timer = null;
+  const settle = () => {
+    if (tileTouch) return;
+    tileScroll = tileGo = false;
+    if (paintLater) { paintLater = false; paint(); }
+  };
+  el.addEventListener('scroll', () => {
+    if (!el.isConnected || !el.clientWidth) return;
+    const name = pages[Math.max(0, Math.min(pages.length - 1, Math.round(el.scrollLeft / el.clientWidth)))]?.name || null;
+    tileScroll = true;
+    clearTimeout(timer);
+    timer = setTimeout(settle, 160);
+    if (tileGo || name === tileStory) return; // tileGo: la tessera ci sta andando da sola
+    tileStory = tileSeen = tileData.storyName = name;
+    const s = tileData.stories.find(x => x.name === name);
+    el.parentElement.setAttribute('aria-label', s ? `${s.name}, ${s.done}/${s.total}` : t('tl.storyNone'));
+    if (tileOpen === 'sy') { if (!name) tileOpen = null; paintTilePanel(); }
+  }, { passive: true });
+  el.addEventListener('touchstart', () => { tileTouch = true; tileGo = false; }, { passive: true });
+  for (const ev of ['touchend', 'touchcancel']) el.addEventListener(ev, () => { tileTouch = false; clearTimeout(timer); timer = setTimeout(settle, 160); }, { passive: true });
+};
+const paintTilePanel = () => {
+  const slot = document.getElementById('tpslot');
+  if (slot) slot.innerHTML = tilePanel(tileData, tileOpen, true);
+  document.querySelectorAll('.tile3').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.k === tileOpen)));
+};
+// Toccare una tessera apre il suo dettaglio; se il dato manca, porta a metterlo.
+const tapTile = k => {
+  const d = tileData;
+  if (!d) return;
+  if (k === 'me' && !d.meteo) {
+    if (meteoBusy) return;
+    meteoBusy = true;
+    document.querySelector('.tile3[data-k=me]')?.classList.add('tload');
+    refreshMeteo().then(ok => { meteoBusy = false; paint(); if (!ok) showToast(t('tl.meteoNo')); });
+    return;
+  }
+  if (k === 'bo' && d.sleepH == null) {
+    ckForce = true;
+    if (ck) ck.open = true;
+    paint();
+    document.querySelector('.ckin')?.scrollIntoView({ block: 'center', behavior: motionOk() ? 'smooth' : 'auto' });
+    return;
+  }
+  if (k === 'sy' && !d.storyName) {
+    if (!d.stories.length) { goTab('missions'); return; }
+    tileStory = tileSeen = d.storyName = d.stories[0].name;
+    tileOpen = 'sy';
+    const el = document.getElementById('tscr');
+    tileGo = true;
+    el?.scrollTo({ left: el.clientWidth, behavior: motionOk() ? 'smooth' : 'auto' });
+    paintTilePanel();
+    return;
+  }
+  tileOpen = tileOpen === k ? null : k;
+  paintTilePanel();
+};
+const doWeekStory = name => {
+  const off = tileData?.week === name, before = tileData?.week || null;
+  const r = runAction(s => chooseWeekStory(s, off ? null : name, Date.now()));
+  if (!r) return;
+  paint();
+  showToast(off ? t('tl.weekOff') : t('tl.weekSet', { v: name }), null, { label: t('undo'), fn: () => { runAction(s => chooseWeekStory(s, before, Date.now())); paint(); } });
 };
 // La nuvoletta della barra si chiude toccando altrove.
 root.addEventListener('click', e => { if (lineSel && !e.target.closest('.dline')) { if (lineSel.k === 'e') lineSkip = lineSel.id; lineSel = null; paint(); } }, true);
@@ -1174,7 +1249,7 @@ document.body.appendChild(hapEl);
 // Su iPhone Safari non dà la vibrazione alle app web: da iOS 18 l'interruttore `switch` fa un tocco aptico quando cambia.
 // Funziona solo dentro un gesto vero (tocco, rilascio del dito), non mentre il dito scorre (deduzione: Pol non lo sentiva sulla barra).
 const haptic = () => { try { hapEl.click(); } catch {} try { navigator.vibrate?.(8); } catch {} };
-const HAPTIC_ACTS = new Set(['close', 'settle', 'start', 'stop', 'step', 'habit', 'ckSave', 'undo', 'nav', 'tileFlip', 'resume']);
+const HAPTIC_ACTS = new Set(['close', 'settle', 'start', 'stop', 'step', 'habit', 'ckSave', 'undo', 'nav', 'tile', 'weekStory', 'resume']);
 // Fluido (Pol, 24/12: era la parte meno stabile): misure prese una volta all'appoggio del dito, un aggiornamento per fotogramma,
 // anteprima già pronta, solo trasformazioni (niente sfocature né ritardi).
 let navGeo = null, navRaf = 0, navX = 0;
@@ -1481,7 +1556,8 @@ root.addEventListener('click', e => {
   else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; if (!lineSel && k === 'e') lineSkip = id; paint(); }
   else if (act === 'sunToggle') { sunOpen = !sunOpen; document.querySelector('.dsx')?.classList.toggle('open', sunOpen); el.setAttribute('aria-expanded', String(sunOpen)); }
   else if (act === 'dayAgenda') { agJumpTo = current?.day || null; goTab('agenda'); }
-  else if (act === 'tileFlip') { const k = el.dataset.k; if (tileFlip.has(k)) tileFlip.delete(k); else tileFlip.add(k); el.classList.toggle('flip'); el.setAttribute('aria-pressed', String(tileFlip.has(k))); }
+  else if (act === 'tile') tapTile(el.dataset.k);
+  else if (act === 'weekStory') doWeekStory(el.dataset.name);
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
   else if (act === 'meBack') leaveMe();
   else if (act === 'diaryDay') { const d = el.dataset.day; tab = 'agenda'; agJumpTo = d; logDay = d; if (history.state?.me) history.replaceState(null, ''); render(); }

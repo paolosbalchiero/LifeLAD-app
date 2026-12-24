@@ -1,5 +1,5 @@
 // La schermata Missioni (docs/design.md, tavola 6, A con "manca 1"): storyline, contatti, ricerca.
-import { gameDay } from './dates.js';
+import { gameDay, weekStart } from './dates.js';
 import { isBlocked, isDone } from './missions.js';
 import { wanted } from './wanted.js';
 import { flattenLog } from './progress.js';
@@ -39,6 +39,23 @@ export const storylines = (state, nowMs) => {
       left: done && open.length <= NEAR_END ? open.length : 0
     };
   }).filter(s => s.open);
+};
+
+// Tessera della storyline in Oggi (grill-me del 24/12): prima quella della settimana, poi quelle in movimento, poi le altre.
+export const STORY_PICKS = 6;
+export const storyPicks = (state, nowMs) => {
+  const b = missionsBoard(state, nowMs), all = [...b.moving, ...b.still];
+  const week = state.missions?.[state.weeks?.[weekStart(b.day)]?.story]?.story || '';
+  const first = all.filter(s => s.name === week);
+  return { week: first[0]?.name || null, list: [...first, ...all.filter(s => s.name !== week)].slice(0, STORY_PICKS) };
+};
+
+// La storyline della settimana si salva come missione (weeks/{lunedì}.story): la prossima da fare. name null = nessuna.
+export const chooseWeekStory = (state, name, nowMs) => {
+  const s = name ? storylines(state, nowMs).find(x => x.name === name) : null;
+  if (name && !s?.next) return null;
+  const id = weekStart(gameDay(nowMs)), { id: _i, version: _v, updatedAt: _u, ...prev } = state.weeks?.[id] || {};
+  return { writes: [{ coll: 'weeks', id, op: 'set', data: { ...prev, story: s ? s.next : '' }, message: s ? `Storyline della settimana: ${name}` : 'Storyline della settimana tolta' }] };
 };
 
 export const missionsBoard = (state, nowMs) => {
