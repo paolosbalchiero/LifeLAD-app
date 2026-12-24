@@ -6,6 +6,7 @@ import { closeXp, estimate } from './rules.js';
 import { comboXp } from './xp.js';
 import { wanted } from './wanted.js';
 import { flattenLog } from './progress.js';
+import { orderStory } from './story.js';
 
 const strip = ({ id, ...data }) => data;
 
@@ -19,15 +20,9 @@ export const blockReason = (m, missions, nowMs) => {
   return null;
 };
 
-export const storyOf = (missions, m) => {
+export const storyOf = (missions, m, day = gameDay(Date.now())) => {
   if (!m.story) return { name: '', list: [], done: 0 };
-  // Prima le chiuse in ordine di chiusura, poi le aperte in ordine di creazione: si legge come una strada fatta e da fare.
-  const created = (a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id));
-  const all = Object.values(missions).filter(x => x.story === m.story);
-  const list = [
-    ...all.filter(x => x.status === 'done').sort((a, b) => (a.doneAt || 0) - (b.doneAt || 0) || created(a, b)),
-    ...all.filter(x => x.status !== 'done').sort(created)
-  ];
+  const list = orderStory(Object.values(missions).filter(x => x.story === m.story), day);
   return { name: m.story, list: list.map(x => x.id), done: list.filter(x => x.status === 'done').length };
 };
 
@@ -61,7 +56,7 @@ export const missionView = (state, id, nowMs, opts = {}) => {
     stepsDone: steps.filter(s => s.done).length,
     chunk: done ? null : chunkOf(m),
     wanted: w.missions.includes(id),
-    story: storyOf(missions, m),
+    story: storyOf(missions, m, day),
     linked,
     comboMax: linked.length ? closeXp(m) + linked.slice(0, 2).reduce((s, o) => s + o.xp + o.combo, 0) : 0,
     unlocks: Object.values(missions).filter(x => x.prereqId === id && x.status !== 'done').map(x => x.id),

@@ -3,6 +3,7 @@ import { gameDay, weekStart } from './dates.js';
 import { isBlocked, isDone } from './missions.js';
 import { wanted } from './wanted.js';
 import { flattenLog } from './progress.js';
+import { orderStory, whenOf } from './story.js';
 import { missionContact, contactLevels, LAD_CONTACTS } from './rules.js';
 
 export const MOVING_DAYS = 7;
@@ -24,18 +25,19 @@ export const storylines = (state, nowMs) => {
   const groups = {};
   // Le missioni tolte ("non serve più") non contano: né tra le fatte, né nel totale, né per dire che si muove.
   for (const m of Object.values(cx.missions)) if (m.story && !m.dropped) (groups[m.story] ??= []).push(m);
-  return Object.entries(groups).map(([name, list]) => {
-    list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
+  return Object.entries(groups).map(([name, all]) => {
+    const list = orderStory(all, cx.day);
     const open = list.filter(cx.open);
     const count = c => open.filter(m => missionContact(m) === c).length;
     const contact = open.map(missionContact).filter(Boolean).sort((a, b) => count(b) - count(a))[0] ?? missionContact(list[0]);
     const done = list.filter(m => m.status === 'done').length;
-    const next = [...open].sort(cx.priority)[0] ?? null;
+    // Il prossimo passo segue lo stesso ordine della strada: il primo che si può fare.
+    const next = open.find(m => !cx.blocked(m)) ?? open[0] ?? null;
     return {
       name, contact, contacts: [...new Set(open.map(missionContact).filter(Boolean))], ids: list.map(m => m.id), total: list.length, done, open: open.length,
       last: Math.max(0, ...list.map(m => Number(m.doneAt) || 0)),
       next: next?.id ?? null,
-      due: open.map(m => m.due).filter(Boolean).sort()[0] || '',
+      due: open.map(whenOf).filter(Boolean).sort()[0]?.slice(0, 10) || '',
       wanted: open.filter(m => cx.w.has(m.id)).length,
       left: done && open.length <= NEAR_END ? open.length : 0
     };

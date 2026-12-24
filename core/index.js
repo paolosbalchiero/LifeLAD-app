@@ -22,6 +22,7 @@ export * from './character.js';
 export * from './next.js';
 export * from './people.js';
 export * from './scoperte.js';
+export * from './story.js';
 export * from './sun.js';
 export * from './swipe.js';
 export * from './hive.js';

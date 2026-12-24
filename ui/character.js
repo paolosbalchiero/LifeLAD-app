@@ -69,7 +69,7 @@ export const entrySheet = (e, { missions, day }) => {
   const opts = Object.values(missions).filter(m => m.id === e.missionId || m.status !== 'done' || (m.doneAt && Math.abs(m.doneAt - e.t) < 3 * 864e5))
     .sort((a, b) => (a.id === e.missionId ? -1 : b.id === e.missionId ? 1 : a.title.localeCompare(b.title)));
   const c = entryContact(e.contact);
-  return `<div class="veil ask-veil" data-act="entryShut"><div class="ask mv esheet${c ? ` fam-${FAMILY[c]}` : ''}" role="dialog" aria-modal="true" aria-labelledby="esT" data-act="noop">
+  return `<div class="veil ask-veil" data-act="entryShut"><div class="ask mvsheet esheet${c ? ` fam-${FAMILY[c]}` : ''}" role="dialog" aria-modal="true" aria-labelledby="esT" data-act="noop">
     <div class="row1">${c ? tag(c) : '<span></span>'}<button class="x" data-act="entryShut" aria-label="${t('close')}">${glyph.close}</button></div>
     <h2 id="esT">${esc(t('me.fixTitle', { v: e.label || '' }))}</h2>
     <label class="ef"><span class="mono">${t('me.when')}</span><input type="datetime-local" id="eWhen" value="${local}"></label>

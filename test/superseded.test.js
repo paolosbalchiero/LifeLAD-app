@@ -89,10 +89,10 @@ test('dropMission archives without XP and shows as done; keepMission stops the q
   assert.equal(apply(s3, undoWrites(s3, k.undo)).missions.org.keptAt, undefined);
 });
 
-test('story list: closed first by closing time, then open by creation', () => {
+test('story list: closed first by closing time, then open as they will happen', () => {
   const s = base();
   s.missions.fut.status = 'done'; s.missions.fut.doneAt = T0 - DAY_MS;
   s.missions.late.status = 'done'; s.missions.late.doneAt = T0 - 2 * DAY_MS;
   const v = missionView(s, 'ses', T0);
-  assert.deepEqual(v.story.list, ['late', 'fut', 'old', 'rep', 'org', 'ses']);
+  assert.deepEqual(v.story.list, ['late', 'fut', 'rep', 'org', 'old', 'ses']);
 });

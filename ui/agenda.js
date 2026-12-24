@@ -77,14 +77,14 @@ export const moveHtml = (m, { today, next, plan = false }) => {
   const c = missionContact(m);
   const after = !plan && next && next.day > nextDay(today) ? nextDay(next.day) : null;
   const opts = [[today, t('ag.today')], [nextDay(today), t('ag.tomorrow')], ...(plan ? [[nextDay(nextDay(today)), cap(weekday(nextDay(nextDay(today))))]] : []), ...(after ? [[after, t('ag.moveAfter', { d: cap(weekday(after)) })]] : [])];
-  if (plan) return `<div class="veil ask-veil" data-act="moveShut"><div class="ask mv fam-${FAMILY[c]}" role="dialog" aria-modal="true" aria-labelledby="mvT" data-act="noop">
+  if (plan) return `<div class="veil ask-veil" data-act="moveShut"><div class="ask mvsheet fam-${FAMILY[c]}" role="dialog" aria-modal="true" aria-labelledby="mvT" data-act="noop">
     <div class="row1">${tag(c)}<button class="x" data-act="moveShut" aria-label="${t('close')}">${glyph.close}</button></div>
     <h2 id="mvT">${esc(t('ag.planTitle', { v: bareTitle(m.title) }))}</h2>
     <div class="mvopts">${opts.map(([d, l]) => `<button class="done${m.plan === d ? ' on' : ''}" data-act="planTo" data-day="${d}">${esc(l)}</button>`).join('')}</div>
     <div class="mvpick"><input id="moveDay" type="date" min="${today}" value="${m.plan || nextDay(today)}" aria-label="${t('ag.movePick')}"><button class="go" data-act="planToPick">${t('ag.planGo')}</button></div>
     ${m.plan ? `<button class="lnk2 mono" data-act="planClear">${t('ag.planClear')}</button>` : ''}
   </div></div>`;
-  return `<div class="veil ask-veil" data-act="moveShut"><div class="ask mv fam-${FAMILY[c]}" role="dialog" aria-modal="true" aria-labelledby="mvT" data-act="noop">
+  return `<div class="veil ask-veil" data-act="moveShut"><div class="ask mvsheet fam-${FAMILY[c]}" role="dialog" aria-modal="true" aria-labelledby="mvT" data-act="noop">
     <div class="row1">${tag(c)}<button class="x" data-act="moveShut" aria-label="${t('close')}">${glyph.close}</button></div>
     <h2 id="mvT">${esc(t('ag.moveTitle', { v: bareTitle(m.title) }))}</h2>
     <div class="mvopts">${opts.map(([d, l]) => `<button class="done" data-act="moveTo" data-day="${d}">${esc(l)}</button>`).join('')}</div>

@@ -1,6 +1,6 @@
 // Scheda missione (docs/design.md, tavola 5, alternativa D). Solo disegno: le azioni le fa app.js.
 import { personChips } from './people.js';
-import { FAMILY, missionContact, estimate, closeXp, isWaitStep } from '../core/index.js';
+import { gameDay, FAMILY, missionContact, estimate, closeXp, isWaitStep } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { esc, dm, HEX, tag, whenLabel, metaLine, linkWhy } from './today.js';
@@ -55,7 +55,7 @@ const storyList = (missions, m, v) => `<div class="sech"><h3>${esc(v.story.name)
   <ol class="story">${v.story.list.map(id => {
     const x = missions[id];
     const me = id === m.id;
-    const side = me ? `<span class="mono">${t('sheet.thisOne')}</span>` : x.dropped ? `<span class="mono muted">${t('sheet.dropped')}</span>` : x.due ? `<span class="mono muted">${dm(x.due)}</span>` : '<span></span>';
+    const side = me ? `<span class="mono">${t('sheet.thisOne')}</span>` : x.dropped ? `<span class="mono muted">${t('sheet.dropped')}</span>` : x.status === 'done' && x.doneAt ? `<span class="mono muted">${dm(gameDay(x.doneAt))}</span>` : x.when || x.due ? `<span class="mono muted">${dm(x.when || x.due)}</span>` : '<span></span>';
     return `<li class="${x.status === 'done' ? 'd' : me ? 'me' : ''} fam-${FAMILY[missionContact(x)]}"${me ? '' : ` data-act="open" data-id="${esc(id)}"`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg><span>${esc(x.title)}</span>${side}</li>`;
   }).join('')}</ol>`;
 

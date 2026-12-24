@@ -38,12 +38,11 @@ const blockWhy = (m, missions) => missions[m.prereqId] && missions[m.prereqId].s
   ? t('sheet.blockedPrereq', { v: missions[m.prereqId].title }) : m.prereqText ? t('sheet.blockedText', { v: m.prereqText }) : t('blocked');
 const storyPath = (s, { missions, nowMs }) => {
   const list = s.ids.map(id => missions[id]).filter(Boolean);
-  const done = list.filter(m => m.status === 'done').sort((a, b) => (a.doneAt || 0) - (b.doneAt || 0));
   const open = list.filter(m => m.status !== 'done');
   const blocked = open.filter(m => isBlocked(m, missions, nowMs));
   const next = open.find(m => m.id === s.next);
-  const rest = open.filter(m => m !== next && !blocked.includes(m));
-  const steps = [...done.map(m => [m, 'd']), ...(next ? [[next, 'n']] : []), ...rest.map(m => [m, 't']), ...blocked.filter(m => m !== next).map(m => [m, 'b'])];
+  // Stesso ordine della scheda (core/story.js): le bloccate restano al loro posto sulla strada.
+  const steps = list.map(m => [m, m.status === 'done' ? 'd' : m === next ? 'n' : blocked.includes(m) ? 'b' : 't']);
   const fam = FAMILY[s.contact];
   return { steps, blocked: blocked.filter(m => m !== next), html: `<div class="spath" role="list">${steps.map(([m, k]) => `<button class="sp ${k}" role="listitem" data-act="open" data-id="${esc(m.id)}" aria-label="${esc(`${m.title} · ${t(`sp.${k}`)}`)}">${k === 'n'
     ? lad({ family: fam, size: 30, label: '' })

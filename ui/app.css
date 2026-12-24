@@ -258,7 +258,7 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .story li.d svg path { fill: var(--k); }
 .story li.d > span:nth-child(2) { color: var(--secondary-ink); text-decoration: line-through; }
 .story li.me { font-weight: 800; }
-.story li.me svg { fill: var(--musica-mark); stroke: var(--musica-mark); }
+.story li.me svg { fill: var(--k); stroke: currentColor; }
 .story li + li::before { content: ''; position: absolute; left: 7.5px; top: -6px; height: 12px; border-left: 1.5px solid var(--line); }
 .link { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; color: var(--ink); text-decoration: none; border-bottom: 1.5px solid var(--ink); align-self: flex-start; min-height: 32px; }
 .note { font-size: 14px; color: var(--secondary-ink); line-height: 1.45; white-space: pre-wrap; }
@@ -460,7 +460,7 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .dpanel { display: flex; flex-direction: column; gap: 10px; border-top: 2px solid var(--ink); padding-top: 12px; }
 .dpanel .sech h3 { font-size: 20px; }
 .dpanel .warn { color: var(--red); }
-.mv h2 { font-size: 20px; }
+.mvsheet h2 { font-size: 20px; }
 .mvopts { display: flex; flex-direction: column; gap: 8px; }
 .mvpick { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .mvpick input { min-height: var(--button-height); border-radius: var(--radius-pill); border: 1.5px solid var(--o); background: transparent; color: var(--o); padding: 0 16px; font: inherit; font-weight: 700; }
