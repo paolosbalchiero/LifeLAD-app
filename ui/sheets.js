@@ -1,0 +1,107 @@
+// Regola unica dei fogli (Pol, 24/12/2026): tutto quello che sale dal basso entra, si trascina e si chiude allo stesso modo.
+// Un foglio è il primo figlio di un `.veil`; il `data-act` del velo è la sua chiusura. Chi segue questa forma ha tutto
+// senza scrivere altro: barretta, trascina giù, uscita accelerata, Esc, entrata dalla cosa toccata.
+// Dentro un foglio, chi usa il dito per altro (una barra, una rotella) porta `data-nodrag`.
+import { fling, speedOf } from './fling.js';
+
+const DRAG_CLOSE = 110;
+const HOLD = 'input, select, textarea, [data-nodrag]';
+const wide = () => matchMedia('(min-width: 900px)').matches;
+export const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Esce continuando alla velocità del dito e accelerando; lo sfondo si schiarisce insieme.
+export const sheetOut = (box, { from = 0, speed = 0 } = {}) => new Promise(done => {
+  const end = box.offsetHeight + 20, { ms, ease } = fling(end - from, speed);
+  box.style.transition = `transform ${ms}ms ${ease}`;
+  box.style.transform = `translateY(${end}px)`;
+  box.parentElement.style.transition = `background-color ${ms}ms linear`;
+  box.parentElement.style.backgroundColor = 'rgb(0 0 0 / 0)';
+  setTimeout(done, ms + 10);
+});
+
+// La scheda missione (`.msx`) ha la sua entrata e la sua uscita a tutto schermo: `own` le gestisce.
+export const createSheets = ({ root, own, sourceOf, grow }) => {
+  let passing = false, leaving = null, source = null;
+
+  const close = (veil, motion) => {
+    const box = veil.firstElementChild, act = veil.dataset.act;
+    if (box.matches('.msx')) { own(motion); return; }
+    if (leaving) return;
+    leaving = act;
+    // Se intanto la pagina si è ridisegnata si chiude il foglio che ha preso il suo posto.
+    (motionOk() ? sheetOut(box, motion) : Promise.resolve()).then(() => {
+      leaving = null;
+      passing = true;
+      try { root.querySelector(`.veil[data-act="${act}"]`)?.click(); } finally { passing = false; }
+    });
+  };
+  const top = () => [...root.querySelectorAll('.veil')].sort((a, b) => (Number(getComputedStyle(a).zIndex) || 0) - (Number(getComputedStyle(b).zIndex) || 0)).at(-1) || null;
+
+  // X e tocco fuori: stessa uscita del trascinamento.
+  root.addEventListener('click', e => {
+    if (passing) return;
+    const el = e.target.closest('[data-act]'), veil = el?.closest('.veil');
+    if (!veil) { source = el ? sourceOf(el) : null; return; }
+    if (el.dataset.act !== veil.dataset.act || el.matches('a')) { source = sourceOf(el); return; }
+    if (e.target.closest('[data-stop]') && !e.target.closest('.iconbtn')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    close(veil);
+  }, true);
+
+  // Entrata: cresce dalla cosa toccata se sta nel suo spazio, altrimenti sale. Solo quando compare, non a ogni ridisegno.
+  let open = new Set();
+  new MutationObserver(() => {
+    const now = new Set();
+    for (const veil of root.querySelectorAll('.veil')) {
+      const box = veil.firstElementChild, key = veil.dataset.act;
+      now.add(key);
+      if (open.has(key) || !box || box.matches('.msx, .plus') || !motionOk()) continue;
+      const b = box.getBoundingClientRect();
+      if (source && source.top >= b.top && source.bottom <= b.bottom) grow(box, source);
+      else box.animate([{ transform: wide() ? 'translateY(24px)' : 'translateY(100%)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+      veil.animate([{ backgroundColor: 'rgb(0 0 0 / 0)' }, {}], { duration: 240 });
+    }
+    open = now;
+  }).observe(root, { childList: true, subtree: true });
+
+  let drag = null;
+  root.addEventListener('touchstart', e => {
+    const veil = e.target.closest('.veil'), box = veil?.firstElementChild;
+    if (!box || !box.contains(e.target) || e.touches.length !== 1 || wide() || leaving) return;
+    if (e.target.closest(HOLD) || box.scrollTop > 0) return;
+    drag = { veil, box, y: e.touches[0].clientY, x: e.touches[0].clientX, t: e.timeStamp, dy: 0, on: false, pts: [] };
+  }, { passive: true });
+  root.addEventListener('touchmove', e => {
+    if (!drag) return;
+    const dy = e.touches[0].clientY - drag.y, dx = e.touches[0].clientX - drag.x;
+    if (!drag.on) {
+      if (dy < -4 || Math.abs(dx) > Math.max(10, dy)) { drag = null; return; }
+      if (dy < 8) return;
+      drag.on = true;
+      drag.box.style.transition = 'none';
+    }
+    e.preventDefault();
+    drag.dy = Math.max(0, dy);
+    drag.pts = [...drag.pts.slice(-9), { y: drag.dy, t: e.timeStamp }];
+    drag.box.style.transform = `translateY(${drag.dy}px)`;
+    if (drag.box.matches('.msx')) drag.box.style.borderRadius = `${Math.min(28, drag.dy / 4)}px ${Math.min(28, drag.dy / 4)}px 0 0`;
+    drag.veil.style.backgroundColor = `rgb(0 0 0 / ${Math.max(0, .45 * (1 - drag.dy / 400))})`;
+  }, { passive: false });
+  const end = e => {
+    if (!drag) return;
+    const { veil, box, dy, on, t, pts } = drag;
+    drag = null;
+    if (!on) return;
+    const fast = dy / Math.max(1, e.timeStamp - t) > 0.5;
+    if (e.type !== 'touchcancel' && (dy > DRAG_CLOSE || (fast && dy > 30))) { close(veil, { from: dy, speed: speedOf(pts, e.timeStamp) }); return; }
+    box.style.transition = 'transform .18s ease-out';
+    box.style.transform = box.style.borderRadius = '';
+    veil.style.backgroundColor = '';
+  };
+  root.addEventListener('touchend', end);
+  root.addEventListener('touchcancel', end);
+
+  document.addEventListener('keydown', e => { const veil = e.key === 'Escape' && top(); if (veil) close(veil); });
+  return { close: act => { const veil = root.querySelector(`.veil[data-act="${act}"]`); if (veil) close(veil); } };
+};

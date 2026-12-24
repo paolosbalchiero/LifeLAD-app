@@ -1,5 +1,5 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
-import { offHoursList, agendaDays, moveMission, unplanMission, quickMoves, phaseOf, clock, gameMinute, nextOnLine } from '../core/index.js';
+import { offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { offHoursSection, missionsTop, missionsHead, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
@@ -7,7 +7,7 @@ import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFi
 import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
 import { openPicker, redraw } from './keep.js';
-import { fling, speedOf } from './fling.js';
+import { createSheets, sheetOut, motionOk } from './sheets.js';
 import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel, catalogSheetHtml } from './mappage.js';
 import { createMapView } from './mapview.js';
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
@@ -76,7 +76,6 @@ let calDay = null;
 let moveId = null;
 let askQueue = [];
 let askTot = 0;
-let drag = null;
 // Mappa
 const MAPSHOW_KEY = 'lifelad.mapShow';
 let files = null;
@@ -382,14 +381,41 @@ const paintAgenda = today => {
 };
 
 // Sposta: il foglio con giorno, fase della giornata e orario.
-const paintMove = (b = null) => {
+// `move` tiene quello che si sta scegliendo; il foglio si disegna una volta e poi si aggiornano solo i segni,
+// così il dito sulla barra e i selettori di sistema non perdono mai il loro posto.
+let move = null;
+const paintMove = () => {
   const slot = document.getElementById('daySlot');
   if (!slot) return;
   const m = moveId && store.all('missions')[moveId];
-  if (!m) { if (slot.innerHTML) slot.innerHTML = ''; return; }
-  const board = b || agendaBoard(snapshot(), Date.now(), { month: monthOff });
-  slot.innerHTML = moveHtml(m, { today: board.day, next: board.next, nowMin: gameMinute(Date.now()) });
+  if (!m) { move = null; if (slot.innerHTML && !entryOpen) slot.innerHTML = ''; return; }
+  if (move?.id === moveId && slot.querySelector('.mvsheet')) return;
+  const days = agendaDays(snapshot(), Date.now(), { back: 0, ahead: 13 }).days, today = days[0].day;
+  const ev = m.type === 'evento', was = ev ? m.when?.slice(0, 10) : m.plan;
+  move = { id: moveId, ev, today, had: !ev && !!m.plan, day: was >= today ? was : days[1].day, at: ev ? m.when?.slice(11, 16) || '' : m.plan >= today ? m.planAt || '' : '' };
+  slot.innerHTML = moveHtml(m, { days });
+  syncMove();
 };
+const setMove = next => { if (move) { Object.assign(move, next); syncMove(); } };
+const syncMove = () => {
+  const box = document.querySelector('.mvsheet');
+  if (!box || !move) return;
+  const m = store.all('missions')[move.id], now = gameMinute(Date.now()), month = Number((move.day || move.today).slice(5, 7)) - 1;
+  const min = atMinute(move.at), on = min == null ? null : phaseOf(move.at) || phaseAt(min);
+  const mark = (el, v) => { el.classList.toggle('on', v); el.setAttribute('aria-pressed', v); };
+  for (const el of box.querySelectorAll('.mvd')) mark(el, el.dataset.day === move.day);
+  for (const el of box.querySelectorAll('.mvp')) {
+    const p = phaseOf(el.dataset.ph);
+    mark(el, p === on);
+    el.disabled = !move.day || !phaseFits(m, p, month) || (move.day === move.today && PHASES[PHASES.indexOf(p) + 1]?.start <= now);
+  }
+  box.querySelector('.mvname').textContent = on ? t(`ph.${on.id}`) : t('ag.allDay');
+  box.querySelector('.mvat').textContent = min == null ? '' : clock(min);
+  box.querySelector('#moveDay').value = move.day || '';
+  if (document.activeElement?.id !== 'moveTime') box.querySelector('#moveTime').value = move.at && !phaseOf(move.at) ? move.at : '';
+  box.querySelector('[data-act="moveGo"]').textContent = !move.day ? t('ag.planClear') : [dayWord(move.day), move.at && (phaseOf(move.at) ? t(`ph.${move.at}`) : move.at)].filter(Boolean).join(' · ');
+};
+const dayWord = day => day === gameDay(Date.now()) ? t('ag.today') : new Date(`${day}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', day: 'numeric', ...(day.slice(0, 7) === todayIso().slice(0, 7) ? {} : { month: 'short' }), timeZone: 'UTC' });
 
 const dayShort = day => new Date(`${day}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' });
 const atText = at => phaseOf(at) ? `${t(`ph.${at}`)}, ${clock(phaseOf(at).start)}` : at;
@@ -399,37 +425,43 @@ const moveTo = (id, { day, at = '' }) => {
   paint();
   if (r) showToast(t('ag.moved', { d: [day === gameDay(Date.now()) ? t('ag.today') : dayShort(day), atText(at)].filter(Boolean).join(' · ') }), r.undo);
 };
-// Nel foglio: legge quello che è segnato; un orario scritto a mano vince sulla fase.
+// Conferma: il foglio esce come quando lo si trascina, poi la missione si sposta.
 const doMove = () => {
-  const box = document.querySelector('.mvsheet'), id = moveId;
-  const day = normalizeDay(box?.querySelector('#moveDay').value);
-  if (!day || day < box.dataset.today) { showToast(t('ag.badDay')); return; }
-  const at = box.querySelector('#moveTime').value || box.querySelector('[data-ph].on')?.dataset.ph || '';
-  moveId = null;
-  paintMove();
-  moveTo(id, { day, at });
+  if (!move) return;
+  const { id, day, at, today } = move, box = document.querySelector('.mvsheet');
+  if (day && day < today) { showToast(t('ag.badDay')); return; }
+  (motionOk() ? sheetOut(box) : Promise.resolve()).then(() => {
+    moveId = null;
+    paintMove();
+    if (day) { moveTo(id, { day, at }); return; }
+    const r = runAction(s => unplanMission(s, id));
+    paint();
+    if (r) showToast(t('ag.unplanned'), r.undo);
+  });
 };
-const markMove = ({ day = null, phase = null, time = false }) => {
-  const box = document.querySelector('.mvsheet');
-  if (!box) return;
-  const set = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
-  const field = box.querySelector('#moveDay'), phases = [...box.querySelectorAll('[data-ph]')];
-  if (day) field.value = day;
-  for (const b of box.querySelectorAll('.mvdays [data-day]')) set(b, b.dataset.day === field.value);
-  if (phase) { box.querySelector('#moveTime').value = ''; for (const b of phases) set(b, b.dataset.ph === phase && !b.classList.contains('on')); }
-  if (time && box.querySelector('#moveTime').value) for (const b of phases) set(b, false);
-  const now = gameMinute(Date.now());
-  for (const b of phases) { b.hidden = field.value === box.dataset.today && Number(b.dataset.start) <= now; if (b.hidden) set(b, false); }
+// Le fasi: si tocca o si scorre il dito sulla barra. Ritoccando quella scelta si torna a tutto il giorno.
+let barWas = null;
+const barPick = e => {
+  const bar = document.querySelector('.mvbar');
+  const el = [...bar.querySelectorAll('.mvp')].find(x => { const r = x.getBoundingClientRect(); return e.clientX >= r.left - 2 && e.clientX <= r.right + 2; });
+  if (el && !el.disabled && el.dataset.ph !== move.at) { barWas = null; setMove({ at: el.dataset.ph }); }
 };
-root.addEventListener('change', e => { if (e.target.id === 'moveDay') markMove({}); else if (e.target.id === 'moveTime') markMove({ time: true }); });
-const doUnplan = () => {
-  const id = moveId;
-  moveId = null;
-  paintMove();
-  const r = runAction(s => unplanMission(s, id));
-  paint();
-  if (r) showToast(t('ag.unplanned'), r.undo);
-};
+root.addEventListener('pointerdown', e => {
+  const bar = e.target.closest('.mvbar');
+  if (!bar || !move) return;
+  bar.setPointerCapture(e.pointerId);
+  barWas = move.at || null;
+  barPick(e);
+  bar.onpointermove = barPick;
+  bar.onpointerup = bar.onpointercancel = ev => {
+    bar.onpointermove = bar.onpointerup = bar.onpointercancel = null;
+    if (ev.type === 'pointerup' && barWas && barWas === move?.at && !move.ev) setMove({ at: '' });
+  };
+});
+for (const type of ['input', 'change']) root.addEventListener(type, e => {
+  if (e.target.id === 'moveDay' && normalizeDay(e.target.value)) setMove({ day: normalizeDay(e.target.value) });
+  else if (e.target.id === 'moveTime') setMove({ at: e.target.value });
+});
 // Le scelte rapide sotto la casella gialla: la prossima fase, domani, la matita (giorno e ora).
 const moveOptions = id => {
   const m = store.all('missions')[id], q = quickMoves(m, Date.now());
@@ -905,7 +937,6 @@ const openSheet = id => {
 
 // Scheda che cresce dalla riga toccata e ci torna chiudendo (grill-me del 24/12): ritaglio animato (clip-path), niente ridisegni.
 let sheetFrom = null, sheetShutting = null, sheetScrollY = null;
-const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 const srcOf = el => {
   if (!el) return null;
   const n = el.getBoundingClientRect().width < innerWidth * 0.5 ? (el.closest('.now, li, .lrow, .card, article') || el) : el;
@@ -926,18 +957,6 @@ const sheetIn = (box, from) => {
   if (from === null) { box.dataset.swap = ''; }
   box.animate([{ clipPath: clipOf(box, from) }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' });
 };
-// Si chiude scorrendo giù fuori dallo schermo (Pol, 24/12): tornare nella riga non era affidabile, perché su iPhone
-// la pagina sotto può scorrere mentre la scheda è aperta.
-// Continua alla velocità del dito e accelera; lo sfondo si schiarisce insieme.
-const sheetOut = (box, { from = 0, speed = 0 } = {}) => new Promise(done => {
-  const end = box.offsetHeight + 20, { ms, ease } = fling(end - from, speed);
-  box.style.transition = `transform ${ms}ms ${ease}`;
-  box.style.transform = `translateY(${end}px)`;
-  box.parentElement.style.transition = `background-color ${ms}ms linear`;
-  box.parentElement.style.backgroundColor = 'rgb(0 0 0 / 0)';
-  setTimeout(done, ms + 10);
-});
-
 const openPlace = (k, id) => {
   const wasOpen = !!openId || !!placeOpen;
   openId = null;
@@ -1188,49 +1207,8 @@ const shutNow = (fromHistory = false) => {
   if (!fromHistory && history.state?.sheet) history.back();
 };
 
-// Trascina giù per chiudere (telefono): dalla barretta o dalla parte colorata, con la scheda in cima.
-const DRAG_CLOSE = 110;
-root.addEventListener('touchstart', e => {
-  const box = e.target.closest('.msheet');
-  if (!box || e.touches.length !== 1 || matchMedia('(min-width: 900px)').matches) return;
-  if ((!e.target.closest('.shgrab, .shtop') && !box.classList.contains('msx')) || box.scrollTop > 0) return;
-  drag = { box, y: e.touches[0].clientY, t: e.timeStamp, dy: 0, on: false, pts: [] };
-}, { passive: true });
-root.addEventListener('touchmove', e => {
-  if (!drag) return;
-  const dy = e.touches[0].clientY - drag.y;
-  if (!drag.on) {
-    if (dy < -4) { drag = null; return; }
-    if (dy < 8) return;
-    drag.on = true;
-    drag.box.style.transition = 'none';
-  }
-  e.preventDefault();
-  drag.dy = Math.max(0, dy);
-  drag.pts = [...drag.pts.slice(-9), { y: drag.dy, t: e.timeStamp }];
-  drag.box.style.transform = `translateY(${drag.dy}px)`;
-  if (drag.box.classList.contains('msx')) drag.box.style.borderRadius = `${Math.min(28, drag.dy / 4)}px ${Math.min(28, drag.dy / 4)}px 0 0`;
-  drag.box.parentElement.style.backgroundColor = `rgb(0 0 0 / ${Math.max(0, .45 * (1 - drag.dy / 400))})`;
-}, { passive: false });
-const endDrag = e => {
-  if (!drag) return;
-  const { box, dy, on, t: t0, pts } = drag;
-  drag = null;
-  if (!on) return;
-  const fast = dy / Math.max(1, e.timeStamp - t0) > 0.5;
-  box.style.transition = 'transform .18s ease-out';
-  if ((dy > DRAG_CLOSE || (fast && dy > 30)) && box.classList.contains('msx')) { shutSheet(false, { from: dy, speed: speedOf(pts, e.timeStamp) }); return; }
-  if (!box.classList.contains('msx') || !(dy > DRAG_CLOSE || (fast && dy > 30))) box.style.borderRadius = '';
-  if (dy > DRAG_CLOSE || (fast && dy > 30)) {
-    sheetOut(box, { from: dy, speed: speedOf(pts, e.timeStamp) }).then(() => (box.classList.contains('plus') ? closePlus() : box.classList.contains('off') ? closeOff() : box.classList.contains('idk') ? closeIdk() : shutSheet()));
-  } else {
-    box.style.transform = '';
-    box.parentElement.style.backgroundColor = '';
-  }
-};
-root.addEventListener('touchend', endDrag);
-root.addEventListener('touchcancel', endDrag);
-
+// Trascina giù, X, tocco fuori, Esc, entrata: una regola sola per tutti i fogli (ui/sheets.js).
+createSheets({ root, own: motion => shutSheet(false, motion), sourceOf: srcOf, grow: (box, from) => box.animate([{ clipPath: clipOf(box, from) }, { clipPath: 'inset(0px 0px 0px 0px round 22px 22px 0px 0px)' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' }) });
 window.addEventListener('popstate', () => {
   if (skipPop) { skipPop = false; return; }
   if (plus) closePlus(true);
@@ -1241,16 +1219,6 @@ window.addEventListener('popstate', () => {
   else if (contactId) { contactId = null; paint(); }
   else if (tab === 'me') leaveMe(true);
 });
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  if (plus) closePlus();
-  else if (entryOpen) { entryOpen = null; document.getElementById('daySlot').innerHTML = ''; }
-  else if (idk.sheet) closeIdk();
-  else if (moveId) { moveId = null; paintMove(); }
-  else if (openId || placeOpen) shutSheet();
-  else if (offOpen) closeOff();
-});
-
 let toastFn = null;
 const showToast = (text, undo = null, extra = null) => {
   const el = document.getElementById('toast');
@@ -1643,9 +1611,9 @@ root.addEventListener('click', e => {
   else if (act === 'lateRow') { lateOpen = lateOpen === el.dataset.id ? null : el.dataset.id; paint(); }
   else if (act === 'move') { moveId = el.dataset.id; paintMove(); }
   else if (act === 'toastAct') { const fn = toastFn; toastFn = null; document.getElementById('toast')?.classList.remove('on'); fn?.(); }
-  else if (act === 'planClear') doUnplan();
-  else if (act === 'mvDay') markMove({ day: el.dataset.day });
-  else if (act === 'mvPhase') markMove({ phase: el.dataset.ph });
+  else if (act === 'mvDay') setMove({ day: move?.day === el.dataset.day && move.had ? '' : el.dataset.day, ...(move?.day === el.dataset.day && move.had ? { at: '' } : {}) });
+  else if (act === 'mvPhase') { if (!e.detail) setMove({ at: el.dataset.ph }); }
+  else if (act === 'mvPick') { if (matchMedia('(pointer: fine)').matches) try { el.querySelector('input').showPicker(); } catch {} }
   else if (act === 'moveGo') doMove();
   else if (act === 'agJump') { const d = el.dataset.day; document.getElementById(`ad-${d}`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   else if (act === 'logDay') { logDay = logDay === el.dataset.day ? null : el.dataset.day; paint(); }

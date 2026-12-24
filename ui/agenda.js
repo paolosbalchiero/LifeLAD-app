@@ -1,6 +1,6 @@
 // Schermata Agenda rifatta (docs/design.md, grill-me del 21/12, tavola 9 con Saltati e scaduti B).
 // Selettore Agenda | Calendario. Solo disegno: le azioni le fa app.js.
-import { PHASES, phaseOf, phaseFits, FAMILY, missionContact, estimate, closeXp, entryContact, bareTitle, linkName } from '../core/index.js';
+import { PHASES, phaseOf, FAMILY, missionContact, estimate, closeXp, entryContact, bareTitle, linkName } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { esc, dm, HEX, tag } from './today.js';
@@ -74,22 +74,25 @@ export const agendaPage = (a, ctx) => {
 const addDaysUi = (d, n) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
 // Sposta: Oggi, Domani, dopo il prossimo impegno, o un giorno a scelta.
-// Un foglio solo per Sposta e per il giorno (24/12): giorno, poi una fase o un orario. Le scelte si segnano senza
-// ridisegnare (app.js), così i selettori restano aperti; vale tutto con il pulsante in fondo.
-export const moveHtml = (m, { today, next, nowMin }) => {
-  const c = missionContact(m), ev = m.type === 'evento';
-  const day = ev && m.when?.slice(0, 10) >= today ? m.when.slice(0, 10) : m.plan >= today ? m.plan : nextDay(today);
-  const at = m.plan === day ? m.planAt || '' : '';
-  const time = ev ? (m.when || '').slice(11, 16) : phaseOf(at) ? '' : at;
-  const after = next && next.day > nextDay(today) ? nextDay(next.day) : null;
-  const days = [[today, t('ag.today')], [nextDay(today), t('ag.tomorrow')], ...(after ? [[after, t('ag.moveAfter', { d: cap(weekday(after)) })]] : [])];
-  return `<div class="veil ask-veil" data-act="moveShut"><div class="ask mvsheet fam-${FAMILY[c]}" role="dialog" aria-modal="true" aria-labelledby="mvT" data-act="noop" data-today="${today}">
-    <div class="row1">${tag(c)}<button class="x" data-act="moveShut" aria-label="${t('close')}">${glyph.close}</button></div>
-    <h2 id="mvT">${esc(t('ag.moveTitle', { v: bareTitle(m.title) }))}</h2>
-    <div class="mvdays">${days.map(([d, l]) => `<button class="mvc${d === day ? ' on' : ''}" data-act="mvDay" data-day="${d}" aria-pressed="${d === day}">${esc(l)}</button>`).join('')}</div>
-    <div class="mvtwo"><label><span>${t('ag.moveDay')}</span><input id="moveDay" type="date" min="${today}" value="${day}"></label><label><span>${t('ag.moveTime')}</span><input id="moveTime" type="time" value="${time}"></label></div>
-    ${ev ? '' : `<div class="mvph">${PHASES.filter(p => phaseFits(m, p, Number(day.slice(5, 7)) - 1)).map(p => `<button class="mvc${p.id === at ? ' on' : ''}" data-act="mvPhase" data-ph="${p.id}" data-start="${p.start}" aria-pressed="${p.id === at}"${day === today && p.start <= nowMin ? ' hidden' : ''}>${esc(t(`ph.${p.id}`))}</button>`).join('')}</div>`}
-    <button class="go" data-act="moveGo">${t('ag.move')}</button>
-    ${m.plan && !ev ? `<button class="lnk2 mono" data-act="planClear">${t('ag.planClear')}</button>` : ''}
+// Sposta (disegno A scelto da Pol il 24/12): due settimane con quello che c'è già, poi la giornata come una barra di fasi.
+// Orologio e calendario aprono i selettori di sistema. I segni li mette syncMove in app.js.
+const WIDE = [2.4, 2, 1.5, 2, 2, 2, 1.5, 1.5, 2, 2.4], TICKS = ['mattina', 'pranzo', 'cena', 'notte'];
+const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10.5h16M8.5 3.5v3.5M15.5 3.5v3.5"/></svg>';
+export const moveHtml = (m, { days }) => {
+  const mine = x => x !== m.id;
+  const cell = d => {
+    const ev = d.events.filter(x => !x.done && mine(x.id)).length, due = d.dues.filter(mine).length + d.planned.filter(x => mine(x.id)).length;
+    const name = `${weekday(d.day)}${ev ? `, ${t(ev === 1 ? 'ag.eventsOne' : 'ag.eventsN', { n: ev })}` : ''}${due ? `, ${due}` : ''}`;
+    return `<button class="mvd" data-act="mvDay" data-day="${d.day}" aria-label="${esc(name)}"><b>${Number(d.day.slice(8))}</b><span>${'<i class="e"></i>'.repeat(Math.min(3, ev))}${'<i></i>'.repeat(Math.min(3 - Math.min(3, ev), due))}</span></button>`;
+  };
+  return `<div class="veil ask-veil" data-act="moveShut"><div class="ask mvsheet fam-${FAMILY[missionContact(m)]}" role="dialog" aria-modal="true" aria-labelledby="mvT" data-act="noop">
+    <div class="mvtop"><h2 id="mvT">${esc(bareTitle(m.title))}</h2><button class="x" data-act="moveShut" aria-label="${t('close')}">${glyph.close}</button></div>
+    <div class="mvgrid">${days.slice(0, 7).map(d => `<span class="mono" aria-hidden="true">${wdShort(d.day)}</span>`).join('')}${days.map(cell).join('')}</div>
+    <div class="mvnow"><b class="mvname"></b><span class="mono mvat"></span>
+      <label class="mvic" data-act="mvPick">${CAL}<input id="moveDay" type="date" min="${days[0].day}" aria-label="${t('ag.moveDay')}"></label>
+      <label class="mvic" data-act="mvPick">${CLOCK}<input id="moveTime" type="time" aria-label="${t('ag.moveTime')}"></label></div>
+    <div class="mvbar" data-nodrag>${PHASES.map((p, i) => `<button class="mvp" data-act="mvPhase" data-ph="${p.id}" style="flex:${WIDE[i]}" aria-label="${esc(t(`ph.${p.id}`))}">${TICKS.includes(p.id) ? `<span class="mono" aria-hidden="true">${low(t(`ph.${p.id}`))}</span>` : ''}</button>`).join('')}</div>
+    <button class="go" data-act="moveGo"></button>
   </div></div>`;
 };
