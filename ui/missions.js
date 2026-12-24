@@ -31,14 +31,38 @@ export const missionRow = (m, { day, missions, nowMs, wanted }) => {
   </div>`;
 };
 
-const storyCard = (s, { day, missions }, big) => {
+// Percorso a esagoni (review del 24/12; niente persone sulla copertina, Pol 24/12): un esagono per missione, pieni i fatti, il prossimo è il Lad con
+// l'accessorio della famiglia, lucchetto sulle bloccate; ogni passo si tocca e apre la sua scheda.
+const blockWhy = (m, missions) => missions[m.prereqId] && missions[m.prereqId].status !== 'done'
+  ? t('sheet.blockedPrereq', { v: missions[m.prereqId].title }) : m.prereqText ? t('sheet.blockedText', { v: m.prereqText }) : t('blocked');
+const storyPath = (s, { missions, nowMs }) => {
+  const list = s.ids.map(id => missions[id]).filter(Boolean);
+  const done = list.filter(m => m.status === 'done').sort((a, b) => (a.doneAt || 0) - (b.doneAt || 0));
+  const open = list.filter(m => m.status !== 'done');
+  const blocked = open.filter(m => isBlocked(m, missions, nowMs));
+  const next = open.find(m => m.id === s.next);
+  const rest = open.filter(m => m !== next && !blocked.includes(m));
+  const steps = [...done.map(m => [m, 'd']), ...(next ? [[next, 'n']] : []), ...rest.map(m => [m, 't']), ...blocked.filter(m => m !== next).map(m => [m, 'b'])];
+  const fam = FAMILY[s.contact];
+  return { steps, blocked: blocked.filter(m => m !== next), html: `<div class="spath" role="list">${steps.map(([m, k]) => `<button class="sp ${k}" role="listitem" data-act="open" data-id="${esc(m.id)}" aria-label="${esc(`${m.title} · ${t(`sp.${k}`)}`)}">${k === 'n'
+    ? lad({ family: fam, size: 30, label: '' })
+    : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg>${k === 'b' ? `<span class="splk">${glyph.lock}</span>` : ''}`}</button>`).join('')}</div>` };
+};
+
+const storyCard = (s, { day, missions, nowMs, network }, big) => {
   const next = s.next && missions[s.next];
   const left = s.left ? `<span class="left">${s.left === 1 ? t('missingOne') : t('missingN', { n: s.left })}</span>` : '';
   return `<div class="scard fam-${FAMILY[s.contact]}${big ? '' : ' mini'}"${next ? ` data-act="openStory" data-id="${esc(next.id)}"` : ''} role="button" tabindex="0" aria-label="${esc(s.name)}">
     <div class="srow1">${tag(s.contact, 'tc')}<span class="mono">${s.wanted ? `<span class="wst">${star}</span>${s.wanted} · ` : ''}${dueText(s.due, day, big)}</span></div>
     <div class="sname"><b>${esc(s.name)}</b><span class="mono">${s.done}/${s.total}</span></div>
-    <div class="sprog">${hexes(s.total, s.done, big ? 16 : 10)}${left}</div>
-    ${big && next ? `<button class="snext" data-act="open" data-id="${esc(next.id)}"><span class="mono">${t('nextOne')}</span><b>${esc(next.title)}</b><span class="mono meta">${weightMark(next)}<span>${estimate(next)} min</span><span>+${closeXp(next)} XP</span></span></button>` : ''}
+    ${big ? (() => {
+      const p = storyPath(s, { missions, nowMs });
+      const b0 = p.blocked[0];
+      return `${p.html}${left ? `<div class="sprog">${left}</div>` : ''}
+    ${next ? `<button class="snext" data-act="open" data-id="${esc(next.id)}"><span class="mono">${t('nextOne')}</span><b>${esc(next.title)}</b><span class="mono meta">${weightMark(next)}<span>${estimate(next)} min</span><span>+${closeXp(next)} XP</span></span></button>` : ''}
+    ${b0 ? `<button class="sblk" data-act="open" data-id="${esc(b0.id)}"><span class="mono">${glyph.lock}${p.blocked.length > 1 ? t('sp.blockedN', { n: p.blocked.length }) : t('sp.blockedOne')}</span><b>${esc(b0.title)}</b><span class="mono">${esc(blockWhy(b0, missions))}</span></button>` : ''}
+`;
+    })() : `<div class="sprog">${hexes(s.total, s.done, 10)}${left}</div>`}
   </div>`;
 };
 
@@ -52,11 +76,18 @@ const tiles = contacts => `<div class="tiles">${contacts.map(c =>
 export const missionsTop = (b, ctx, { stillOpen, lead = '' }) => {
   const STILL = 6;
   const still = stillOpen ? b.still : b.still.slice(0, STILL);
-  return `<div class="mhead"><h1>${t('nav.missions')}</h1><span class="mono muted">${t('movingSummary', { a: b.moving.length, b: b.still.length })}</span></div>
+  // Caselle con icona e numero (Pol, 24/12: niente scritte di riepilogo): in movimento, ferme, aperte.
+  const ICO = {
+    mv: glyph.play,
+    st: '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>',
+    op: `<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>`
+  };
+  const box = (k, n, label, target) => `<button class="mbox mbox-${k}" data-act="toSec" data-sec="${target}" aria-label="${esc(`${n} ${label}`)}" title="${esc(label)}">${ICO[k]}<b>${n}</b></button>`;
+  return `<div class="mhead"><h1>${t('nav.missions')}</h1><div class="mboxes">${box('mv', b.moving.length, t('moving'), 'mov')}${box('st', b.still.length, t('still'), 'stl')}${box('op', b.counts.open, t('openWord'), 'con')}</div></div>
   ${lead}
-  ${b.moving.length ? `<section class="blk mov"><div class="sech"><h3>${t('moving')}</h3><span class="mono muted">${t('movingWhy')}</span></div>${b.moving.map(s => storyCard(s, ctx, true)).join('')}</section>` : ''}
-  ${b.still.length ? `<section class="blk stl"><div class="sech"><h3>${t('still')}</h3><span class="mono muted">${b.still.length}</span></div><div class="sgrid">${still.map(s => storyCard(s, ctx, false)).join('')}</div>${!stillOpen && b.still.length > STILL ? `<button class="more" data-act="moreStill">${t('moreN', { n: b.still.length - STILL })}</button>` : ''}</section>` : ''}
-  <section class="blk con"><div class="sech"><h3>${t('contacts')}</h3><span class="mono muted">${t('openN', { n: b.counts.open })}</span></div>${tiles(b.contacts)}</section>`;
+  ${b.moving.length ? `<section class="blk mov" id="sec-mov"><div class="sech"><h3>${t('moving')}</h3></div>${b.moving.map(s => storyCard(s, ctx, true)).join('')}</section>` : ''}
+  ${b.still.length ? `<section class="blk stl" id="sec-stl"><div class="sech"><h3>${t('still')}</h3></div><div class="sgrid">${still.map(s => storyCard(s, ctx, false)).join('')}</div>${!stillOpen && b.still.length > STILL ? `<button class="more" data-act="moreStill">${t('moreN', { n: b.still.length - STILL })}</button>` : ''}</section>` : ''}
+  <section class="blk con" id="sec-con"><div class="sech"><h3>${t('contacts')}</h3></div>${tiles(b.contacts)}</section>`;
 };
 
 export const searchBox = (b, filters) => `<section class="blk srch">

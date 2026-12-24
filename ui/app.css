@@ -931,3 +931,25 @@ html.idk-open, html.idk-open body { overflow: hidden; }
 .scshot input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .scshot.busy { opacity: .6; }
 .scsheet .how { font-size: 17px; }
+/* Storyline a esagoni (review del 24/12): un passo per missione, il prossimo è il Lad. */
+.spath { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 2px 0; }
+.sp { position: relative; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border-radius: 8px; }
+.sp svg { width: 24px; height: 24px; }
+.sp.d svg path { fill: var(--o); }
+.sp.t svg path, .sp.b svg path { fill: none; stroke: var(--o); stroke-width: 2; opacity: .45; }
+.sp.n > svg { width: 30px; height: 30px; }
+.sp .splk { position: absolute; inset: 0; display: grid; place-items: center; color: var(--o); }
+.sp .splk svg, .sp .splk .gl { width: 11px; height: 11px; opacity: .8; }
+.sp:focus-visible { outline: 2px solid var(--o); outline-offset: 1px; }
+.sblk { text-align: left; display: flex; flex-direction: column; gap: 1px; border: 1.5px dashed color-mix(in srgb, var(--o) 45%, transparent); border-radius: var(--radius-small); padding: 8px 10px; min-height: var(--min-touch-target); }
+.sblk .mono { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.sblk .mono .gl, .sblk .mono svg { width: 12px; height: 12px; }
+/* Missioni: caselle con icona e numero al posto delle scritte di riepilogo (Pol, 24/12). */
+.mboxes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.mbox { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 14px; min-height: 52px; }
+.mbox .gl { width: 20px; height: 20px; flex: none; fill: currentColor; }
+.mbox b { font-size: 24px; font-weight: 900; line-height: 1; }
+.mbox-mv { background: var(--cura-container); color: var(--cura-on); }
+.mbox-st { background: var(--neutral); color: var(--secondary-ink); }
+.mbox-op { background: var(--doveri-container); color: var(--doveri-on); }
+html { scroll-padding-top: 16px; }

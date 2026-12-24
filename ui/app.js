@@ -294,7 +294,7 @@ const paint = () => {
   }
 };
 
-const rowCtx = today => ({ day: today.day, missions: store.all('missions'), nowMs: Date.now(), wanted: new Set(today.wanted.missions), openStories });
+const rowCtx = today => ({ day: today.day, missions: store.all('missions'), nowMs: Date.now(), wanted: new Set(today.wanted.missions), openStories, network: store.all('network') });
 
 const paintResults = () => {
   const out = document.getElementById('mres');
@@ -1240,6 +1240,7 @@ root.addEventListener('click', e => {
   else if (act === 'morePlace') { placeAll = true; paintSheet(); }
   else if (act === 'person') openPerson(el.dataset.p, el.dataset.k);
   else if (act === 'geoOn') geoEnable();
+  else if (act === 'toSec') document.getElementById(`sec-${el.dataset.sec}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   else if (act === 'placeCard') { placeAll = false; openPlace('p', el.dataset.id); }
   else if (act === 'morePerson') { personAll = true; paintSheet(); }
   else if (act === 'morePeople') { peopleAll = true; paint(); }
