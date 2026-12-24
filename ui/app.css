@@ -1201,3 +1201,22 @@ html { scroll-padding-top: 16px; }
 .dss.on { background: var(--yellow); border: 3px solid var(--background); }
 .dsxl { position: absolute; top: 68px; transform: translateX(-50%); font-size: 11px; color: var(--secondary-ink); white-space: nowrap; }
 .dsxd { position: absolute; top: 0; right: 0; font-size: 11px; color: var(--secondary-ink); }
+
+/* Righe trascinabili (grill-me del 24/12): solo icone, colori di senso (verde Fatta, giallo Sposta, grigio Altro, famiglia il timer). */
+.mrow[data-id], .arow[data-id], .srow[data-id] { touch-action: pan-y; }
+.sw-on #app { overflow-x: clip; }
+.sw-row { will-change: transform; }
+.swtray { position: absolute; display: flex; gap: 4px; overflow: hidden; border-radius: 16px; z-index: 1; }
+.swc { flex: 1 1 0; min-width: 0; min-height: 44px; display: grid; place-items: center; overflow: hidden; border-radius: 14px; transition: flex-grow .18s, opacity .12s, gap .18s; }
+.swc svg { width: 26px; height: 26px; fill: currentColor; flex: none; }
+.sw-close { background: var(--cura-mark); color: #fff; }
+.sw-move { background: var(--yellow); color: #141518; }
+.sw-more { background: var(--neutral); color: var(--ink); }
+.sw-reopen { background: var(--ink); color: var(--background); }
+.sw-start { background: var(--c); color: var(--o); transition: background-color .15s, color .15s; }
+.sw-armed .sw-start { background: var(--k); color: #fff; }
+.sw-full { gap: 0; }
+.sw-full .swc { flex-grow: 0; opacity: 0; }
+.sw-full .sw-close { flex-grow: 1; opacity: 1; }
+.sw-full .sw-close svg { transform: scale(1.25); }
+@media (prefers-reduced-motion: reduce) { .swc { transition: none; } }

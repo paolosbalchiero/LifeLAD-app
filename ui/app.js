@@ -18,6 +18,8 @@ import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, togg
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { APP_VERSION } from './version.js';
 import { createPull } from './pull.js';
+import { createSwipe } from './swipe.js';
+import { swipeActions } from '../core/index.js';
 import { tilesStrip, loadMeteo, meteoCached } from './tiles.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
@@ -253,8 +255,10 @@ const ladHtml = (size, today) => {
   return { key: `${state}|${fam}|${celebrate?.at ?? ''}|${lang()}`, html: lad({ state, family: fam, anim, size, label: 'Lad' }) };
 };
 
+let swipe = null, paintLater = false;
 const paint = () => {
   if (view !== 'home' || !store) return;
+  if (swipe?.busy()) { paintLater = true; return; }
   const st = store.status;
   const $ = id => document.getElementById(id);
   if (!$('body')) return;
@@ -1367,8 +1371,8 @@ const doStep = (id, i) => {
   if (r?.summary.xp) showToast(t('started', { xp: r.summary.xp }), r.undo);
 };
 
-const doReopen = () => {
-  const r = runAction(s => reopenMission(s, openId, Date.now()));
+const doReopen = (id = openId) => {
+  const r = runAction(s => reopenMission(s, id, Date.now()));
   if (r) showToast(t('reopened', { xp: r.summary.xp }), r.undo);
 };
 
@@ -1628,6 +1632,36 @@ const refreshAll = async () => {
 };
 
 // Trascina giù per aggiornare: solo nella home, in cima alla pagina, con niente di aperto e fuori dalla mappa.
+// Righe trascinabili (grill-me del 24/12): caselle a sinistra, timer a destra.
+const SWHINT_KEY = 'lifelad.swHint';
+swipe = createSwipe({
+  root,
+  canSwipe: row => view === 'home' && !row.closest('.veil, .msheet') && !openId && !plus && !askQueue.length,
+  actionsFor: row => swipeActions(store.all('missions')[row.dataset.id], { missions: store.all('missions'), day: gameDay(Date.now()), nowMs: Date.now(), past: row.matches('.arow.done') }),
+  label: n => t(n === 'close' ? 'done' : n === 'move' ? 'ag.move' : n === 'reopen' ? 'sheet.reopen' : n === 'start' ? 'start' : 'more'),
+  onIdle: () => { if (paintLater) { paintLater = false; setTimeout(paint, 260); } },
+  act: (name, id, row) => {
+    localStorage.setItem(SWHINT_KEY, '1');
+    haptic();
+    if (name === 'close') doClose(id);
+    else if (name === 'start') doStart(id);
+    else if (name === 'reopen') doReopen(id);
+    else if (name === 'move') { moveId = id; movePlan = false; paintMove(); }
+    else { sheetFrom = srcOf(row); openSheet(id); }
+  }
+});
+// Alla prima apertura la prima riga di Poi si muove da sola, una volta (solo col dito).
+const swipeHint = () => {
+  if (localStorage.getItem(SWHINT_KEY) || tab !== 'today' || !matchMedia('(pointer: coarse)').matches || !motionOk() || document.visibilityState !== 'visible') return;
+  const row = document.querySelector('.trow[data-id]');
+  const r = row?.getBoundingClientRect();
+  if (!r || r.top < 0 || r.bottom > innerHeight - 90) return;
+  if (swipe.hint(row)) localStorage.setItem(SWHINT_KEY, '1');
+};
+let hintTimer = null;
+addEventListener('scroll', () => { clearTimeout(hintTimer); if (!localStorage.getItem(SWHINT_KEY)) hintTimer = setTimeout(swipeHint, 700); }, { passive: true });
+setTimeout(swipeHint, 2500);
+
 createPull({
   canStart: target => view === 'home' && tab !== 'map' && !appBusy() && !target.closest('.mapw, .pillnav, .toast, input, textarea, select'),
   refresh: refreshAll,

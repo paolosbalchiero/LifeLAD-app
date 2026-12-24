@@ -1,0 +1,166 @@
+// Righe trascinabili come su iOS (grill-me del 24/12): a sinistra Fatta, Sposta, Altro (fino in fondo: Fatta),
+// a destra il timer. La riga si sposta, le caselle stanno in un vassoio accanto: il disegno delle righe non cambia.
+const ROWS = '.mrow[data-id], .arow[data-id], .srow[data-id]';
+const CELL = 64;        // larghezza di una casella
+const AXIS = 10;        // quanto muoversi prima di capire se si scorre la pagina o si trascina la riga
+const FULL = 0.6;       // parte della riga da superare perché valga Fatta
+const START = 88;       // quanto trascinare a destra per avviare il timer
+const EDGE = 24;        // a destra non si parte dal bordo: lì l'iPhone torna indietro
+const EASE = 'transform .24s cubic-bezier(.2, .9, .3, 1), width .24s cubic-bezier(.2, .9, .3, 1)';
+
+const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  close: svg('<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
+  move: svg('<path d="M4 12h14M12.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
+  more: svg('<circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/>'),
+  reopen: svg('<path d="M9 5 4.5 9.5 9 14M5 9.5h9a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
+  start: svg('<path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7Z"/>')
+};
+
+export const createSwipe = ({ root, actionsFor, act, label, canSwipe, onIdle }) => {
+  let s = null; // { row, tray, side, acts, dx, open, w }
+
+  // Finché una riga è spostata la pagina non si ridisegna (onIdle lo fa dopo).
+  const busy = () => !!s && (s.on || s.open);
+
+  const clean = x => {
+    x.tray?.remove();
+    x.row.style.transition = x.row.style.transform = '';
+    x.row.classList.remove('sw-row');
+    if (!s) document.documentElement.classList.remove('sw-on');
+  };
+  const close = (animate = true) => {
+    const x = s;
+    if (!x) return;
+    s = null;
+    if (!animate || !x.row.isConnected) clean(x);
+    else {
+      x.row.style.transition = EASE;
+      x.row.style.transform = '';
+      if (x.tray) { x.tray.style.transition = EASE; x.tray.style.width = '0px'; }
+      setTimeout(() => clean(x), 250);
+    }
+    onIdle();
+  };
+
+  const place = (dx, animate = false) => {
+    s.dx = dx;
+    const tr = animate ? EASE : 'none';
+    s.row.style.transition = s.tray.style.transition = tr;
+    s.row.style.transform = `translate3d(${dx}px,0,0)`;
+    s.tray.style.width = `${Math.max(0, Math.abs(dx) - 6)}px`;
+  };
+
+  const build = side => {
+    const { row, acts } = s;
+    const box = row.parentElement;
+    if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+    const tray = document.createElement('div');
+    tray.className = `swtray ${side === 'left' ? 'sw-l' : 'sw-r'} ${[...row.classList].find(c => c.startsWith('fam-')) || ''}`;
+    const names = side === 'left' ? acts.left : ['start'];
+    tray.innerHTML = names.map(n => `<button class="swc sw-${n}" data-sw="${n}" aria-label="${label(n)}">${ICON[n]}</button>`).join('');
+    const top = row.offsetTop, h = row.offsetHeight;
+    Object.assign(tray.style, { top: `${top}px`, height: `${h}px`, width: '0px' });
+    if (side === 'left') tray.style.right = `${box.clientWidth - row.offsetLeft - row.offsetWidth}px`; else tray.style.left = `${row.offsetLeft}px`;
+    box.appendChild(tray);
+    row.classList.add('sw-row');
+    document.documentElement.classList.add('sw-on');
+    s.side = side; s.tray = tray; s.w = row.offsetWidth; s.span = names.length * CELL + 6;
+  };
+
+  const fire = (name, { row, id }) => { close(name === 'move' || name === 'more'); act(name, id, row); };
+
+  const onMove = e => {
+    if (!s || !s.finger) return;
+    const p = e.touches[0], mx = p.clientX - s.x, my = p.clientY - s.y;
+    if (!s.on) {
+      if (Math.abs(mx) < AXIS && Math.abs(my) < AXIS) return;
+      const side = mx < 0 ? 'left' : 'right';
+      const ok = Math.abs(mx) > Math.abs(my) * 1.2 && (s.open || (side === 'left' ? s.acts.left.length : s.acts.start && s.x > EDGE));
+      if (!ok) { detach(); if (s.open) s.finger = false; else s = null; return; }
+      if (!s.open) build(side);
+      s.on = true;
+      s.x0 = mx;
+    }
+    e.preventDefault();
+    let dx = s.base + mx - s.x0;
+    if (s.side === 'left') {
+      dx = Math.min(0, dx);
+      if (!s.acts.full && dx < -s.span) dx = -s.span + (dx + s.span) * 0.25; // niente Fatta: elastico
+      s.tray.classList.toggle('sw-full', !!s.acts.full && -dx > s.w * FULL);
+    } else {
+      dx = Math.max(0, dx);
+      if (dx > START) dx = START + (dx - START) * 0.35;
+      s.tray.classList.toggle('sw-armed', dx >= START);
+    }
+    s.v = p.clientX - s.lastX; s.lastX = p.clientX;
+    place(dx);
+  };
+
+  const onEnd = e => {
+    detach();
+    if (!s) return;
+    s.finger = false;
+    if (!s.on) { if (!s.open) s = null; return; }
+    s.on = false;
+    if (e.type === 'touchcancel') { close(); return; }
+    if (s.side === 'right') {
+      if (s.dx >= START) fire('start', s); else close();
+      return;
+    }
+    if (s.tray.classList.contains('sw-full')) {
+      const x = s;
+      s.on = true; // resta occupata finché la riga non è uscita
+      place(-x.w - 20, true);
+      setTimeout(() => { if (s === x) fire('close', x); }, 190);
+      return;
+    }
+    const open = s.v < -2 || (s.v <= 2 && -s.dx > s.span * 0.45);
+    if (!open) { close(); return; }
+    s.open = true;
+    place(-s.span, true);
+  };
+
+  // I movimenti si ascoltano sul punto toccato: arrivano anche se la pagina intorno cambia.
+  let target = null;
+  const attach = t => { target = t; t.addEventListener('touchmove', onMove, { passive: false }); t.addEventListener('touchend', onEnd); t.addEventListener('touchcancel', onEnd); };
+  const detach = () => { if (!target) return; target.removeEventListener('touchmove', onMove); target.removeEventListener('touchend', onEnd); target.removeEventListener('touchcancel', onEnd); target = null; };
+
+  let swallow = false;
+  root.addEventListener('touchstart', e => {
+    swallow = false;
+    if (s && !s.open) return;
+    if (s && e.target.closest('.swtray') === s.tray) return;
+    const row = e.target.closest(ROWS);
+    if (s && row !== s.row) { close(); swallow = true; return; }
+    if (e.touches.length !== 1 || !row || (!s && !canSwipe(row))) return;
+    const p = e.touches[0];
+    if (!s) s = { row, id: row.dataset.id, acts: actionsFor(row), open: false, dx: 0 };
+    Object.assign(s, { x: p.clientX, y: p.clientY, lastX: p.clientX, base: s.open ? s.dx : 0, on: false, finger: true, v: 0 });
+    attach(e.target);
+  }, { passive: true });
+
+  // Con le caselle aperte un tocco sulla casella la usa; un tocco altrove chiude e basta.
+  root.addEventListener('click', e => {
+    const cell = e.target.closest('.swtray [data-sw]');
+    if (cell && s) { e.preventDefault(); e.stopPropagation(); fire(cell.dataset.sw, s); return; }
+    if (swallow || s?.open) { swallow = false; e.preventDefault(); e.stopPropagation(); close(); }
+  }, true);
+  addEventListener('scroll', () => { if (s?.open && !s.on) close(); }, { passive: true });
+
+  // Una volta sola: la riga scivola, mostra le caselle e torna a posto.
+  const hint = row => {
+    if (s || !row || !canSwipe(row)) return false;
+    const acts = actionsFor(row);
+    if (!acts.left.length) return false;
+    s = { row, id: row.dataset.id, acts, dx: 0, open: false };
+    build('left');
+    s.on = true;
+    const x = s;
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (s === x) place(-x.span, true); }));
+    setTimeout(() => { if (s === x) close(); }, 1300);
+    return true;
+  };
+
+  return { busy, close, hint };
+};
