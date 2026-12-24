@@ -113,8 +113,7 @@ const actionRow = (m, v) => {
   if (v.done) return `<div class="macts">${a('edit', glyph.pen, t('sheet.aEdit'))}</div>`;
   return `<div class="macts">
     ${a('queue', v.inQueue ? glyph.check : glyph.plus, v.inQueue ? t('sheet.aQueued') : t('sheet.aQueue'), ` aria-pressed="${v.inQueue}"`)}
-    ${m.type === 'evento' ? '' : a('plan', icon('evento', 'ic'), m.plan ? dm(m.plan) : t('sheet.aDay'), m.plan ? ' aria-pressed="true"' : '')}
-    ${a('move', `<span class="mvr">${glyph.back}</span>`, t('sheet.aMove'))}
+    ${a('move', `<span class="mvr">${glyph.back}</span>`, m.plan && m.type !== 'evento' ? dm(m.plan) : t('sheet.aMove'))}
     ${a('edit', glyph.pen, t('sheet.aEdit'))}
     ${a('settle', glyph.close, t('sheet.aDrop'), ' data-how="drop"')}
   </div>`;

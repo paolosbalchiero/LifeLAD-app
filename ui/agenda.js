@@ -1,6 +1,6 @@
 // Schermata Agenda rifatta (docs/design.md, grill-me del 21/12, tavola 9 con Saltati e scaduti B).
 // Selettore Agenda | Calendario. Solo disegno: le azioni le fa app.js.
-import { FAMILY, missionContact, estimate, closeXp, entryContact, bareTitle, linkName } from '../core/index.js';
+import { PHASES, phaseOf, phaseFits, FAMILY, missionContact, estimate, closeXp, entryContact, bareTitle, linkName } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { esc, dm, HEX, tag } from './today.js';
@@ -28,9 +28,10 @@ const dueRow = (m, wanted) => {
 // ---------- Agenda nuova (review del 24/12): una vista sola, giorni che scorrono ----------
 // Si apre su oggi; sopra i giorni passati con quello che hai fatto (il Diario), sotto i prossimi con impegni, scadenze
 // e missioni messe in quel giorno. In alto una striscia di 7 esagoni per saltare a un giorno.
-const planRow = (m, from) => {
+const planRow = (m, { from, at }) => {
+  const note = from ? t('ag.carried', { d: dm(from) }) : phaseOf(at) ? t(`ph.${at}`) : at;
   const c = missionContact(m);
-  return `<div class="arow aplan fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mono at">${icon('evento', 'ic s12')}</span><span class="abar o"></span><span class="ac">${tag(c, 'tc')}<b>${esc(m.title)}</b>${from ? `<span class="mono muted">${t('ag.carried', { d: dm(from) })}</span>` : ''}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${esc(t('startThis', { v: m.title }))}">${glyph.play}</button></div>`;
+  return `<div class="arow aplan fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mono at">${icon('evento', 'ic s12')}</span><span class="abar o"></span><span class="ac">${tag(c, 'tc')}<b>${esc(m.title)}</b>${note ? `<span class="mono muted">${esc(note)}</span>` : ''}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${esc(t('startThis', { v: m.title }))}">${glyph.play}</button></div>`;
 };
 const lateRow2 = m => {
   const c = missionContact(m);
@@ -53,7 +54,7 @@ const dayBlock = (d, ctx) => {
   return `<section class="aday2${d.isToday ? ' today' : ''}${d.past ? ' past' : ''}" id="ad-${d.day}">${head}
     ${d.events.map(e => evRow(missions[e.id], e)).join('')}
     ${d.dues.map(id => dueRow(missions[id], wanted)).join('')}
-    ${d.planned.map(x => planRow(missions[x.id], x.from)).join('')}
+    ${d.planned.map(x => planRow(missions[x.id], x)).join('')}
     ${d.late.map(id => lateRow2(missions[id])).join('')}
     ${d.closed.map(x => doneRow(missions[x.id], x)).join('')}
     ${minsLine ? `<div class="chips">${minsLine}</div>` : ''}
@@ -73,21 +74,22 @@ export const agendaPage = (a, ctx) => {
 const addDaysUi = (d, n) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
 // Sposta: Oggi, Domani, dopo il prossimo impegno, o un giorno a scelta.
-export const moveHtml = (m, { today, next, plan = false }) => {
-  const c = missionContact(m);
-  const after = !plan && next && next.day > nextDay(today) ? nextDay(next.day) : null;
-  const opts = [[today, t('ag.today')], [nextDay(today), t('ag.tomorrow')], ...(plan ? [[nextDay(nextDay(today)), cap(weekday(nextDay(nextDay(today))))]] : []), ...(after ? [[after, t('ag.moveAfter', { d: cap(weekday(after)) })]] : [])];
-  if (plan) return `<div class="veil ask-veil" data-act="moveShut"><div class="ask mvsheet fam-${FAMILY[c]}" role="dialog" aria-modal="true" aria-labelledby="mvT" data-act="noop">
-    <div class="row1">${tag(c)}<button class="x" data-act="moveShut" aria-label="${t('close')}">${glyph.close}</button></div>
-    <h2 id="mvT">${esc(t('ag.planTitle', { v: bareTitle(m.title) }))}</h2>
-    <div class="mvopts">${opts.map(([d, l]) => `<button class="done${m.plan === d ? ' on' : ''}" data-act="planTo" data-day="${d}">${esc(l)}</button>`).join('')}</div>
-    <div class="mvpick"><input id="moveDay" type="date" min="${today}" value="${m.plan || nextDay(today)}" aria-label="${t('ag.movePick')}"><button class="go" data-act="planToPick">${t('ag.planGo')}</button></div>
-    ${m.plan ? `<button class="lnk2 mono" data-act="planClear">${t('ag.planClear')}</button>` : ''}
-  </div></div>`;
-  return `<div class="veil ask-veil" data-act="moveShut"><div class="ask mvsheet fam-${FAMILY[c]}" role="dialog" aria-modal="true" aria-labelledby="mvT" data-act="noop">
+// Un foglio solo per Sposta e per il giorno (24/12): giorno, poi una fase o un orario. Le scelte si segnano senza
+// ridisegnare (app.js), così i selettori restano aperti; vale tutto con il pulsante in fondo.
+export const moveHtml = (m, { today, next, nowMin }) => {
+  const c = missionContact(m), ev = m.type === 'evento';
+  const day = ev && m.when?.slice(0, 10) >= today ? m.when.slice(0, 10) : m.plan >= today ? m.plan : nextDay(today);
+  const at = m.plan === day ? m.planAt || '' : '';
+  const time = ev ? (m.when || '').slice(11, 16) : phaseOf(at) ? '' : at;
+  const after = next && next.day > nextDay(today) ? nextDay(next.day) : null;
+  const days = [[today, t('ag.today')], [nextDay(today), t('ag.tomorrow')], ...(after ? [[after, t('ag.moveAfter', { d: cap(weekday(after)) })]] : [])];
+  return `<div class="veil ask-veil" data-act="moveShut"><div class="ask mvsheet fam-${FAMILY[c]}" role="dialog" aria-modal="true" aria-labelledby="mvT" data-act="noop" data-today="${today}">
     <div class="row1">${tag(c)}<button class="x" data-act="moveShut" aria-label="${t('close')}">${glyph.close}</button></div>
     <h2 id="mvT">${esc(t('ag.moveTitle', { v: bareTitle(m.title) }))}</h2>
-    <div class="mvopts">${opts.map(([d, l]) => `<button class="done" data-act="moveTo" data-day="${d}">${esc(l)}</button>`).join('')}</div>
-    <div class="mvpick"><input id="moveDay" type="date" min="${today}" value="${nextDay(today)}" aria-label="${t('ag.movePick')}"><button class="go" data-act="moveToPick">${t('ag.move')}</button></div>
+    <div class="mvdays">${days.map(([d, l]) => `<button class="mvc${d === day ? ' on' : ''}" data-act="mvDay" data-day="${d}" aria-pressed="${d === day}">${esc(l)}</button>`).join('')}</div>
+    <div class="mvtwo"><label><span>${t('ag.moveDay')}</span><input id="moveDay" type="date" min="${today}" value="${day}"></label><label><span>${t('ag.moveTime')}</span><input id="moveTime" type="time" value="${time}"></label></div>
+    ${ev ? '' : `<div class="mvph">${PHASES.filter(p => phaseFits(m, p, Number(day.slice(5, 7)) - 1)).map(p => `<button class="mvc${p.id === at ? ' on' : ''}" data-act="mvPhase" data-ph="${p.id}" data-start="${p.start}" aria-pressed="${p.id === at}"${day === today && p.start <= nowMin ? ' hidden' : ''}>${esc(t(`ph.${p.id}`))}</button>`).join('')}</div>`}
+    <button class="go" data-act="moveGo">${t('ag.move')}</button>
+    ${m.plan && !ev ? `<button class="lnk2 mono" data-act="planClear">${t('ag.planClear')}</button>` : ''}
   </div></div>`;
 };

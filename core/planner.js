@@ -1,3 +1,4 @@
+import { isLater } from './phase.js';
 import { DURATION, chunkOf, isBlocked, isDone, isWaiting } from './missions.js';
 
 export const DAY_END = 1410;
@@ -119,7 +120,7 @@ export const planDay = ({
   };
   const wanted = new Set(wantedIds);
   const open = all.filter(m => !isDone(m, day));
-  const cand = open.filter(m => !m.sos && m.type !== 'evento' && !isBlocked(m, missions, nowMs) && !used.has(m.id) && !isWaiting(m));
+  const cand = open.filter(m => !m.sos && m.type !== 'evento' && !isBlocked(m, missions, nowMs) && !used.has(m.id) && !isWaiting(m) && !isLater(m, nowMs));
   const prio = m => m.id === mainId ? 0 : wanted.has(m.id) ? 1 : m.id === weekStoryId ? 2 : ROUTINE.includes(m.id) ? 3 : m.type === 'storia' ? 4 : m.type === 'secondaria' ? 5 : 6;
   cand.sort((a, b) => prio(a) - prio(b) || (a.due || '9999').localeCompare(b.due || '9999'));
   const kit = missions[EVENING_KIT];

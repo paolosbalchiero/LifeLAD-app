@@ -2,6 +2,8 @@
 // Agenda: il prossimo impegno (che si espande), Saltati e scaduti, le prossime due settimane. Calendario: il mese.
 import { gameDay, addDays, weekStart, minuteOfDay, calendarDay, normalizeDay } from './dates.js';
 import { isDone, unmarkRepeat } from './missions.js';
+import { atMinute, clock, gameMinute, nextPhase } from './phase.js';
+import { phaseFits } from './next.js';
 import { flattenLog } from './progress.js';
 import { entryContact, estimate } from './rules.js';
 import { wanted } from './wanted.js';
@@ -143,14 +145,15 @@ export const dayDetail = (state, d, nowMs) => {
 // Una missione messa in un giorno e non fatta torna oggi ("da ieri"), senza stelle.
 export const agendaDays = (state, nowMs, { back = 7, ahead = 21 } = {}) => {
   const p = parts(state, nowMs);
-  const plans = Object.values(state.missions).filter(m => m.plan && m.status !== 'done' && m.type !== 'evento' && !m.repeat);
+  const plans = Object.values(state.missions).filter(m => m.plan && m.status !== 'done' && m.type !== 'evento' && (!m.repeat || (m.plan >= p.day && !isDone(m, p.day))));
   const days = [];
   for (let i = -back; i <= ahead; i++) {
     const d = addDays(p.day, i);
     const isToday = d === p.day, past = d < p.day;
     const events = p.events.filter(e => e.day === d).map(e => ({ id: e.id, time: e.time, mins: e.mins, done: e.done, passed: p.passed(e) }));
     const dues = past ? [] : p.dues.filter(m => m.due === d && live(m)).map(m => m.id);
-    const planned = past ? [] : plans.filter(m => (isToday ? m.plan <= d : m.plan === d) && !dues.includes(m.id)).map(m => ({ id: m.id, from: m.plan < d ? m.plan : null }));
+    const planned = past ? [] : plans.filter(m => (isToday ? m.plan <= d : m.plan === d) && !dues.includes(m.id)).map(m => ({ id: m.id, from: m.plan < d ? m.plan : null, at: m.plan === d ? m.planAt || '' : '' }))
+      .sort((a, b) => (atMinute(a.at) ?? 0) - (atMinute(b.at) ?? 0));
     const late = past ? [...p.missed.filter(m => m.when.slice(0, 10) === d), ...p.overdue.filter(m => m.due === d)].map(m => m.id) : [];
     const entries = p.entries.filter(e => e.day === d).sort((a, b) => a.t - b.t);
     // Un impegno chiuso è una riga sola (24/12): la chiusura va sull'impegno, non in una seconda riga.
@@ -165,30 +168,57 @@ export const agendaDays = (state, nowMs, { back = 7, ahead = 21 } = {}) => {
   return { today: p.day, days };
 };
 
-// Mettere una missione in un giorno (senza ora); senza giorno la toglie.
-export const planMission = (state, id, dayIn) => {
+// Sposta (Pol, 24/12): una missione in un giorno, volendo con un momento (`at`: una fase o "HH:MM").
+// Un impegno cambia giorno e tiene l'ora, se non gliene si dà un'altra. Per il resto il giorno è un'intenzione
+// (`plan`, `planAt`): la scadenza si sposta solo se cadrebbe prima, e chi non ce l'ha non ne riceve una finta.
+export const moveMission = (state, id, { day: dayIn, at = '' }) => {
   const m = state.missions[id];
-  if (!m) return null;
-  const day = dayIn ? normalizeDay(dayIn) : '';
-  if (dayIn && !day) return null;
+  const day = normalizeDay(dayIn);
+  if (!m || !day || (at && atMinute(at) == null)) return null;
+  const data = strip(m);
+  if (m.type === 'evento' && m.when) {
+    data.when = `${day}${at ? `T${clock(atMinute(at))}` : m.when.slice(10)}`;
+    if (m.due) data.due = day;
+  } else {
+    if (m.due && !m.repeat && m.due < day) data.due = day;
+    data.plan = day;
+    data.planAt = at;
+  }
   return {
-    writes: [{ coll: 'missions', id, data: { ...strip(m), plan: day }, message: day ? `Per il ${day}: ${m.title}` : `Tolta dal giorno: ${m.title}` }],
-    summary: { kind: 'plan', day },
+    writes: [{ coll: 'missions', id, data, message: `Spostata al ${day}${at ? ` (${at})` : ''}: ${m.title}` }],
+    summary: { kind: 'move', day, at },
     undo: { missions: { [id]: strip(m) } }
   };
 };
 
-// Sposta: una nuova data. Per un impegno cambia il giorno e tiene l'orario.
-export const postponeMission = (state, id, dayIn) => {
+// Toglie il giorno e il momento; la scadenza resta.
+export const unplanMission = (state, id) => {
   const m = state.missions[id];
-  const newDay = normalizeDay(dayIn);
-  if (!m || !newDay) return null;
-  const data = m.type === 'evento' && m.when ? { ...strip(m), when: `${newDay}${m.when.slice(10)}` } : { ...strip(m), due: newDay };
-  if (m.type === 'evento' && m.due) data.due = newDay;
-  return {
-    writes: [{ coll: 'missions', id, data, message: `Spostata al ${newDay}: ${m.title}` }],
-    summary: { kind: 'move', day: newDay },
+  return m ? {
+    writes: [{ coll: 'missions', id, data: { ...strip(m), plan: '', planAt: '' }, message: `Tolta dal giorno: ${m.title}` }],
+    summary: { kind: 'plan', day: '' },
     undo: { missions: { [id]: strip(m) } }
+  } : null;
+};
+
+// Le scelte rapide dello swipe: "più tardi oggi" (la prossima fase) e "domani"; null quando non cambierebbero niente.
+export const quickMoves = (m, nowMs) => {
+  const day = gameDay(nowMs), cal = calendarDay(nowMs), now = gameMinute(nowMs);
+  if (m.type === 'evento' && m.when) {
+    // Un impegno sta sul calendario vero: la notte dopo mezzanotte è già il giorno dopo.
+    const start = Date.parse(`${m.when.slice(0, 10)}T12:00:00Z`) / 864e5 * 1440 + Number(m.when.slice(11, 13)) * 60 + Number(m.when.slice(14, 16));
+    const today = Date.parse(`${day}T12:00:00Z`) / 864e5 * 1440;
+    const min = start - today, tomorrow = addDays(cal, 1);
+    const p = min < 1740 ? nextPhase(Math.max(now, min)) : null;
+    return {
+      later: p ? { phase: p.id, day: p.start >= 1440 ? addDays(day, 1) : day, at: clock(p.start) } : null,
+      tomorrow: m.when.slice(0, 10) === tomorrow ? null : { day: tomorrow, at: '' }
+    };
+  }
+  const p = nextPhase(Math.max(now, m.plan === day ? atMinute(m.planAt) ?? 0 : 0), x => phaseFits(m, x, Number(day.slice(5, 7)) - 1)), tomorrow = addDays(day, 1);
+  return {
+    later: p ? { phase: p.id, day, at: p.id } : null,
+    tomorrow: m.plan === tomorrow && !m.planAt ? null : { day: tomorrow, at: '' }
   };
 };
 

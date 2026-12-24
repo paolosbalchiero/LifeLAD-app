@@ -17,7 +17,7 @@ const ICON = {
   start: svg('<path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7Z"/>')
 };
 
-export const createSwipe = ({ root, actionsFor, act, label, canSwipe, onIdle }) => {
+export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe, onIdle }) => {
   let s = null; // { row, tray, side, acts, dx, open, w }
 
   // Finché una riga è spostata la pagina non si ridisegna (onIdle lo fa dopo).
@@ -68,7 +68,26 @@ export const createSwipe = ({ root, actionsFor, act, label, canSwipe, onIdle }) 
     s.side = side; s.tray = tray; s.w = row.offsetWidth; s.span = names.length * CELL + 6;
   };
 
-  const fire = (name, { row, id }) => { close(name === 'move' || name === 'more'); act(name, id, row); };
+  // Sposta si apre lì dov'è (Pol, 24/12): la casella gialla si allarga e diventa le sue scelte, senza altre pagine.
+  const expand = () => {
+    const x = s, opts = optionsFor(x.id);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    x.acts = { left: opts.map(o => o.name), full: null, start: false };
+    x.span = Math.min(opts.reduce((n, o) => n + o.width, 0) + 6, x.w);
+    x.tray.classList.add('sw-grow');
+    place(-x.span, !still);
+    setTimeout(() => {
+      if (s !== x) return;
+      x.tray.innerHTML = opts.map(o => `<button class="swc sw-move sw-opt" data-sw="${o.name}" style="flex-grow:${o.width}" aria-label="${o.label}">${o.html}</button>`).join('');
+      x.tray.classList.remove('sw-grow');
+    }, still ? 0 : 150);
+  };
+
+  const fire = (name, { row, id }) => {
+    if (name === 'move') { expand(); return; }
+    close(name === 'pick' || name === 'more');
+    act(name, id, row);
+  };
 
   const onMove = e => {
     if (!s || !s.finger) return;

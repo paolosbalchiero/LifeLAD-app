@@ -1,6 +1,6 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
-import { agendaDays, planMission, nextOnLine } from '../core/index.js';
-import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, postponeMission, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
+import { agendaDays, moveMission, unplanMission, quickMoves, phaseOf, clock, gameMinute, nextOnLine } from '../core/index.js';
+import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { missionsTop, missionsHead, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
 import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
@@ -73,7 +73,7 @@ let agView = 'list';
 let nextOpen = false;
 let lateOpen = null;
 let calDay = null;
-let moveId = null, movePlan = false;
+let moveId = null;
 let askQueue = [];
 let askTot = 0;
 let drag = null;
@@ -381,32 +381,64 @@ const paintAgenda = today => {
   }
 };
 
-// Sposta: il foglietto con Oggi / Domani / Dopo l'impegno / un giorno a scelta.
+// Sposta: il foglio con giorno, fase della giornata e orario.
 const paintMove = (b = null) => {
   const slot = document.getElementById('daySlot');
   if (!slot) return;
   const m = moveId && store.all('missions')[moveId];
   if (!m) { if (slot.innerHTML) slot.innerHTML = ''; return; }
   const board = b || agendaBoard(snapshot(), Date.now(), { month: monthOff });
-  slot.innerHTML = moveHtml(m, { today: board.day, next: board.next, plan: movePlan });
+  slot.innerHTML = moveHtml(m, { today: board.day, next: board.next, nowMin: gameMinute(Date.now()) });
 };
 
-const doPlan = day => {
-  const id = moveId;
-  moveId = null; movePlan = false;
-  const r = runAction(s => planMission(s, id, day));
-  paint();
-  paintMove();
-  if (r) showToast(day ? t('ag.planned', { d: new Date(`${day}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' }) }) : t('ag.unplanned'), r.undo);
-};
-const doMove = day => {
-  const id = moveId;
-  moveId = null;
-  const r = runAction(s => postponeMission(s, id, day));
+const dayShort = day => new Date(`${day}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' });
+const atText = at => phaseOf(at) ? `${t(`ph.${at}`)}, ${clock(phaseOf(at).start)}` : at;
+const moveTo = (id, { day, at = '' }) => {
+  const r = runAction(s => moveMission(s, id, { day, at }));
   lateOpen = null;
   paint();
+  if (r) showToast(t('ag.moved', { d: [day === gameDay(Date.now()) ? t('ag.today') : dayShort(day), atText(at)].filter(Boolean).join(' · ') }), r.undo);
+};
+// Nel foglio: legge quello che è segnato; un orario scritto a mano vince sulla fase.
+const doMove = () => {
+  const box = document.querySelector('.mvsheet'), id = moveId;
+  const day = normalizeDay(box?.querySelector('#moveDay').value);
+  if (!day || day < box.dataset.today) { showToast(t('ag.badDay')); return; }
+  const at = box.querySelector('#moveTime').value || box.querySelector('[data-ph].on')?.dataset.ph || '';
+  moveId = null;
   paintMove();
-  if (r) showToast(t('ag.moved', { d: new Date(`${day}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' }) }), r.undo);
+  moveTo(id, { day, at });
+};
+const markMove = ({ day = null, phase = null, time = false }) => {
+  const box = document.querySelector('.mvsheet');
+  if (!box) return;
+  const set = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
+  const field = box.querySelector('#moveDay'), phases = [...box.querySelectorAll('[data-ph]')];
+  if (day) field.value = day;
+  for (const b of box.querySelectorAll('.mvdays [data-day]')) set(b, b.dataset.day === field.value);
+  if (phase) { box.querySelector('#moveTime').value = ''; for (const b of phases) set(b, b.dataset.ph === phase && !b.classList.contains('on')); }
+  if (time && box.querySelector('#moveTime').value) for (const b of phases) set(b, false);
+  const now = gameMinute(Date.now());
+  for (const b of phases) { b.hidden = field.value === box.dataset.today && Number(b.dataset.start) <= now; if (b.hidden) set(b, false); }
+};
+root.addEventListener('change', e => { if (e.target.id === 'moveDay') markMove({}); else if (e.target.id === 'moveTime') markMove({ time: true }); });
+const doUnplan = () => {
+  const id = moveId;
+  moveId = null;
+  paintMove();
+  const r = runAction(s => unplanMission(s, id));
+  paint();
+  if (r) showToast(t('ag.unplanned'), r.undo);
+};
+// Le scelte rapide sotto la casella gialla: la prossima fase, domani, la matita (giorno e ora).
+const moveOptions = id => {
+  const m = store.all('missions')[id], q = quickMoves(m, Date.now());
+  const two = (a, b) => `<span class="swo">${esc(a)}<small>${esc(b)}</small></span>`;
+  return [
+    q.later && { name: 'later', width: 122, label: `${t('ag.later')}: ${t(`ph.${q.later.phase}`)}`, html: two(t('ag.later'), t(`ph.${q.later.phase}`)) },
+    q.tomorrow && { name: 'tomorrow', width: 82, label: t('ag.tomorrow'), html: two(t('ag.tomorrow'), dayShort(q.tomorrow.day).split(/[ ,]+/).slice(0, 2).join(' ').replace(/\/.*$/, '')) },
+    { name: 'pick', width: 58, label: t('ag.moveDayTime'), html: glyph.pen }
+  ].filter(Boolean);
 };
 
 const pickDay = d => {
@@ -1609,17 +1641,15 @@ root.addEventListener('click', e => {
   else if (act === 'agView') { agView = el.dataset.v; lateOpen = null; if (agView === 'cal' && !calDay) monthOff = 0; paint(); }
   else if (act === 'nextToggle') { nextOpen = !nextOpen; paint(); }
   else if (act === 'lateRow') { lateOpen = lateOpen === el.dataset.id ? null : el.dataset.id; paint(); }
-  else if (act === 'move') { moveId = el.dataset.id; movePlan = false; paintMove(); }
+  else if (act === 'move') { moveId = el.dataset.id; paintMove(); }
   else if (act === 'toastAct') { const fn = toastFn; toastFn = null; document.getElementById('toast')?.classList.remove('on'); fn?.(); }
-  else if (act === 'plan') { moveId = el.dataset.id; movePlan = true; paintMove(); }
-  else if (act === 'planTo') doPlan(el.dataset.day);
-  else if (act === 'planToPick') { const v = normalizeDay(document.getElementById('moveDay')?.value); if (v && v >= todayIso()) doPlan(v); else showToast(t('ag.badDay')); }
-  else if (act === 'planClear') doPlan(null);
+  else if (act === 'planClear') doUnplan();
+  else if (act === 'mvDay') markMove({ day: el.dataset.day });
+  else if (act === 'mvPhase') markMove({ phase: el.dataset.ph });
+  else if (act === 'moveGo') doMove();
   else if (act === 'agJump') { const d = el.dataset.day; document.getElementById(`ad-${d}`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   else if (act === 'logDay') { logDay = logDay === el.dataset.day ? null : el.dataset.day; paint(); }
   else if (act === 'moveShut') { moveId = null; paintMove(); }
-  else if (act === 'moveTo') doMove(el.dataset.day);
-  else if (act === 'moveToPick') { const v = normalizeDay(document.getElementById('moveDay')?.value); if (v && v >= todayIso()) doMove(v); else showToast(t('ag.badDay')); }
   else if (act === 'rmEntry') { const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e)); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
   else if (act === 'contact') openContact(el.dataset.c);
   else if (act === 'plusOpen' && !el.dataset.day && !el.dataset.c && !el.dataset.story) { plusPick = true; paintPick(); }
@@ -1737,6 +1767,7 @@ swipe = createSwipe({
   root,
   canSwipe: row => view === 'home' && !row.closest('.veil, .msheet') && !openId && !plus && !askQueue.length,
   actionsFor: row => swipeActions(store.all('missions')[row.dataset.id], { missions: store.all('missions'), day: gameDay(Date.now()), nowMs: Date.now(), past: row.matches('.arow.done') }),
+  optionsFor: moveOptions,
   label: n => t(n === 'close' ? 'done' : n === 'move' ? 'ag.move' : n === 'reopen' ? 'sheet.reopen' : n === 'start' ? 'start' : 'more'),
   onIdle: () => { if (paintLater) { paintLater = false; setTimeout(paint, 260); } },
   act: (name, id, row) => {
@@ -1744,7 +1775,8 @@ swipe = createSwipe({
     if (name === 'close') doClose(id);
     else if (name === 'start') doStart(id);
     else if (name === 'reopen') doReopen(id);
-    else if (name === 'move') { moveId = id; movePlan = false; paintMove(); }
+    else if (name === 'pick') { moveId = id; paintMove(); }
+    else if (name === 'later' || name === 'tomorrow') { const q = quickMoves(store.all('missions')[id], Date.now())[name]; if (q) moveTo(id, q); }
     else { sheetFrom = srcOf(row); openSheet(id); }
   }
 });

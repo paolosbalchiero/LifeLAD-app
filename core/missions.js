@@ -14,7 +14,10 @@ export const weekRuns = (m, day) => {
 };
 export const perWeek = m => m.repeat === 'weekly' && Number(m.times) > 1 ? Number(m.times) : 0;
 const repeatOn = (m, runs) => ({ ...m, runs, lastDone: runs.length ? gameDay(Math.max(...runs)) : '' });
-export const markRepeat = (m, t) => perWeek(m)
+// Fatta: il giorno in cui era stata messa non serve più.
+const unplanned = m => m.plan || m.planAt ? { ...m, plan: '', planAt: '' } : m;
+export const markRepeat = (m0, t) => markRun(unplanned(m0), t);
+const markRun = (m, t) => perWeek(m)
   ? repeatOn(m, [...(m.runs || []).filter(x => t - x < 14 * 864e5 && x !== t), t])
   : { ...m, lastDone: gameDay(t) };
 // Tolta una volta: quella più vicina all'ora della voce, o l'ultima.

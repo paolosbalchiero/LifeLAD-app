@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agendaBoard, dayDetail, removeEntry, undoWrites, xpLevel, postponeMission, bareTitle, linkName } from '../core/index.js';
+import { agendaBoard, dayDetail, removeEntry, undoWrites, xpLevel, moveMission, bareTitle, linkName } from '../core/index.js';
 
 const T0 = Date.parse('2026-12-21T10:30:00+01:00');
 const state = () => ({
@@ -60,9 +60,9 @@ test('month cells: XP levels, events, deadlines ahead, late ones behind', () => 
 
 test('postpone: a deadline moves; an event keeps its time', () => {
   const s = state();
-  assert.equal(postponeMission(s, 'd1', '2026-12-23').writes[0].data.due, '2026-12-23');
-  assert.equal(postponeMission(s, 'ev0', '2026-12-28').writes[0].data.when, '2026-12-28T09:00');
-  assert.equal(postponeMission(s, 'd1', 'domani'), null);
+  assert.equal(moveMission(s, 'd1', { day: '2026-12-23' }).writes[0].data.due, '2026-12-23');
+  assert.equal(moveMission(s, 'ev0', { day: '2026-12-28' }).writes[0].data.when, '2026-12-28T09:00');
+  assert.equal(moveMission(s, 'd1', { day: 'domani' }), null);
 });
 
 test('text rules without AI: bare titles, link names', () => {
@@ -100,10 +100,10 @@ test('removing a close reopens the mission; undo puts it back', () => {
 });
 
 test('moving fixes a two-digit year and rejects bad dates', async () => {
-  const { postponeMission, normalizeDay } = await import('../core/index.js');
+  const { moveMission, normalizeDay } = await import('../core/index.js');
   assert.equal(normalizeDay('0027-01-12'), '2027-01-12');
   assert.equal(normalizeDay('2027-02-30'), null);
   const st = { missions: { k: { id: 'k', title: 'K', due: '2026-12-18' } } };
-  assert.equal(postponeMission(st, 'k', '0027-01-12').writes[0].data.due, '2027-01-12');
-  assert.equal(postponeMission(st, 'k', 'ciao'), null);
+  assert.equal(moveMission(st, 'k', { day: '0027-01-12' }).writes[0].data.due, '2027-01-12');
+  assert.equal(moveMission(st, 'k', { day: 'ciao' }), null);
 });

@@ -153,6 +153,8 @@ export const updateMission = (state, id, d) => {
     story: d.story || '', people: d.people || '', notes: d.notes || '', links: d.links || [],
     steps: (d.steps || m.steps || []).filter(s => (s.t || '').trim()).map(s => ({ ...s, t: s.t.trim() }))
   };
+  // Data cambiata a mano: il giorno messo prima con Sposta non vale più.
+  if (m.plan && (data.due || '') !== (m.due || '')) Object.assign(data, { plan: '', planAt: '' });
   if ('weight' in m) data.weight = d.event ? 'E' : d.weight;
   return { writes: [{ coll: 'missions', id, data, message: `Modificata: ${data.title}` }], undo: { day: null, ids: [], missions: { [id]: strip(m) } }, summary: { kind: 'edit', title: data.title } };
 };

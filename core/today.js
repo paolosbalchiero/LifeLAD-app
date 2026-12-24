@@ -9,7 +9,8 @@ import { planDay, linker, RULES } from './planner.js';
 import { closeXp, timerXp, contactLevels, missionContact, START_XP, RUSH_XP, RUSH_WINDOW_MIN, LAD_CONTACTS } from './rules.js';
 import { comboXp, COMBO_WINDOW_MIN } from './xp.js';
 import { offTrack } from './ontrack.js';
-import { rankNext, pickThen } from './next.js';
+import { rankNext, pickThen, reachable } from './next.js';
+import { isLater } from './phase.js';
 
 const MIN = 60000;
 export const THEN_N = 3;
@@ -20,7 +21,7 @@ export const newId = (prefix, ms, rand = Math.random) =>
 const docOf = (state, coll, id) => state[coll]?.[id] ?? null;
 const strip = ({ id, ...data }) => data;
 
-const usable = (m, missions, day, nowMs) => m && !isDone(m, day) && !isBlocked(m, missions, nowMs) && !isWaiting(m);
+const usable = (m, missions, day, nowMs) => m && !isDone(m, day) && !isBlocked(m, missions, nowMs) && !isWaiting(m) && !isLater(m, nowMs) && reachable(m, minuteOfDay(nowMs));
 
 // Adesso: la missione col timer, poi quella appena toccata su questo dispositivo (pin), poi la coda scritta
 // da Claude per oggi, poi la prima della gerarchia (core/next.js; senza, il primo blocco della giornata proposta).
@@ -29,7 +30,7 @@ export const pickNow = ({ missions, game = {}, day, nowMs, plan = [], pin = null
   if (timer?.active && timer.missionId && missions[timer.missionId] && !isDone(missions[timer.missionId], day)) {
     return { id: timer.missionId, source: 'timer' };
   }
-  if (pin?.day === day && missions[pin.id] && !isDone(missions[pin.id], day) && !isBlocked(missions[pin.id], missions, nowMs) && !isWaiting(missions[pin.id])) {
+  if (pin?.day === day && missions[pin.id] && !isDone(missions[pin.id], day) && !isBlocked(missions[pin.id], missions, nowMs) && !isWaiting(missions[pin.id]) && !isLater(missions[pin.id], nowMs)) {
     return { id: pin.id, source: 'pin' };
   }
   const queue = game.queue?.day === day ? (game.queue.ids || []) : [];
