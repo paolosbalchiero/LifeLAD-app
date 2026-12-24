@@ -960,7 +960,6 @@ html { scroll-padding-top: 16px; }
 .ask.pick .row1 b { font-size: 20px; }
 .ask.pick a.go { text-decoration: none; }
 .ask.pick .done { gap: 6px; }
-.pillnav .scrub { background: var(--active-pill); transform: scale(1.06); }
 .hpop { position: relative; animation: hPop .5s cubic-bezier(.3, 1.6, .5, 1); }
 .hpop::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; border: 2px solid var(--k); opacity: 0; animation: hRing .55s ease-out; pointer-events: none; }
 .hpop b { animation: hTick .5s cubic-bezier(.3, 1.8, .5, 1); }
@@ -1077,3 +1076,53 @@ html { scroll-padding-top: 16px; }
 @keyframes yawnEyes { 0%, 100% { transform: none; } 35%, 60% { transform: scaleY(.25); } }
 .fidget .all { animation: sway .5s ease-in-out 3; }
 @media (prefers-reduced-motion: reduce) { .dev.live, .dtm, .dtk.fresh, .dbub, .tile2 .tf, .tile2 .tb, .tile2.bump .tf b, .now.fly, .nenter > .now { animation: none !important; transition: none !important; } }
+/* Agenda nuova (review del 24/12): giorni che scorrono, striscia di 7 esagoni per saltare. */
+.ajump { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
+.ajh { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 0; }
+.ajh svg { width: 36px; height: 36px; }
+.ajh svg path { fill: var(--neutral); }
+.ajh svg text { font: 700 9px var(--font-mono); fill: var(--secondary-ink); }
+.ajh.has svg path { fill: color-mix(in srgb, var(--ink) 18%, var(--neutral)); }
+.ajh.today svg path { fill: var(--ink); }
+.ajh.today svg text { fill: var(--background); }
+.ajh .mono { font-size: 10px; color: var(--secondary-ink); }
+.adays { display: flex; flex-direction: column; gap: 14px; }
+.aday2 { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; border-top: 1.5px solid color-mix(in srgb, var(--ink) 10%, transparent); scroll-margin-top: 12px; }
+.aday2.today { border-top: 3px solid var(--ink); }
+.aday2.past { opacity: .92; }
+.adh { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.adh b { font-size: 17px; font-weight: 800; }
+.aday2.today .adh b { color: var(--red); }
+.axp { margin-left: auto; font-size: 12px; font-weight: 700; background: var(--cura-container); color: var(--cura-on); padding: 2px 8px; border-radius: 999px; }
+.arow.aplan .at .ic { width: 13px; height: 13px; }
+.arow.alate2 .at { color: var(--late-ink); }
+.arow.alate2 .at .gl, .arow.done .ac .gl { width: 13px; height: 13px; }
+.arow .warn { color: var(--late-ink); }
+.arow.done { opacity: .8; }
+.arow .ax { font-size: 12px; color: var(--secondary-ink); padding-right: 4px; }
+.alog { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; font-size: 12px; color: var(--secondary-ink); }
+.alog .chev { width: 12px; height: 12px; }
+.alog[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.aempty { margin: 0; font-size: 12px; }
+.rb-plan { background: var(--doveri-container); color: var(--doveri-on); }
+.toast .tbtns { display: flex; gap: 6px; flex: none; }
+.toast .tbtns button { padding: 0 12px; }
+
+/* Barra come l'app di Claude per iOS (Pol, 24/12): solo icone, ovale che segue il dito, nome sopra il dito,
+   anteprima a tutto schermo del logo della pagina, la pagina si carica alzando il dito. */
+.pillnav .ni { position: relative; z-index: 1; min-height: 48px; justify-content: center; }
+.pillnav .ni span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pillnav .ni.on { background: transparent; }
+.pillnav .nh { width: 26px; height: 26px; }
+.nind { position: absolute; top: 5px; bottom: 5px; left: 0; width: 0; border-radius: var(--radius-pill); background: var(--active-pill); transition: transform .32s cubic-bezier(.3, 1.3, .5, 1), width .2s; }
+.pillnav.scrubbing .nind { transition: none; transform-origin: center; }
+.nlab { position: absolute; left: 0; bottom: calc(100% + 10px); padding: 6px 14px; border-radius: var(--radius-pill); background: var(--ink); color: var(--background); font-weight: 800; font-size: 15px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.pillnav.scrubbing .nlab { opacity: 1; }
+.navpv { position: fixed; inset: 0; z-index: 4; background: color-mix(in srgb, var(--background) 90%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); opacity: 0; transition: opacity .15s; overflow: hidden; pointer-events: none; }
+.navpv.on { opacity: 1; }
+.npvt { display: flex; width: 400vw; height: 100%; transition: transform .1s linear; }
+.npvs { width: 100vw; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding-bottom: 80px; }
+.npvi svg { width: 150px; height: 150px; fill: var(--ink); }
+.npvs b { font-size: 30px; font-weight: 900; }
+.haptic { position: fixed; left: -100px; top: -100px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .nind, .npvt, .navpv { transition: none; } }

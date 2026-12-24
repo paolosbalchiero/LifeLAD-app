@@ -1,4 +1,5 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
+import { agendaDays, planMission } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, postponeMission, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { missionsTop, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
@@ -20,6 +21,7 @@ import { createPull } from './pull.js';
 import { tilesStrip, loadMeteo, meteoCached } from './tiles.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
+import { navIcon } from './today.js';
 import { nowCard, daySection, queueSection, contactTiles, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection } from './today.js';
 
 const COLLECTIONS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
@@ -65,7 +67,7 @@ let agView = 'list';
 let nextOpen = false;
 let lateOpen = null;
 let calDay = null;
-let moveId = null;
+let moveId = null, movePlan = false;
 let askQueue = [];
 let askTot = 0;
 let drag = null;
@@ -183,7 +185,6 @@ const screens = {
       <p class="mono small muted status" id="status"></p>
       <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : tab === 'me' ? ' me' : ' ag'}"></div>
     </section>
-    <nav class="pillnav" aria-label="LifeLAD">${navItems('ni', tab)}</nav>
     <button class="plusfab" data-act="plusOpen" aria-label="${t('plus.open')}">${glyph.plus}</button>
     <div id="daySlot"></div>
     <div id="pickSlot"></div>
@@ -352,14 +353,19 @@ const paintMissions = today => {
 };
 
 // Agenda (tavola 9): selettore Agenda | Calendario; il giorno del calendario si apre sotto il mese.
+// Agenda nuova (review del 24/12): giorni che scorrono, si apre su oggi.
+let logDay = null, agJumpTo = null, agFirst = true;
 const paintAgenda = today => {
   const st = snapshot(), now = Date.now();
-  const b = agendaBoard(st, now, { month: monthOff });
-  if (lateOpen && !b.late.ids.includes(lateOpen) && !(calDay && dayDetail(st, calDay, now).late.includes(lateOpen))) lateOpen = null;
-  const ctx = { missions: store.all('missions'), wanted: new Set(today.wanted.missions), lateOpen, showLog };
-  const dd = agView === 'cal' ? dayDetail(st, calDay || b.day, now) : null;
-  document.getElementById('body').innerHTML = agendaPage(b, ctx, { view: agView, nextOpen, dd });
-  paintMove(b);
+  const a = agendaDays(st, now, { back: 7, ahead: 21 });
+  const body = document.getElementById('body');
+  body.innerHTML = agendaPage(a, { missions: store.all('missions'), wanted: new Set(today.wanted.missions), logDay });
+  paintMove();
+  const target = agJumpTo || (agFirst ? a.today : null);
+  if (target) {
+    agFirst = false; agJumpTo = null;
+    requestAnimationFrame(() => document.getElementById(`ad-${target}`)?.scrollIntoView({ block: 'start' }));
+  }
 };
 
 // Sposta: il foglietto con Oggi / Domani / Dopo l'impegno / un giorno a scelta.
@@ -369,9 +375,17 @@ const paintMove = (b = null) => {
   const m = moveId && store.all('missions')[moveId];
   if (!m) { if (slot.innerHTML) slot.innerHTML = ''; return; }
   const board = b || agendaBoard(snapshot(), Date.now(), { month: monthOff });
-  slot.innerHTML = moveHtml(m, { today: board.day, next: board.next });
+  slot.innerHTML = moveHtml(m, { today: board.day, next: board.next, plan: movePlan });
 };
 
+const doPlan = day => {
+  const id = moveId;
+  moveId = null; movePlan = false;
+  const r = runAction(s => planMission(s, id, day));
+  paint();
+  paintMove();
+  if (r) showToast(day ? t('ag.planned', { d: new Date(`${day}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' }) }) : t('ag.unplanned'), r.undo);
+};
 const doMove = day => {
   const id = moveId;
   moveId = null;
@@ -1036,39 +1050,115 @@ document.addEventListener('keydown', e => {
   else if (offOpen) closeOff();
 });
 
-const showToast = (text, undo = null) => {
+let toastFn = null;
+const showToast = (text, undo = null, extra = null) => {
   const el = document.getElementById('toast');
   if (!el) return;
   lastUndo = undo;
-  el.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-act="undo">${t('undo')}</button>` : ''}`;
+  toastFn = extra?.fn || null;
+  el.innerHTML = `<span>${esc(text)}</span>${extra || undo ? `<span class="tbtns">${extra ? `<button data-act="toastAct">${esc(extra.label)}</button>` : ''}${undo ? `<button data-act="undo">${t('undo')}</button>` : ''}</span>` : ''}`;
   el.classList.add('on');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.classList.remove('on'); lastUndo = null; }, undo ? 7000 : 3000);
 };
 
-// Barra: si cambia schermata anche scorrendo il dito sopra le voci, si apre quella dove lo alzi (Pol, 24/12).
+// Barra (Pol, 24/12, come l'app di Claude per iOS): solo icone; scorrendo il dito l'ovale lo segue, sopra il dito compare il nome,
+// a tutto schermo scorre l'anteprima col logo della pagina, a ogni pagina una vibrazione; alzando il dito la pagina si carica.
+const NAV_TABS = ['today', 'missions', 'agenda', 'map'];
 let navScrub = null;
-const navAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('.pillnav [data-tab]') || null;
-root.addEventListener('touchstart', e => {
-  if (!e.target.closest?.('.pillnav') || e.touches.length !== 1) return;
-  navScrub = { moved: false, over: navAt(e.touches[0].clientX, e.touches[0].clientY), x: e.touches[0].clientX };
-}, { passive: true });
-root.addEventListener('touchmove', e => {
+// La barra si crea una volta sola, fuori dalla pagina: cambiando schermata cambia il contenuto, la barra resta (Pol, 24/12).
+let navBar = null;
+const navEl = () => navBar;
+const ensureNav = () => {
+  if (!navBar) {
+    navBar = document.createElement('nav');
+    navBar.className = 'pillnav';
+    navBar.setAttribute('aria-label', 'LifeLAD');
+    navBar.innerHTML = `<span class="nind" aria-hidden="true"></span><span class="nlab" aria-hidden="true"></span>${navItems('ni', tab)}`;
+    document.body.appendChild(navBar);
+    navBar.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && !navBar.dataset.justScrubbed) goTab(b.dataset.tab); delete navBar.dataset.justScrubbed; });
+    navBar.addEventListener('touchstart', navStart, { passive: true });
+    navBar.addEventListener('touchmove', navTouchMove, { passive: false });
+    navBar.addEventListener('touchend', navEnd);
+    navBar.addEventListener('touchcancel', navEnd);
+  }
+  navBar.hidden = view !== 'home';
+  for (const b of navBar.querySelectorAll('[data-tab]')) { const on = b.dataset.tab === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  requestAnimationFrame(() => placeInd());
+};
+const navBtns = () => [...(navBar?.querySelectorAll('[data-tab]') || [])];
+const placeInd = (x = null) => {
+  const nav = navEl(), ind = nav?.querySelector('.nind');
+  if (!nav || !ind) return;
+  const btns = navBtns(), nr = nav.getBoundingClientRect();
+  const on = btns.find(b => b.dataset.tab === tab) || btns[0];
+  if (!on) return;
+  const w = on.getBoundingClientRect().width;
+  const left = x == null ? on.getBoundingClientRect().left - nr.left : Math.max(5, Math.min(nr.width - w - 5, x - nr.left - w / 2));
+  ind.style.width = `${w}px`;
+  ind.style.transform = `translateX(${left}px)`;
+};
+addEventListener('resize', () => placeInd());
+// Vibrazione: iOS non ha un'API per il web; il trucco dell'interruttore (iOS 18) la dà toccandolo. Altrove navigator.vibrate.
+const hapEl = Object.assign(document.createElement('label'), { className: 'haptic', innerHTML: '<input type="checkbox" switch tabindex="-1" aria-hidden="true">' });
+hapEl.setAttribute('aria-hidden', 'true');
+document.body.appendChild(hapEl);
+const haptic = () => { try { hapEl.click(); } catch {} try { navigator.vibrate?.(8); } catch {} };
+const navIndexAt = x => {
+  const nr = navEl().getBoundingClientRect();
+  return Math.max(0, Math.min(NAV_TABS.length - 1, Math.floor(((x - nr.left) / nr.width) * NAV_TABS.length)));
+};
+const navPreview = () => {
+  let pv = document.querySelector('.navpv');
+  if (!pv) {
+    pv = document.createElement('div');
+    pv.className = 'navpv';
+    pv.innerHTML = `<div class="npvt">${NAV_TABS.map(k => `<div class="npvs"><span class="npvi">${navIcon('npv', k)}</span><b>${t(`nav.${k}`)}</b></div>`).join('')}</div>`;
+    document.body.appendChild(pv);
+    requestAnimationFrame(() => pv.classList.add('on'));
+  }
+  return pv;
+};
+const navMove = x => {
+  const nav = navEl(), nr = nav.getBoundingClientRect();
+  const f = Math.max(0, Math.min(1, (x - nr.left) / nr.width)) * NAV_TABS.length - 0.5;
+  const pos = Math.max(0, Math.min(NAV_TABS.length - 1, f));
+  const pv = navPreview();
+  pv.querySelector('.npvt').style.transform = `translateX(${-pos * 100}vw)`;
+  const i = navIndexAt(x);
+  const lab = nav.querySelector('.nlab');
+  lab.textContent = t(`nav.${NAV_TABS[i]}`);
+  lab.style.transform = `translateX(${Math.max(40, Math.min(nr.width - 40, x - nr.left))}px) translateX(-50%)`;
+  placeInd(x);
+  if (i !== navScrub.i) { navScrub.i = i; haptic(); }
+};
+function navStart(e) {
+  if (e.touches.length !== 1) return;
+  navScrub = { moved: false, x: e.touches[0].clientX, i: navIndexAt(e.touches[0].clientX) };
+}
+function navTouchMove(e) {
   if (!navScrub) return;
   const p = e.touches[0];
   if (!navScrub.moved && Math.abs(p.clientX - navScrub.x) < 8) return;
-  navScrub.moved = true;
+  if (!navScrub.moved) { navScrub.moved = true; navEl()?.classList.add('scrubbing'); }
   e.preventDefault();
-  const el = navAt(p.clientX, Math.min(p.clientY, innerHeight - 8));
-  if (el && el !== navScrub.over) { navScrub.over?.classList.remove('scrub'); navScrub.over = el; el.classList.add('scrub'); navigator.vibrate?.(5); }
-}, { passive: false });
-root.addEventListener('touchend', e => {
+  navMove(p.clientX);
+}
+function navEnd(e) {
   if (!navScrub) return;
-  const { moved, over } = navScrub;
+  const { moved, i } = navScrub;
   navScrub = null;
-  document.querySelectorAll('.pillnav .scrub').forEach(x => x.classList.remove('scrub'));
-  if (moved && over?.dataset.tab) { e.preventDefault(); goTab(over.dataset.tab); }
-});
+  navEl()?.classList.remove('scrubbing');
+  const pv = document.querySelector('.navpv');
+  if (pv) { pv.classList.remove('on'); setTimeout(() => pv.remove(), 180); }
+  if (!moved) return;
+  e?.preventDefault?.();
+  navBar.dataset.justScrubbed = '1';
+  setTimeout(() => { if (navBar) delete navBar.dataset.justScrubbed; }, 400);
+  const next = NAV_TABS[i];
+  if (next && next !== tab) goTab(next);
+  else placeInd();
+}
 
 // Avvisi: uno swipe (in giù, o in su quando l'avviso sta in alto) li nasconde subito (Pol, 24/12).
 let toastDrag = null;
@@ -1127,8 +1217,16 @@ const doClose = (id, force = false) => {
   }
   doCloseNow(id, force);
 };
-const doCloseNow = (id, force = false) => {
-  const r = runAction(s => closeMission(s, id, Date.now(), { force }));
+// Un impegno chiuso dopo la sua fine si segna all'ora in cui era (fine dell'impegno); l'avviso offre "Segna adesso" (Pol, 24/12).
+const eventEndMs = m => {
+  if (m?.type !== 'evento' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(m.when || '')) return null;
+  return romeMs(m.when.slice(0, 10), Number(m.when.slice(11, 13)) * 60 + Number(m.when.slice(14, 16))) + (Number(m.mins) || 60) * 60000;
+};
+const doCloseNow = (id, force = false, atNow = false) => {
+  const m0 = store.all('missions')[id];
+  const end = eventEndMs(m0);
+  const at = !atNow && end && Date.now() > end ? end : Date.now();
+  const r = runAction(s => closeMission(s, id, at, { force }));
   if (!r) return;
   const by = store.all('missions')[id];
   if (by?.status === 'done') {
@@ -1141,7 +1239,11 @@ const doCloseNow = (id, force = false) => {
   shownLad = null;
   paint();
   setTimeout(() => { celebrate = null; shownLad = null; paint(); }, 2600);
-  showToast(r.summary.combo ? t('gainedCombo', { xp: r.summary.xp, name, n: r.summary.combo }) : t('gained', { xp: r.summary.xp, name }), r.undo);
+  const msg = r.summary.combo ? t('gainedCombo', { xp: r.summary.xp, name, n: r.summary.combo }) : t('gained', { xp: r.summary.xp, name });
+  if (at !== Date.now() && at < Date.now() - 60000) {
+    const undo = r.undo;
+    showToast(`${msg} · ${t('closedAt', { t: new Date(at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }) })}`, r.undo, { label: t('markNow'), fn: () => { applyWrites(undoWrites(snapshot(), undo)); doCloseNow(id, force, true); } });
+  } else showToast(msg, r.undo);
 };
 
 // Missioni superate: la domanda dopo la chiusura, una alla volta, e le stesse risposte dal riquadro "Da sistemare".
@@ -1217,6 +1319,7 @@ const render = () => {
   root.innerHTML = view === 'step' ? screens[`step${step}`]() : screens[view]();
   shownLad = null;
   paint();
+  ensureNav();
 };
 
 const go = v => { view = v; error = ''; render(); };
@@ -1289,7 +1392,7 @@ root.addEventListener('click', e => {
   else if (act === 'tileFlip') { const k = el.dataset.k; if (tileFlip.has(k)) tileFlip.delete(k); else tileFlip.add(k); el.classList.toggle('flip'); el.setAttribute('aria-pressed', String(tileFlip.has(k))); }
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
   else if (act === 'meBack') leaveMe();
-  else if (act === 'diaryDay') { const d = el.dataset.day; tab = 'agenda'; agView = 'cal'; calDay = d; showLog = true; lateOpen = null; monthOff = (Number(d.slice(0, 4)) - Number(todayIso().slice(0, 4))) * 12 + Number(d.slice(5, 7)) - Number(todayIso().slice(5, 7)); if (history.state?.me) history.replaceState(null, ''); render(); window.scrollTo(0, 0); }
+  else if (act === 'diaryDay') { const d = el.dataset.day; tab = 'agenda'; agJumpTo = d; logDay = d; if (history.state?.me) history.replaceState(null, ''); render(); }
   else if (act === 'ckExpand') { if (ck) ck.open = true; paint(); }
   else if (act === 'ckOpen') { ckForce = true; ck = null; tab = 'today'; if (history.state?.me) history.replaceState(null, ''); render(); window.scrollTo(0, 0); }
   else if (act === 'ckSet') { const f = el.dataset.f; ck[f] = ['energy', 'mood'].includes(f) ? Number(el.dataset.v) : el.dataset.v; paint(); }
@@ -1317,7 +1420,14 @@ root.addEventListener('click', e => {
   else if (act === 'agView') { agView = el.dataset.v; lateOpen = null; if (agView === 'cal' && !calDay) monthOff = 0; paint(); }
   else if (act === 'nextToggle') { nextOpen = !nextOpen; paint(); }
   else if (act === 'lateRow') { lateOpen = lateOpen === el.dataset.id ? null : el.dataset.id; paint(); }
-  else if (act === 'move') { moveId = el.dataset.id; paintMove(); }
+  else if (act === 'move') { moveId = el.dataset.id; movePlan = false; paintMove(); }
+  else if (act === 'toastAct') { const fn = toastFn; toastFn = null; document.getElementById('toast')?.classList.remove('on'); fn?.(); }
+  else if (act === 'plan') { moveId = el.dataset.id; movePlan = true; paintMove(); }
+  else if (act === 'planTo') doPlan(el.dataset.day);
+  else if (act === 'planToPick') { const v = normalizeDay(document.getElementById('moveDay')?.value); if (v && v >= todayIso()) doPlan(v); else showToast(t('ag.badDay')); }
+  else if (act === 'planClear') doPlan(null);
+  else if (act === 'agJump') { const d = el.dataset.day; document.getElementById(`ad-${d}`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  else if (act === 'logDay') { logDay = logDay === el.dataset.day ? null : el.dataset.day; paint(); }
   else if (act === 'moveShut') { moveId = null; paintMove(); }
   else if (act === 'moveTo') doMove(el.dataset.day);
   else if (act === 'moveToPick') { const v = normalizeDay(document.getElementById('moveDay')?.value); if (v && v >= todayIso()) doMove(v); else showToast(t('ag.badDay')); }

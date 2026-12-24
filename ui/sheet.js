@@ -112,7 +112,7 @@ export const sheetHtml = ({ m, v, missions, places, timer, tab }) => {
     ${notesBlock(m)}
     ${contextBlock(m, v, places)}
     ${linkedBlock(missions, v)}
-    <div class="sfoot">${v.done ? '<span></span>' : `<button class="pill2" data-act="queue" aria-pressed="${v.inQueue}">${v.inQueue ? glyph.check : glyph.plus}<span>${v.inQueue ? t('sheet.inQueue') : t('sheet.toQueue')}</span></button>`}<button class="pill2" data-act="edit" data-id="${esc(m.id)}">${glyph.pen}<span>${t('plus.editTitle')}</span></button></div>
+    <div class="sfoot">${v.done ? '<span></span>' : `<button class="pill2" data-act="queue" aria-pressed="${v.inQueue}">${v.inQueue ? glyph.check : glyph.plus}<span>${v.inQueue ? t('sheet.inQueue') : t('sheet.toQueue')}</span></button>`}${v.done || m.type === 'evento' ? '' : `<button class="pill2${m.plan ? ' on' : ''}" data-act="plan" data-id="${esc(m.id)}">${icon('evento', 'ic s13')}<span>${m.plan ? t('ag.planOn', { d: dm(m.plan) }) : t('ag.planFor')}</span></button>`}<button class="pill2" data-act="edit" data-id="${esc(m.id)}">${glyph.pen}<span>${t('plus.editTitle')}</span></button></div>
   </div></div>`;
 };
 

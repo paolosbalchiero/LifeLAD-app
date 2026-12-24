@@ -154,7 +154,7 @@ const NAV_CUT = {
   agenda: '<g fill="#000"><path d="M7.2 8.6a1.4 1.4 0 0 1 1.4-1.4h6.8a1.4 1.4 0 0 1 1.4 1.4v1.4H7.2Z"/><path d="M7.2 11.2h9.6v4.6a1.4 1.4 0 0 1-1.4 1.4H8.6a1.4 1.4 0 0 1-1.4-1.4Z" fill="none" stroke="#000" stroke-width="1.5"/><circle cx="10" cy="13.6" r=".95"/><circle cx="14" cy="13.6" r=".95"/></g>',
   map: '<path d="M12 6.4a3.9 3.9 0 0 1 3.9 3.9c0 2.9-3.9 7.2-3.9 7.2s-3.9-4.3-3.9-7.2A3.9 3.9 0 0 1 12 6.4Z" fill="#000"/>'
 };
-const navIcon = (cls, k) => `<svg class="nh" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="nm-${cls}-${k}"><path d="${HEX}" fill="#fff"/>${NAV_CUT[k] || ''}</mask></defs>${k === 'map' ? `<path d="${HEX}" mask="url(#nm-${cls}-${k})"/><circle cx="12" cy="10.3" r="1.5"/>` : `<path d="${HEX}" mask="url(#nm-${cls}-${k})"/>`}</svg>`;
+export const navIcon = (cls, k) => `<svg class="nh" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="nm-${cls}-${k}"><path d="${HEX}" fill="#fff"/>${NAV_CUT[k] || ''}</mask></defs>${k === 'map' ? `<path d="${HEX}" mask="url(#nm-${cls}-${k})"/><circle cx="12" cy="10.3" r="1.5"/>` : `<path d="${HEX}" mask="url(#nm-${cls}-${k})"/>`}</svg>`;
 export const navItems = (cls, active = 'today') => NAV.map(k => `<button class="${cls}${k === active ? ' on' : ''}"${!READY.includes(k) ? ' disabled aria-disabled="true"' : k === active ? ' aria-current="page" data-act="nav" data-tab="' + k + '"' : ' data-act="nav" data-tab="' + k + '"'}>${navIcon(cls, k)}<span>${t(`nav.${k}`)}</span></button>`).join('');
 
 // ---------- Oggi dinamica (grill-me del 24/12): la barra del giorno ----------
@@ -224,6 +224,7 @@ export const reasonBadge = (why, missions, m = null, day = null) => {
   if (k === 'tomorrow') return badge('soon', RB_CLOCK, t('rb.tomorrow'), t('nx.tomorrow'));
   if (k === 'off') return badge('late', glyph.star, why.day ? dm(why.day) : '', why.day ? t('nx.off', { d: dm(why.day) }) : t('o.offTitle'));
   if (k === 'before') { const ev = missions[why.event]; return ev?.when ? badge('ev', icon('evento', 'ic'), ev.when.slice(11, 16), t('nx.before', { t: ev.when.slice(11, 16) })) : ''; }
+  if (k === 'plan') return badge('plan', icon('evento', 'ic'), why.from ? t('rb.planFrom', { d: dm(why.from) }) : t('rb.plan'), t('nx.plan'));
   if (k === 'main') return badge('main', RB_HEX, t('rb.main'), t('nx.main'));
   if (k === 'week') return badge('week', RB_HEX, t('rb.week'), t('nx.week'));
   if (k === 'queue') return badge('q', glyph.pen, t('rb.queue'), t('nx.queue'));

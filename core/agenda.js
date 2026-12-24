@@ -137,6 +137,44 @@ export const dayDetail = (state, d, nowMs) => {
   };
 };
 
+// ---------- Agenda nuova (review del 24/12): giorni che scorrono ----------
+// Ogni giorno: impegni, scadenze, missioni messe in quel giorno (campo `plan`, senza ora), saltate e scadute,
+// e per i giorni passati e oggi quello che hai fatto (chiuse, minuti per contatto, voci del registro, XP).
+// Una missione messa in un giorno e non fatta torna oggi ("da ieri"), senza stelle.
+export const agendaDays = (state, nowMs, { back = 7, ahead = 21 } = {}) => {
+  const p = parts(state, nowMs);
+  const plans = Object.values(state.missions).filter(m => m.plan && m.status !== 'done' && m.type !== 'evento' && !m.repeat);
+  const days = [];
+  for (let i = -back; i <= ahead; i++) {
+    const d = addDays(p.day, i);
+    const isToday = d === p.day, past = d < p.day;
+    const events = p.events.filter(e => e.day === d).map(e => ({ id: e.id, time: e.time, mins: e.mins, done: e.done, passed: p.passed(e) }));
+    const dues = past ? [] : p.dues.filter(m => m.due === d && live(m)).map(m => m.id);
+    const planned = past ? [] : plans.filter(m => (isToday ? m.plan <= d : m.plan === d) && !dues.includes(m.id)).map(m => ({ id: m.id, from: m.plan < d ? m.plan : null }));
+    const late = past ? [...p.missed.filter(m => m.when.slice(0, 10) === d), ...p.overdue.filter(m => m.due === d)].map(m => m.id) : [];
+    const entries = p.entries.filter(e => e.day === d).sort((a, b) => a.t - b.t);
+    const closed = entries.filter(e => e.kind === 'mission' && e.missionId && state.missions[e.missionId]).map(e => ({ id: e.missionId, t: e.t, xp: e.xp || 0 }));
+    const mins = {};
+    for (const e of entries) if (e.kind === 'time') { const c = entryContact(e.contact); if (c) mins[c] = (mins[c] || 0) + (e.mins || 0); }
+    days.push({ day: d, isToday, past, events, dues, planned, late, closed, mins, entries, xp: p.xpByDay[d] || 0,
+      empty: !events.length && !dues.length && !planned.length && !late.length && !entries.length });
+  }
+  return { today: p.day, days };
+};
+
+// Mettere una missione in un giorno (senza ora); senza giorno la toglie.
+export const planMission = (state, id, dayIn) => {
+  const m = state.missions[id];
+  if (!m) return null;
+  const day = dayIn ? normalizeDay(dayIn) : '';
+  if (dayIn && !day) return null;
+  return {
+    writes: [{ coll: 'missions', id, data: { ...strip(m), plan: day }, message: day ? `Per il ${day}: ${m.title}` : `Tolta dal giorno: ${m.title}` }],
+    summary: { kind: 'plan', day },
+    undo: { missions: { [id]: strip(m) } }
+  };
+};
+
 // Sposta: una nuova data. Per un impegno cambia il giorno e tiene l'orario.
 export const postponeMission = (state, id, dayIn) => {
   const m = state.missions[id];

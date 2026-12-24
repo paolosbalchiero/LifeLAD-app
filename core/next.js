@@ -112,6 +112,8 @@ export const rankNext = ({ missions, day, calDay = day, nowMs, nowMin, offIds = 
     const due = m.repeat ? '' : m.due || '';
     if (before.has(m.id)) { level = LEVEL.before; why = { kind: 'before', event: before.get(m.id) }; }
     else if (due === day) { level = LEVEL.today; why = { kind: 'today' }; }
+    // Messa in questo giorno (Agenda, senza ora), o in un giorno passato e non fatta: sale come le scadenze di oggi.
+    else if (m.plan && m.plan <= day) { level = LEVEL.today; why = { kind: 'plan', from: m.plan < day ? m.plan : null }; }
     else if (off.has(m.id)) { level = LEVEL.off; why = { kind: 'off', day: due }; }
     else if (due === tomorrow) { level = LEVEL.tomorrow; why = { kind: 'tomorrow' }; }
     else if (m.id === mainId) { level = LEVEL.main; why = { kind: 'main' }; }

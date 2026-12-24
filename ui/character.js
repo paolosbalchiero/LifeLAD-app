@@ -43,7 +43,6 @@ export const characterPage = ({ me, streak, season, how, needCheckin, diaryData,
   ${seasonCard(season)}
   ${howCard(how, needCheckin)}
   ${circle}
-  ${diaryCard(diaryData, today)}
   <section class="blk mlv">${contactTiles(contacts, t('me.levels'))}</section>
   ${trophyCard(trophyList)}`;
 
