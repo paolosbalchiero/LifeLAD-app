@@ -24,3 +24,4 @@ export * from './people.js';
 export * from './scoperte.js';
 export * from './sun.js';
 export * from './swipe.js';
+export * from './hive.js';

@@ -1,11 +1,37 @@
 // Persone (review con Pol del 24/12/2026): scheda della persona, nomi toccabili, elenco in Missioni, cerchia nel Personaggio.
-import { FAMILY } from '../core/index.js';
+import { FAMILY, hive, shortName } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { esc, dm, tag, HEX } from './today.js';
 import { missionRow } from './missions.js';
 
-const hex = name => `<span class="phex" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${HEX}"/></svg><b>${esc(String(name).trim().charAt(0).toUpperCase())}</b></span>`;
+const hex = name => `<span class="phex" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${HEX}"/></svg><b>${esc(shortName(name).charAt(0).toUpperCase())}</b></span>`;
+
+// Alveare dei legami: esagoni toccabili, il gruppo scritto una volta sola accanto ai suoi.
+const W = 68, R = 34, RH = 59;
+const hexAt = (x, y, r = R) => 'M' + Array.from({ length: 6 }, (_, k) => { const a = Math.PI / 180 * (60 * k - 90); return `${(x + r * Math.cos(a)).toFixed(1)} ${(y + r * Math.sin(a)).toFixed(1)}`; }).join('L') + 'Z';
+const hiveHtml = c => {
+  const cells = hive(c.links), xs = cells.map(k => k.x), rows = cells.map(k => k.row);
+  const at = k => ({ x: k.x * W, y: k.row * RH });
+  const nodes = cells.map(k => {
+    const { x, y } = at(k), full = k.me ? c.name : k.name, raw = shortName(full), n = raw.length > 10 ? raw.slice(0, 9) + '…' : raw;
+    const body = `<path d="${hexAt(x, y)}"/><text x="${x}" y="${y + (k.group === 'other' ? 1 : 4.5)}"${n.length > 8 ? ' class="hvs"' : ''}>${esc(n)}</text>${k.group === 'other' ? `<text class="hvh" x="${x}" y="${y + 14}">${esc(k.how.length > 11 ? k.how.slice(0, 10) + '…' : k.how)}</text>` : ''}`;
+    return k.me ? `<g class="hvme">${body}</g>` : `<g class="hvn hv-${k.group}" data-act="person" data-k="${esc(k.key)}" role="button" tabindex="0" aria-label="${esc(`${full}, ${k.how}`)}">${body}</g>`;
+  }).join('');
+  // Scritte dei gruppi: fuori dagli esagoni, dalla parte libera.
+  const of = g => cells.filter(k => k.group === g), has = g => of(g).length > 0;
+  const labels = ['parent', 'child', 'sibling', 'partner'].filter(has).map(g => {
+    const list = of(g), text = list.length === 1 ? list[0].how : t(`p.hv.${g}`);
+    const side = g === 'sibling' || g === 'partner', crowdUp = side && has('parent') && list.length === 1, down = g === 'child' || (crowdUp && !has('child'));
+    if (crowdUp && !down) { const { x, y } = at(list[0]), s = g === 'sibling' ? -1 : 1; return { x: x + s * (R + 4), y: y + 4, text, a: s < 0 ? 'end' : 'start' }; }
+    const row = (down ? Math.max : Math.min)(...list.map(k => k.row)), edge = list.filter(k => k.row === row);
+    return { x: edge.reduce((a, k) => a + k.x, 0) / edge.length * W, y: row * RH + (down ? R + 19 : -R - 11), text, a: 'middle' };
+  });
+  const lx = labels.flatMap(l => { const w = l.text.length * 7; return l.a === 'middle' ? [l.x - w / 2, l.x + w / 2] : l.a === 'end' ? [l.x - w] : [l.x + w]; });
+  const x0 = Math.min(Math.min(...xs) * W - R, ...lx) - 2, x1 = Math.max(Math.max(...xs) * W + R, ...lx) + 2;
+  const y0 = Math.min(Math.min(...rows) * RH - R - 4, ...labels.map(l => l.y - 12)), y1 = Math.max(Math.max(...rows) * RH + R + 4, ...labels.map(l => l.y + 5));
+  return `<section class="blk pbox"><div class="sech"><h3>${t('p.links')}</h3></div><div class="hive"><svg viewBox="${x0.toFixed(0)} ${y0.toFixed(0)} ${(x1 - x0).toFixed(0)} ${(y1 - y0).toFixed(0)}" style="width:${(x1 - x0).toFixed(0)}px">${nodes}${labels.map(l => `<text class="hvl" x="${l.x.toFixed(0)}" y="${l.y.toFixed(0)}" style="text-anchor:${l.a}">${esc(l.text)}</text>`).join('')}</svg></div></section>`;
+};
 
 // Un nome che si tocca: apre la scheda (data-p = il nome come compare, l'app lo risolve con gli alias).
 export const personChip = name => `<button class="chip pchip" data-act="person" data-p="${esc(name)}">${icon('persone', 'ic s13')}${esc(name)}</button>`;
@@ -25,6 +51,7 @@ export const personSheetHtml = ({ c, missions, ctx, all }) => {
       ${c.fullName && c.fullName !== c.name ? `<span class="mono">${esc(c.fullName)}</span>` : ''}
       ${c.role ? `<p class="how">${esc(c.role)}</p>` : `<p class="how muted">${t('p.toFill')}</p>`}
     </div>
+    ${c.links.length ? hiveHtml(c) : ''}
     ${c.events.length ? `<section class="blk"><div class="sech"><h3>${t('p.next')}</h3></div>${c.events.slice(0, 3).map(evRow).join('')}</section>` : ''}
     <section class="blk"><div class="sech"><h3>${t('p.openWith', { v: c.name })}</h3><span class="mono muted">${c.open.length}</span></div>
       ${c.open.length ? c.open.slice(0, all ? c.open.length : 4).map(id => missionRow(missions[id], ctx)).join('') : `<p class="mono muted">${t('p.noneOpen')}</p>`}
@@ -33,10 +60,7 @@ export const personSheetHtml = ({ c, missions, ctx, all }) => {
       ${c.stories.length ? `<dt class="mono">${t('p.stories')}</dt><dd>${c.stories.map(s => `<span class="chip">${esc(s)}</span>`).join('')}</dd>` : ''}
       ${c.areas.length ? `<dt class="mono">${t('p.areas')}</dt><dd>${c.areas.map(a => `<span class="chip fam-${FAMILY[a]} achip">${tag(a)}</span>`).join('')}</dd>` : ''}
     </dl></section>` : ''}
-    ${c.often.length || c.links.length ? `<section class="blk"><dl class="kv">
-      ${c.links.length ? `<dt class="mono">${t('p.links')}</dt><dd class="plinks2">${c.links.map(l => `<span>${personChip(l.name)} <span class="mono">${esc(l.how)}</span></span>`).join('')}</dd>` : ''}
-      ${c.often.length ? `<dt class="mono">${t('p.often')}</dt><dd>${c.often.map(o => `<button class="chip pchip" data-act="person" data-k="${esc(o.key)}">${icon('persone', 'ic s13')}${esc(o.name)}<span class="mono">${o.n}</span></button>`).join('')}</dd>` : ''}
-    </dl></section>` : ''}
+    ${c.often.length ? `<section class="blk pbox"><div class="sech"><h3>${t('p.often')}</h3></div><div class="ptiles">${c.often.map(o => `<button class="ptile poft" data-act="person" data-k="${esc(o.key)}">${hex(o.name)}<span class="ptn">${esc(o.name)}</span><span class="mono">${o.n}×</span></button>`).join('')}</div></section>` : ''}
     ${c.places.length ? `<section class="blk"><dl class="kv"><dt class="mono">${t('p.places')}</dt><dd>${c.places.map(pl => `<button class="chip pchip" data-act="placeCard" data-id="${esc(pl.id)}">${icon('casa', 'ic s13')}${esc(pl.name)}</button>`).join('')}</dd></dl></section>` : ''}
     ${lastM ? `<section class="blk"><div class="sech"><h3>${t('p.last')}</h3><span class="mono muted">${when(c.last.t)}</span></div>${missionRow(lastM, ctx)}</section>` : ''}
     ${c.notes ? `<section class="blk"><p class="note">${esc(c.notes)}</p></section>` : ''}
