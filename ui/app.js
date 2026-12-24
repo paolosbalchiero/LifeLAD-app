@@ -2,10 +2,10 @@ import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../s
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, postponeMission, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { missionsTop, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
-import { peopleIndex, personCard, peopleList, placeStory } from '../core/index.js';
+import { peopleIndex, personCard, peopleList, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
-import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel } from './mappage.js';
+import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel, scoperteSection, catalogSheetHtml } from './mappage.js';
 import { createMapView } from './mapview.js';
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
@@ -409,7 +409,7 @@ const paintMap = today => {
     loadMapBase();
     loadTracks();
   }
-  const st = { ...snapshot(), disc: store.all('disc') };
+  const st = { ...snapshot(), disc: store.all('disc'), catalog };
   const now = Date.now();
   const ex = explored();
   const home = homeOf(st.places);
@@ -421,7 +421,7 @@ const paintMap = today => {
   document.getElementById('mapSide').innerHTML = mapSide({
     ex, tracksState: tracks.state, out: outsideMissions(st, today.day, now), ctx: rowCtx(today), outAll,
     qi: mapQi, disc: st.disc, home, photos
-  });
+  }) + scoperteSection({ geo: geoState(), progress: quarterProgress(catalog, st.disc) });
   if (!mapBase) return;
   document.getElementById('mapLoad').hidden = true;
   const showTrk = mapShow.trk !== false;
@@ -442,7 +442,7 @@ const pickPin = pin => {
 };
 
 const pinFromList = (k, id) => {
-  const st = { ...snapshot(), disc: store.all('disc') };
+  const st = { ...snapshot(), disc: store.all('disc'), catalog };
   const pin = mapPins(st, todayIso(), Date.now()).find(p => p.k === k && p.id === id);
   if (pin) pickPin(pin);
   else openPlace(k, id);
@@ -743,6 +743,15 @@ const paintSheet = () => {
   const slot = document.getElementById('sheetSlot');
   if (!slot) return;
   const missions = store.all('missions');
+  if (placeOpen?.k === 'c') {
+    const it = catalog.find(x => x.id === placeOpen.id);
+    if (it && !store.all('disc')[`c-${it.id}`]) {
+      slot.innerHTML = catalogSheetHtml(it, { near: !!placeOpen.near, busy: scBusy });
+      document.documentElement.classList.add('sheet-open');
+      return;
+    }
+    placeOpen = null;
+  }
   if (placeOpen?.k === 'u') {
     const c = personCard(placeOpen.id, { missions, log: store.all('log'), network: store.all('network'), places: store.all('places') }, Date.now(), todayIso());
     if (c) {
@@ -814,6 +823,69 @@ const openPlace = (k, id) => {
   paintSheet();
   document.querySelector('.msheet')?.scrollTo(0, 0);
 };
+
+// ---------- Scoperte di Milano (grill-me del 24/12) ----------
+// Catalogo pubblico; la posizione resta sul telefono e serve solo a sapere se sei a 60 m da una scoperta.
+// La scoperta conta quando alleghi la foto (la prova), rimpicciolita qui prima di salvarla nel repository privato.
+let catalog = [];
+fetch('./map/scoperte.json').then(r => r.json()).then(c => { catalog = Array.isArray(c) ? c : []; if (store) paint(); geoStart(); }).catch(() => {});
+let geoWatch = null, geoPos = null, scBusy = false;
+const nearShown = new Set();
+const geoState = () => { try { return localStorage.getItem('lifelad.geo') || 'off'; } catch { return 'off'; } };
+const geoStart = () => {
+  if (geoWatch != null || !navigator.geolocation || geoState() !== 'on') return;
+  geoWatch = navigator.geolocation.watchPosition(p => {
+    geoPos = { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy };
+    checkNear();
+  }, e => {
+    if (e.code === 1) { try { localStorage.setItem('lifelad.geo', 'off'); } catch {} geoStop(); showToast(t('sc.geoDenied')); paint(); }
+  }, { enableHighAccuracy: true, maximumAge: 20000, timeout: 30000 });
+};
+const geoStop = () => { if (geoWatch != null) navigator.geolocation.clearWatch(geoWatch); geoWatch = null; };
+const geoEnable = () => { try { localStorage.setItem('lifelad.geo', 'on'); } catch {} geoStart(); paint(); };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') geoStart(); else geoStop(); });
+const checkNear = () => {
+  if (!store || !catalog.length || appBusy()) return;
+  const it = nearbyFind(catalog, store.all('disc'), geoPos);
+  if (!it || nearShown.has(it.id)) return;
+  nearShown.add(it.id);
+  openPlace('c', it.id);
+  placeOpen.near = true;
+  paintSheet();
+};
+const shrink = async (file, max = 1280) => {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  return new Promise((ok, ko) => c.toBlob(b => (b ? ok(b) : ko(new Error('foto'))), 'image/jpeg', 0.8));
+};
+const discoverWithPhoto = async (id, file) => {
+  const it = catalog.find(x => x.id === id);
+  if (!it || !file || !files || scBusy) return;
+  scBusy = true; paintSheet();
+  try {
+    const blob = await shrink(file);
+    const name = `scoperte/${it.id}-${Date.now()}.jpg`;
+    await files.put(`programma/${name}`, blob, `Foto della scoperta: ${it.title}`);
+    photos[name] = URL.createObjectURL(blob);
+    photoAsked.add(name);
+    const r = runAction(st => discoverWrites(st, it, Date.now(), Math.random, name));
+    scBusy = false;
+    openPlace('d', `c-${it.id}`);
+    showToast(t('sc.found', { v: it.title, xp: r.entry.xp }));
+    replayLad();
+  } catch (e) {
+    scBusy = false; paintSheet();
+    showToast(t('sc.fail'));
+  }
+};
+root.addEventListener('change', e => {
+  const inp = e.target.closest?.('input[data-sc]');
+  if (inp && inp.files?.[0]) discoverWithPhoto(inp.dataset.sc, inp.files[0]);
+});
 
 // Persone: dal nome (con gli alias) o dalla chiave della scheda.
 const openPerson = (name, key) => {
@@ -900,6 +972,40 @@ const showToast = (text, undo = null) => {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.classList.remove('on'); lastUndo = null; }, undo ? 7000 : 3000);
 };
+
+// Avvisi: uno swipe (in giù, o in su quando l'avviso sta in alto) li nasconde subito (Pol, 24/12).
+let toastDrag = null;
+const TOAST_AWAY = 36;
+const hideToast = el => {
+  clearTimeout(toastTimer);
+  lastUndo = null;
+  el.classList.remove('on');
+  el.style.transition = el.style.transform = el.style.opacity = '';
+};
+root.addEventListener('touchstart', e => {
+  const el = e.target.closest?.('.toast.on');
+  if (!el || e.touches.length !== 1) return;
+  toastDrag = { el, y: e.touches[0].clientY, dy: 0, up: document.documentElement.classList.contains('ask-open') };
+  el.style.transition = 'none';
+}, { passive: true });
+root.addEventListener('touchmove', e => {
+  if (!toastDrag) return;
+  const raw = e.touches[0].clientY - toastDrag.y;
+  const dy = toastDrag.up ? Math.min(0, raw) : Math.max(0, raw);
+  toastDrag.dy = dy;
+  toastDrag.el.style.transform = `translate(-50%, ${dy}px)`;
+  toastDrag.el.style.opacity = String(Math.max(0.15, 1 - Math.abs(dy) / 110));
+  if (Math.abs(dy) > 3) e.preventDefault();
+}, { passive: false });
+const toastEnd = () => {
+  if (!toastDrag) return;
+  const { el, dy } = toastDrag;
+  toastDrag = null;
+  if (Math.abs(dy) > TOAST_AWAY) { el.style.transition = 'opacity .15s, transform .15s'; el.style.transform = `translate(-50%, ${dy > 0 ? 80 : -80}px)`; el.style.opacity = '0'; setTimeout(() => hideToast(el), 160); }
+  else { el.style.transition = el.style.transform = el.style.opacity = ''; }
+};
+root.addEventListener('touchend', toastEnd);
+root.addEventListener('touchcancel', toastEnd);
 
 const applyWrites = writes => {
   for (const w of writes) {
@@ -1133,6 +1239,7 @@ root.addEventListener('click', e => {
   else if (act === 'moreOut') { outAll = true; paint(); }
   else if (act === 'morePlace') { placeAll = true; paintSheet(); }
   else if (act === 'person') openPerson(el.dataset.p, el.dataset.k);
+  else if (act === 'geoOn') geoEnable();
   else if (act === 'placeCard') { placeAll = false; openPlace('p', el.dataset.id); }
   else if (act === 'morePerson') { personAll = true; paintSheet(); }
   else if (act === 'morePeople') { peopleAll = true; paint(); }
@@ -1209,7 +1316,7 @@ const refreshAll = async () => {
 
 // Trascina giù per aggiornare: solo nella home, in cima alla pagina, con niente di aperto e fuori dalla mappa.
 createPull({
-  canStart: target => view === 'home' && tab !== 'map' && !appBusy() && !target.closest('.mapw, .pillnav, input, textarea, select'),
+  canStart: target => view === 'home' && tab !== 'map' && !appBusy() && !target.closest('.mapw, .pillnav, .toast, input, textarea, select'),
   refresh: refreshAll,
   content: () => document.querySelector('#app .main')
 });

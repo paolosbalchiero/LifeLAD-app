@@ -7,6 +7,7 @@ import { wanted } from './wanted.js';
 
 export const LAT0 = 45.4642;
 const KX = Math.cos(LAT0 * Math.PI / 180);
+import { haloCenter, HALO_KM } from './scoperte.js';
 export const project = (lon, lat) => [(lon - 9.19) * KX * 111.32, (LAT0 - lat) * 110.57];
 
 const bbox = f => {
@@ -126,7 +127,7 @@ export const placeMissions = (place, missions, day) => {
 };
 
 // Puntini: posti (filtrati per gruppo), missioni aperte con coordinate o posto, Scoperte.
-export const mapPins = ({ places, missions, disc }, day, nowMs, show = {}) => {
+export const mapPins = ({ places, missions, disc, catalog = [] }, day, nowMs, show = {}) => {
   const on = k => show[k] !== false;
   const out = [];
   for (const p of Object.values(places || {})) {
@@ -144,6 +145,8 @@ export const mapPins = ({ places, missions, disc }, day, nowMs, show = {}) => {
     }
   }
   if (on('d')) for (const d of Object.values(disc || {})) if (d.lat && d.lon) out.push({ k: 'd', id: d.id, xy: project(d.lon, d.lat), todo: !!d.todo });
+  // Scoperte di Milano ancora da trovare: solo l'alone sulla zona (core/scoperte.js).
+  if (on('d')) for (const it of catalog) if (!disc?.[`c-${it.id}`] && it.lat != null) out.push({ k: 'c', id: it.id, xy: haloCenter(it), halo: HALO_KM });
   return out.sort((a, b) => !!a.home - !!b.home);
 };
 

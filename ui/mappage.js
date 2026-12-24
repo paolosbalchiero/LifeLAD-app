@@ -107,7 +107,7 @@ export const discSheetHtml = ({ d, home, photo }) => {
       <h2 class="stitle">${esc(d.title)}</h2>
       ${d.place ? `<span class="mono">${esc(d.place)}${d.approx ? ` · ${t('map.approx')}` : ''}</span>` : ''}
       ${w ? `<div class="pway"><b>${t('map.onFoot', { m: w.min })}</b><span class="mono">${t('map.fromHome', { k: km1(w.km) })}</span></div>` : ''}
-      ${osm ? `<div class="plinks"><a class="pill2" href="${esc(osm)}" target="_blank" rel="noopener">${t('map.l.osm')}<span class="mono">↗</span></a></div>` : ''}
+      ${osm || d.src ? `<div class="plinks">${osm ? `<a class="pill2" href="${esc(osm)}" target="_blank" rel="noopener">${t('map.l.osm')}<span class="mono">↗</span></a>` : ''}${d.src && d.src.startsWith('https://') ? `<a class="pill2" href="${esc(d.src)}" target="_blank" rel="noopener">${t('sc.source')}<span class="mono">↗</span></a>` : ''}</div>` : ''}
     </div>
     ${photo ? `<img class="dphoto" src="${photo}" alt="${esc(d.title)}">` : ''}
     ${d.note ? `<section class="blk"><p class="note">${linkify(d.note)}</p></section>` : ''}
@@ -115,3 +115,26 @@ export const discSheetHtml = ({ d, home, photo }) => {
 };
 
 export const pinLabel = (pin, { places, missions }) => pin.k === 'p' ? places[pin.id]?.name : pin.k === 'm' ? missions[pin.id]?.title : '';
+
+// ---------- Scoperte di Milano (grill-me del 24/12) ----------
+// Nella Mappa: accendi la posizione (resta sul telefono), poi i quartieri da completare.
+export const scoperteSection = ({ geo, progress }) => {
+  const found = progress.reduce((a, q) => a + q.found, 0), total = progress.reduce((a, q) => a + q.total, 0);
+  if (!total) return '';
+  return `<section class="blk msco"><div class="sech"><h3>${t('sc.title')}</h3><span class="mono muted">${t('sc.count', { a: found, b: total })}</span></div>
+    ${geo === 'on' ? `<p class="mono muted">${t('sc.geoOn')}</p>` : `<div class="scgeo"><p>${t('sc.geoWhy')}</p><button class="pill2 strong" data-act="geoOn">${t('sc.geoBtn')}</button></div>`}
+    <div class="scq">${progress.map(q => `<button class="scqr" data-act="mapQ" data-q="${esc(q.n)}"><span class="pc"><b>${esc(q.n)}</b><span class="mono muted">${t('sc.count', { a: q.found, b: q.total })}</span></span><span class="scbar" aria-hidden="true"><i style="width:${Math.round(100 * q.found / q.total)}%"></i></span></button>`).join('')}</div>
+  </section>`;
+};
+
+// Scheda di una scoperta da trovare: quartiere e indizio, e la prova con la foto.
+export const catalogSheetHtml = (it, { near = false, busy = false } = {}) => `<div class="veil msheet-veil" data-act="shut"><div class="msheet psheet scsheet" role="dialog" aria-modal="true" aria-label="${esc(t('sc.toFind'))}" data-act="noop">
+    <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="shut" aria-label="${t('close')}">${glyph.close}</button></div>
+    <div class="shtop disc todo">
+      <div class="row1"><span class="tag"><span class="dx todo">?</span>${t('sc.toFind')}</span><span class="mono due">${esc(it.q || '')}</span></div>
+      ${near ? `<h2 class="stitle">${t('sc.here')}</h2>` : `<h2 class="stitle">${t('sc.hintTitle')}</h2>`}
+      <p class="how">${esc(it.hint)}</p>
+    </div>
+    <section class="blk"><label class="scshot${busy ? ' busy' : ''}"><input type="file" accept="image/*" capture="environment" data-sc="${esc(it.id)}"${busy ? ' disabled' : ''}><span>${busy ? t('sc.saving') : near ? t('sc.shoot') : t('sc.foundIt')}</span></label>
+    <p class="mono muted ohint">${t('sc.proof')}</p></section>
+  </div></div>`;

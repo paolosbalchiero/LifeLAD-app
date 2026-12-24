@@ -44,5 +44,20 @@ export const createPrivateFiles = ({ github, storage, caches = globalThis.caches
     if (caches) await caches.delete(PRIVATE_CACHE);
   };
 
-  return { get, clear, refresh: () => listings.clear() };
+  // Salva un file nuovo (una foto) su GitHub e ne tiene la copia sul dispositivo.
+  const put = async (path, blob, message) => {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    const { sha } = await github.putBase64(path, btoa(bin), message);
+    const cache = await open();
+    if (cache) {
+      await cache.put(keyOf(path), new Response(blob));
+      storage.setItem(KEY, JSON.stringify({ ...meta(), [path]: sha }));
+    }
+    listings.delete(path.split('/').slice(0, -1).join('/'));
+    return sha;
+  };
+
+  return { get, put, clear, refresh: () => listings.clear() };
 };

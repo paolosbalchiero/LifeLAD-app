@@ -919,3 +919,15 @@ html.idk-open, html.idk-open body { overflow: hidden; }
 .achip .tag .ic { color: var(--o); }
 .plinks2 { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .plinks2 .mono { font-size: 12px; color: var(--secondary-ink); }
+/* Scoperte di Milano (grill-me del 24/12): posizione, quartieri da completare, prova con la foto. */
+.scgeo { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; background: var(--neutral); border-radius: 14px; padding: 12px; }
+.scgeo p { margin: 0; font-size: 14px; }
+.pill2.strong { background: var(--ink); color: var(--background); }
+.scq { display: flex; flex-direction: column; gap: 6px; }
+.scqr { display: grid; grid-template-columns: 1fr 90px; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 12px; background: var(--neutral); }
+.scbar { height: 6px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
+.scbar i { display: block; height: 100%; background: var(--yellow); }
+.scshot { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border-radius: 999px; background: var(--ink); color: var(--background); font-weight: 700; font-size: 16px; cursor: pointer; }
+.scshot input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.scshot.busy { opacity: .6; }
+.scsheet .how { font-size: 17px; }

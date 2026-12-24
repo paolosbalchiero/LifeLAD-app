@@ -131,6 +131,16 @@ export const createMapView = (wrap, { onPick, family }) => {
         x.fillStyle = edge; x.fill();
         continue;
       }
+      if (p.k === 'c') {
+        // Alone della scoperta da trovare: la zona, non il punto.
+        const rp = Math.max(14, p.halo * scale());
+        x.beginPath(); x.arc(X, Y, rp, 0, Math.PI * 2);
+        x.fillStyle = C.yellow; x.globalAlpha = sel ? 0.32 : 0.2; x.fill(); x.globalAlpha = 1;
+        x.lineWidth = 1.5; x.strokeStyle = C.ink; x.setLineDash([4, 3]); x.stroke(); x.setLineDash([]);
+        x.fillStyle = C.ink; x.font = '800 11px "DM Sans", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.fillText('?', X, Y + 0.5); x.textAlign = 'start';
+        continue;
+      }
       if (p.k === 'd') {
         const R = sel ? 10.5 : 9;
         hexPath(x, X, Y, R);
@@ -182,7 +192,8 @@ export const createMapView = (wrap, { onPick, family }) => {
     for (const p of data?.pins || []) {
       const [X, Y] = toS(p.xy);
       const d = Math.hypot(X - (ex - b.left), Y - (ey - b.top));
-      if (d < bd) { bd = d; best = p; }
+      const reach = p.k === 'c' ? Math.max(22, p.halo * scale()) : 22;
+      if (d < reach && d < (best ? bd : Infinity)) { bd = d; best = p; }
     }
     return best;
   };

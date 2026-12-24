@@ -92,5 +92,11 @@ export const createGitHub = ({ owner, repo, branch = 'main', token, fetch: f = g
     return res.blob();
   };
 
-  return { getFile, putFile, head, changedFiles, listDir, getRaw, info };
+  // Un file nuovo già in base64 (le foto delle Scoperte): senza sha, il nome è sempre nuovo.
+  const putBase64 = async (path, base64, message) => {
+    const { json } = await call('PUT', `/contents/${path}`, { body: { message, content: base64, branch } });
+    return { sha: json.content.sha, commit: json.commit.sha };
+  };
+
+  return { getFile, putFile, putBase64, head, changedFiles, listDir, getRaw, info };
 };
