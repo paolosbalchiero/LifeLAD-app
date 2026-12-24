@@ -102,7 +102,7 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
     nowMin
   };
   return {
-    day, planDayId, nowMin, now, nowBlock, queue, items, timer, then, line,
+    day, planDayId, nowMin, now, nowBlock, queue, items, timer, then, line, ranked,
     wanted: off, urgent: w, activeToday,
     lad: ladState({ activeToday, stars: off.stars }),
     contacts: LAD_CONTACTS.map(c => ({ id: c, ...levels[c], open: openBy[c] }))

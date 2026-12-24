@@ -2,6 +2,7 @@
 // Uso: node tools/widget-data.mjs <cartella collezioni> [--at 2026-12-24T08:35:00+01:00] > data.json
 // Solo quello che Pol ha detto di poter copiare (24/12/2026): titoli di Adesso e delle prossime cose,
 // contatto, giorno, ora, motivo e prossimo passo. Niente persone a parte, dispensa o giorni.
+// Il titolo è quello breve (`short`, dati/schema.md) quando c'è.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildToday, nextStep, missionContact, bareTitle, addDays } from '../core/index.js';
@@ -26,7 +27,7 @@ const item = (id, why = null) => {
   const m = missions[id];
   if (!m) return null;
   const st = nextStep(m);
-  const out = { id, t: bareTitle(m.title), c: missionContact(m) || '' };
+  const out = { id, t: m.short || bareTitle(m.title), c: missionContact(m) || '' };
   if (m.type === 'evento' && m.when) { out.d = m.when.slice(0, 10); out.time = m.when.slice(11, 16); }
   else if (m.due && !m.repeat) out.d = m.due;
   if (why && WHY[why.kind]) out.why = WHY[why.kind];
@@ -48,6 +49,8 @@ const events = Object.values(missions)
   .sort((a, b) => a.when.localeCompare(b.when));
 for (const m of events) push(items, item(m.id));
 for (const x of today.line.dues) push(items, item(x.id, { kind: x.due === tomorrow ? 'tomorrow' : 'today' }));
+// Poi il resto della gerarchia, fino a 8 righe (già filtrata per fattibilità ed energia).
+for (const r of today.ranked) { if (items.length >= 8) break; push(items, item(r.id, r.why)); }
 
 const at = new Date(nowMs).toISOString().replace(/\.\d+Z$/, 'Z');
-process.stdout.write(JSON.stringify({ at, day: today.day, stars: today.wanted.stars, now, items: items.slice(0, 8) }) + '\n');
+process.stdout.write(JSON.stringify({ at, day: today.day, stars: today.wanted.stars, lad: today.lad, now, items: items.slice(0, 8) }) + '\n');
