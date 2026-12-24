@@ -1118,7 +1118,8 @@ html { scroll-padding-top: 16px; }
 .navpv.on { visibility: visible; transition: opacity .12s; }
 .navpv.on { opacity: 1; }
 .npvt { display: flex; width: 400vw; height: 100%; will-change: transform; }
-.npvs { width: 100vw; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding-bottom: 80px; }
+/* Appena visibile, per non distrarre mentre scorre (Pol, 24/12): in trasparenza vale anche col tema scuro. */
+.npvs { opacity: .12; width: 100vw; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding-bottom: 80px; }
 .npvi svg { width: 150px; height: 150px; fill: var(--ink); }
 .npvs b { font-size: 30px; font-weight: 900; }
 .haptic { position: fixed; left: -100px; top: -100px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
