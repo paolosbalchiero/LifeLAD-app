@@ -1,7 +1,7 @@
 // Fasi della giornata e Sposta rapido (Pol, 24/12/2026). Missioni inventate.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PHASES, phaseAt, nextPhase, atMinute, isLater, quickMoves, moveMission, rankNext, pickNow, markRepeat, agendaDays, gameMinute, updateMission, draftFromMission, reachesOut } from '../core/index.js';
+import { PHASES, phaseAt, nextPhase, atMinute, isLater, quickMoves, moveMission, rankNext, pickNow, markRepeat, agendaDays, gameMinute, updateMission, draftFromMission, reachesOut, sendOffHours } from '../core/index.js';
 
 const DAY = '2026-01-14', NEXT = '2026-01-15';
 const at = (hm, day = DAY) => Date.parse(`${day}T${hm}:00+01:00`);
@@ -90,4 +90,13 @@ test('conta il passo da fare: preparare sì, mandare no', () => {
 test('dal testo: a chi si parla', () => {
   for (const x of ['Chiedere a Bowser quando torna', 'Kart: mandare a Bowser l\'anteprima', 'Mandarla', 'Fare follow-up con Wario']) assert.equal(reachesOut(x), true, x);
   for (const x of ['Chiedere a Claude cosa sono', 'Dire a Claude chi ha risposto', 'Scrivere tre righe', 'Con Claude: preparare il messaggio', 'Live: definire l\'offerta', 'Direzione artistica']) assert.equal(reachesOut(x), false, x);
+});
+
+test('invii di lavoro prima delle 8 o dopo le 19: segnati, non bloccati', () => {
+  const j = M('j', { title: 'Mandare il preventivo a Bowser', contact: 'lavoro', energy: 1 });
+  assert.deepEqual(['07:59', '08:00', '18:59', '19:00'].map(h => sendOffHours(j, at(h))), [true, false, false, true]);
+  assert.deepEqual(rank(j, at('20:00')), ['j'], 'si propone lo stesso: decide Pol');
+  assert.equal(sendOffHours({ ...j, contact: 'persone' }, at('20:00')), false, 'non è lavoro');
+  assert.equal(sendOffHours({ ...j, steps: [{ t: 'Preparare il testo con Claude' }, { t: 'Mandarlo' }] }, at('20:00')), false, 'prima si prepara');
+  assert.equal(sendOffHours({ ...j, steps: [{ t: 'Preparare il testo', done: true }, { t: 'Mandarlo' }] }, at('20:00')), true);
 });

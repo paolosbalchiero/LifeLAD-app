@@ -1142,6 +1142,8 @@ html { scroll-padding-top: 16px; }
 .alog .chev { width: 12px; height: 12px; }
 .alog[aria-expanded="true"] .chev { transform: rotate(180deg); }
 .aempty { margin: 0; font-size: 12px; }
+.rb-hours, .now .row1 .rb-hours { background: var(--warning-container); color: var(--warning-ink); }
+.mhours { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .rb-plan { background: var(--doveri-container); color: var(--doveri-on); }
 .toast .tbtns { display: flex; gap: 6px; flex: none; }
 .toast .tbtns button { padding: 0 12px; }

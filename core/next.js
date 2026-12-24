@@ -6,6 +6,7 @@
 // una missione per storyline.
 import { addDays, calendarDay, minuteOfDay } from './dates.js';
 import { isBlocked, isDone, isWaiting, isWaitStep, restsToday } from './missions.js';
+import { missionContact } from './rules.js';
 import { linker, splitNames, RULES } from './planner.js';
 import { PHASES, isLater } from './phase.js';
 
@@ -48,6 +49,16 @@ const inWindow = (min, a, b) => a <= b ? min >= a && min < b : min >= a || min <
 // Dal testo: comincia (o riprende dopo i due punti) con un verbo rivolto a qualcuno. Claude non conta.
 const REACH_RX = /(?:^|[:;]\s*)(?:ri)?(?:chiamare|telefonare|sentire|contattare|scrivere a|chiedere a|parlare con|parlarne con|dire a|dirgli|dirle|mandare|mandarl[aeio]|inviare|proporre|rispondere a|fare follow-up|candidarsi)(?![\p{L}])/iu;
 export const reachesOut = text => REACH_RX.test(text || '') && !/(?:^|[:;]\s*)[\p{L}-]+ (?:a|con) claude/iu.test(text);
+
+// Invii di lavoro (contatti Lavoro e Live) prima delle 8 o dopo le 19: nessun blocco, solo un segno. Decide Pol,
+// mail per mail (24/12). Conta il passo da fare; di notte resta la regola di PEOPLE.
+export const OFFICE = [8 * 60, 19 * 60];
+const SEND_RX = /(?<![\p{L}])(?:mandar(?:e|gli|l[aeio])|inviar(?:e|l[aeio])|spedire|candidarsi|contattare|scrivere a|rispondere a|fare follow-up)(?![\p{L}])/iu;
+export const sendOffHours = (m, nowMs) => {
+  if (!m || m.type === 'evento' || m.status === 'done' || !['lavoro', 'live'].includes(missionContact(m))) return false;
+  const text = (m.steps || []).find(x => !x.done)?.t ?? m.title ?? '';
+  return SEND_RX.test(text) && !/scrivere a claude|mandar[a-z]* a claude/i.test(text) && !inWindow(minuteOfDay(nowMs), ...OFFICE);
+};
 
 // Cosa serve adesso: il prossimo passo da fare (che, senza segno proprio, eredita quello della missione).
 export const needNow = m => {
