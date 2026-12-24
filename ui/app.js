@@ -207,6 +207,19 @@ const settingsSheet = () => {
   </div></div>`;
 };
 
+// Dal widget: #m=<id> apre la scheda della missione, una volta, appena i dati ci sono; #t=<schermata> la apre.
+let deepId = null;
+const readDeep = () => {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const id = q.get('m'), tb = q.get('t');
+  if (!id && !tb) return;
+  if (id) deepId = id;
+  if (['today', 'missions', 'agenda', 'map'].includes(tb)) setTimeout(() => goTab(tb));
+  history.replaceState(history.state, '', location.pathname + location.search);
+};
+readDeep();
+addEventListener('hashchange', () => { readDeep(); if (deepId) paint(); });
+
 const snapshot = () => ({
   missions: store.all('missions'), log: store.all('log'), game: store.all('game'),
   weeks: store.all('weeks'), places: store.all('places')
@@ -264,6 +277,7 @@ const paint = () => {
   else if (tab === 'missions') paintMissions(today);
   else if (tab === 'map') paintMap(today);
   else paintAgenda(today);
+  if (deepId && missions[deepId]) { const id = deepId; deepId = null; setTimeout(() => openSheet(id)); }
   paintSheet();
   paintAsk();
   paintIdk();

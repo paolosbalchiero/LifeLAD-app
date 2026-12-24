@@ -42,6 +42,7 @@ const SVG = `<svg class="ptrlad" viewBox="-2 -2 56 56" aria-hidden="true">
 
 const MAX = 140;      // quanto si può tirare, in px
 const HOLD = 84;      // soglia per aggiornare, e dove resta il contenuto mentre aggiorna
+const SHOWN = 36;     // da qui il Lad si vede tutto: prima la pallina resta nella bocca (Pol, 24/12)
 const CYCLE = 1300;   // un giro mentre aggiorna, in ms
 const resist = dy => MAX * (1 - Math.exp(-Math.max(0, dy) / 190));
 
@@ -63,7 +64,7 @@ export const createPull = ({ canStart, refresh, content }) => {
     for (const n of [main, el]) if (n) n.style.transition = anim ? 'transform .28s cubic-bezier(.2,.8,.2,1), opacity .28s' : 'none';
     if (main) main.style.transform = d ? `translateY(${d}px)` : '';
     el.style.transform = `translate(-50%, ${d - 70}px) scale(${0.55 + 0.45 * Math.min(1, d / HOLD)})`;
-    el.style.opacity = String(Math.min(1, d / 40));
+    el.style.opacity = String(Math.min(1, d / SHOWN));
   };
 
   const mouth = f => {
@@ -121,7 +122,7 @@ export const createPull = ({ canStart, refresh, content }) => {
     if (state !== 'pulling') return;
     e.preventDefault();
     place(resist(dy - 8));
-    mouth(UP_END * Math.min(1, pull / HOLD));
+    mouth(UP_END * Math.max(0, Math.min(1, (pull - SHOWN) / (HOLD - SHOWN))));
     const now = pull >= HOLD;
     if (now !== armed) { armed = now; el.classList.toggle('armed', armed); }
   }, { passive: false });
