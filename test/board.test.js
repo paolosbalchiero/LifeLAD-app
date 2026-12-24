@@ -51,6 +51,10 @@ test('findMissions: text in title, notes, steps; filters', () => {
   assert.deepEqual(findMissions(state(), T0, { q: 'bolletta' }), ['b2']);
   assert.deepEqual(findMissions(state(), T0, { q: 'mario' }), ['c1']);
   assert.deepEqual(findMissions(state(), T0, { blocked: true }), ['a2']);
+  const s = state();
+  s.missions.b2.ctx = ['pc'];
+  assert.deepEqual(findMissions(s, T0, { ctx: 'pc' }).filter(id => id === 'b2'), ['b2']);
+  assert.ok(findMissions(s, T0, { ctx: 'pc' }).every(id => (s.missions[id].ctx || []).includes('pc')));
   assert.deepEqual(findMissions(state(), T0, { repeat: true }), ['d1']);
   assert.deepEqual(findMissions(state(), T0, { done: true }), ['a1', 'd2', 'b1']);
   assert.deepEqual(findMissions(state(), T0, { done: true, q: 'bolletta' }), ['b1']);

@@ -49,8 +49,8 @@ const dayBlock = (d, ctx) => {
   // Gli XP del giorno aprono le voci del registro (Correggi, Annulla): niente riga in più sotto ogni giorno.
   const xpTxt = `+${d.xp} XP`;
   const xpBox = d.entries.length ? `<button class="axp axpb mono" data-act="logDay" data-day="${d.day}" aria-expanded="${open}" aria-label="${esc(`${xpTxt} · ${t('ag.entries', { n: d.entries.length })}`)}">${xpTxt}${glyph.chev}</button>` : `<span class="axp mono">${xpTxt}</span>`;
-  const head = `<div class="adh"><b>${esc(dayName(d.day, ctx.today))}</b><span class="mono muted">${dm(d.day)}</span>${d.past || d.isToday ? xpBox : ''}</div>`;
-  const minsLine = Object.entries(d.mins).map(([c, n]) => `<span class="chip">${icon(c, 'ic s13')}${n}′</span>`).join('');
+  const head = `<div class="adh"><b${d.entries.length ? ` data-act="logDay" data-day="${d.day}"` : d.past ? '' : ` data-act="plusOpen" data-day="${d.day}"`}>${esc(dayName(d.day, ctx.today))}</b><span class="mono muted">${dm(d.day)}</span>${d.past || d.isToday ? xpBox : ''}</div>`;
+  const minsLine = Object.entries(d.mins).map(([c, n]) => `<button class="chip pchip" data-act="contact" data-c="${c}">${icon(c, 'ic s13')}${n}′</button>`).join('');
   return `<section class="aday2${d.isToday ? ' today' : ''}${d.past ? ' past' : ''}" id="ad-${d.day}">${head}
     ${d.events.map(e => evRow(missions[e.id], e)).join('')}
     ${d.dues.map(id => dueRow(missions[id], wanted)).join('')}

@@ -99,15 +99,16 @@ export const contactBoard = (state, contact, nowMs) => {
 };
 
 // Cerca: testo nel titolo, nei passi, nelle note, nelle persone e nella storyline; filtri come in dashbored.
-export const findMissions = (state, nowMs, { q = '', blocked = false, repeat = false, done = false } = {}) => {
+export const findMissions = (state, nowMs, { q = '', blocked = false, repeat = false, done = false, ctx = '' } = {}) => {
   const cx = context(state, nowMs);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const text = m => [m.title, m.notes, m.people, m.story, ...(m.steps || []).map(s => s.t)].join(' ').toLowerCase();
-  if (!words.length && !blocked && !repeat && !done) return [];
+  if (!words.length && !blocked && !repeat && !done && !ctx) return [];
   return Object.values(cx.missions)
     .filter(m => done ? m.status === 'done' : cx.open(m))
     .filter(m => !blocked || cx.blocked(m))
     .filter(m => !repeat || m.repeat)
+    .filter(m => !ctx || (m.ctx || []).includes(ctx))
     .filter(m => words.every(x => text(m).includes(x)))
     .sort(done ? (a, b) => (b.doneAt || 0) - (a.doneAt || 0) : cx.priority)
     .map(m => m.id);

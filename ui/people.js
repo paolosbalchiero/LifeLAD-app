@@ -2,7 +2,7 @@
 import { FAMILY, hive, shortName } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
-import { esc, dm, tag, HEX } from './today.js';
+import { esc, dm, tagTo, HEX } from './today.js';
 import { missionRow } from './missions.js';
 
 const hex = name => `<span class="phex" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${HEX}"/></svg><b>${esc(shortName(name).charAt(0).toUpperCase())}</b></span>`;
@@ -59,14 +59,13 @@ export const personSheetHtml = ({ c, missions, ctx, all }) => {
       ${c.open.slice(0, all ? c.open.length : 4).map(id => missionRow(missions[id], ctx)).join('')}
       ${!all && c.open.length > 4 ? `<button class="more" data-act="morePerson">${t('map.allN', { n: c.open.length })}</button>` : ''}</section>` : ''}
     ${c.stories.length || tellsAreas(c) ? `<section class="blk"><dl class="kv">
-      ${c.stories.length ? `<dt class="mono">${t('p.stories')}</dt><dd>${c.stories.map(s => `<span class="chip">${esc(s)}</span>`).join('')}</dd>` : ''}
-      ${tellsAreas(c) ? `<dt class="mono">${t('p.areas')}</dt><dd>${c.areas.map(a => `<span class="chip fam-${FAMILY[a]} achip">${tag(a)}</span>`).join('')}</dd>` : ''}
+      ${c.stories.length ? `<dt class="mono">${t('p.stories')}</dt><dd>${c.stories.map(s => `<button class="chip pchip" data-act="storyName" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</dd>` : ''}
+      ${tellsAreas(c) ? `<dt class="mono">${t('p.areas')}</dt><dd>${c.areas.map(a => `<span class="chip fam-${FAMILY[a]} achip">${tagTo(a)}</span>`).join('')}</dd>` : ''}
     </dl></section>` : ''}
     ${c.often.length ? `<section class="blk pbox"><div class="sech"><h3>${t('p.often')}</h3></div><div class="ptiles">${c.often.map(o => `<button class="ptile poft" data-act="person" data-k="${esc(o.key)}">${hex(o.name)}<span class="ptn">${esc(o.name)}</span><span class="mono">${t('p.daysN', { n: o.n })}</span></button>`).join('')}</div></section>` : ''}
     ${c.places.length ? `<section class="blk"><div class="sech"><h3>${t('p.places')}</h3></div><div class="ptiles">${c.places.map(pl => `<button class="ptile plc" data-act="placeCard" data-id="${esc(pl.id)}"><span class="phex" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${HEX}"/></svg>${icon('casa', 'ic s13')}</span><span class="ptn">${esc(pl.name)}</span></button>`).join('')}</div></section>` : ''}
     ${lastM ? `<section class="blk"><div class="sech"><h3>${t('p.last')}</h3><span class="mono muted">${when(c.last.t)}</span></div>${missionRow(lastM, ctx)}</section>` : ''}
     ${c.notes ? `<section class="blk"><p class="note">${esc(c.notes)}</p></section>` : ''}
-    ${!c.card ? `<p class="mono muted ohint">${t('p.autoHint')}</p>` : ''}
   </div></div>`;
 };
 

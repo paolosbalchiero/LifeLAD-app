@@ -3,7 +3,7 @@ import { personChips } from './people.js';
 import { gameDay, FAMILY, missionContact, estimate, closeXp, isWaitStep } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
-import { hoursBadge, esc, dm, HEX, tag, whenLabel, metaLine, linkWhy } from './today.js';
+import { hoursBadge, tagTo, esc, dm, HEX, tag, whenLabel, metaLine, linkWhy } from './today.js';
 import { timerClock } from './today.js';
 
 const linkify = text => esc(text).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https?:\/\//, '').slice(0, 40)}</a>`);
@@ -42,11 +42,10 @@ const buttons = (m, v, timer) => {
 const stepsList = (m, v) => {
   const steps = m.steps || [];
   if (!steps.length) return `<p class="mono muted">${t('sheet.noSteps')}</p>`;
-  return `${v.chunk && !v.chunk.waiting ? `<span class="mono muted">${t('sheet.piece', { n: v.chunk.min })}</span>` : ''}
-  <ol class="ssteps">${steps.map((s, i) => {
+  return `<ol class="ssteps">${steps.map((s, i) => {
     const w = isWaitStep(s);
     const cls = `${s.done ? 'd' : i === v.current ? 'n' : ''}${w ? ' wa' : ''}`;
-    return `<li class="${cls}"><button class="sb" data-act="step" data-id="${esc(m.id)}" data-i="${i}" aria-label="${s.done ? t('sheet.stepUndo') : t('stepDone')}">${s.done ? glyph.check : w ? glyph.clock : i + 1}</button><span class="stt">${linkify(s.t)}${w && !s.done ? `<small class="mono">${t('sheet.waitHint')}</small>` : ''}</span><span class="mono sm">${w || !s.min ? '' : `${s.min}′`}</span></li>`;
+    return `<li class="${cls}" data-act="step" data-id="${esc(m.id)}" data-i="${i}"><button class="sb" data-act="step" data-id="${esc(m.id)}" data-i="${i}" aria-label="${s.done ? t('sheet.stepUndo') : t('stepDone')}">${s.done ? glyph.check : w ? glyph.clock : i + 1}</button><span class="stt">${linkify(s.t)}</span><span class="mono sm">${w || !s.min ? '' : `${s.min}′`}</span></li>`;
   }).join('')}</ol>`;
 };
 
@@ -67,23 +66,23 @@ const notesBlock = m => {
     ${m.notes ? `<p class="note">${linkify(m.notes)}</p>` : ''}</section>`;
 };
 
-const contextBlock = (m, v, places) => {
+const contextBlock = (m, v, places, missions) => {
   const rows = [];
   const ppl = String(m.people || '').split(/,|\s+e\s+|\//).map(x => x.trim()).filter(Boolean);
   if (ppl.length) rows.push([t('sheet.with'), personChips(ppl)]);
   // Il posto si tocca e apre la sua scheda (review del 24/12).
-  const where = [...(m.ctx || []).map(k => `<span class="chip">${esc(t(`ctx.${k}`))}</span>`),
-    ...(m.placeId && places[m.placeId] ? [`<button class="chip pchip" data-act="placeCard" data-id="${esc(m.placeId)}">${icon('casa', 'ic s13')}${esc(places[m.placeId].name)}</button>`] : m.place ? [`<span class="chip">${esc(m.place)}</span>`] : [])];
+  const where = [...(m.ctx || []).map(k => `<button class="chip pchip" data-act="ctxList" data-k="${esc(k)}">${esc(t(`ctx.${k}`))}</button>`),
+    ...(m.placeId && places[m.placeId] ? [`<button class="chip pchip" data-act="placeCard" data-id="${esc(m.placeId)}">${icon('casa', 'ic s13')}${esc(places[m.placeId].name)}</button>`] : m.place ? [`<a class="chip pchip" href="https://maps.apple.com/?q=${encodeURIComponent(m.place)}" target="_blank" rel="noopener">${esc(m.place)}</a>`] : [])];
   if (where.length) rows.push([t('sheet.where'), where.join('')]);
-  if (v.story.name) rows.push([t('sheet.story'), `<b>${esc(v.story.name)}</b> <span class="mono muted">${v.story.done}/${v.story.list.length}</span>`]);
-  if (m.due) rows.push([t('sheet.due'), `${dm(m.due)}${!v.done && m.due < v.day ? ` · <b class="late">${t('sheet.passed')}</b>` : ''}`]);
-  rows.push([t('sheet.energy'), `${t(`sheet.energyLv.${Number(m.energy) || 2}`)} · ${estimate(m)} min`]);
-  if (v.unlocks.length) rows.push([t('sheet.unlocks'), `${v.unlocks.length}`]);
+  if (v.story.name) rows.push([t('sheet.story'), `<button class="klink" data-act="storyToggle"><b>${esc(v.story.name)}</b> <span class="mono muted">${v.story.done}/${v.story.list.length}</span></button>`]);
+  if (m.due) rows.push([t('sheet.due'), v.done ? dm(m.due) : `<button class="klink" data-act="move" data-id="${esc(m.id)}">${dm(m.due)}${m.due < v.day ? ` · <b class="late">${t('sheet.passed')}</b>` : ''}</button>`]);
+  rows.push([t('sheet.energy'), `<button class="klink" data-act="edit" data-id="${esc(m.id)}">${t(`sheet.energyLv.${Number(m.energy) || 2}`)} · ${estimate(m)} min</button>`]);
+  if (v.unlocks.length) rows.push([t('sheet.unlocks'), v.unlocks.map(id => `<button class="chip pchip" data-act="open" data-id="${esc(id)}">${esc(missions[id]?.short || missions[id]?.title || id)}</button>`).join('')]);
   return `<section class="blk"><div class="sech"><h3>${t('sheet.context')}</h3></div><dl class="kv">${rows.map(([a, b]) => `<dt class="mono">${a}</dt><dd>${b}</dd>`).join('')}</dl></section>`;
 };
 
 const linkedBlock = (missions, v) => !v.linked.length ? '' : `<section class="blk">
-  <div class="sech"><h3>${t('sheet.also')}</h3><span class="mono muted">${t('sheet.comboUpTo', { xp: v.comboMax })}</span></div>
+  <div class="sech"><h3>${t('sheet.also')}</h3></div>
   ${v.linked.map(o => {
     const x = missions[o.id];
     const c = missionContact(x);
@@ -132,7 +131,7 @@ export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl }) => {
   return `<div class="veil msheet-veil mxv" data-act="shut"><div class="msheet msx fam-${fam}" role="dialog" aria-modal="true" aria-label="${esc(m.title)}" data-act="noop">
     <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="shut" aria-label="${t('close')}">${glyph.close}</button></div>
     <header class="mxhead">
-      <div class="row1">${tag(c)}<span class="mono due">${v.wanted ? `${glyph.star} ` : ''}${esc(whenLabel(m, v.day))}</span></div>
+      <div class="row1">${tagTo(c)}<span class="mono due">${v.wanted ? `${glyph.star} ` : ''}${esc(whenLabel(m, v.day))}</span></div>
       <h2 class="stitle">${esc(m.title)}</h2>
       ${metaLine(m)}
       ${blockLine(v.blocked, v.day)}
@@ -143,7 +142,7 @@ export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl }) => {
     ${v.done ? '' : hoursBadge(m)}
     ${stepsBlock(m, v, splitUrl)}
     ${notesBlock(m)}
-    ${contextBlock(m, v, places)}
+    ${contextBlock(m, v, places, missions)}
     ${linkedBlock(missions, v)}
     <div class="mfoot">${buttons(m, v, timer)}</div>
     <div class="mfest" aria-hidden="true"><span class="mfc">${glyph.check}</span><b class="mono">+${closeXp(m)} XP</b></div>

@@ -51,6 +51,11 @@ input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 input[type="date"], input[type="time"], input[type="datetime-local"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .ptwo > *, .ef > * { min-width: 0; }
 .ptwo > * { flex: 1 1 0; }
+/* Etichette e titoli che portano da qualche parte: stesso aspetto, più spazio per il dito. */
+.tagto, .klink { position: relative; color: inherit; font: inherit; text-align: left; }
+.tagto { font-family: var(--font-mono); font-size: 12px; }
+.tagto::after, .klink::after { content: ''; position: absolute; inset: -12px -8px; }
+.sech[data-act], .adh > b[data-act], .ssteps li, .hcapw, .dbub b[data-act], .pway[data-act] { cursor: pointer; }
 /* Barretta su ogni foglio che non ha già la sua (.shgrab): regola unica, ui/sheets.js. */
 @media (max-width: 899px) { .sheet::before, .ask::before { content: ''; flex: none; align-self: center; width: 40px; height: 5px; margin: -8px 0 3px; border-radius: 9px; background: currentColor; opacity: .35; } }
 .sheethead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
@@ -786,11 +791,10 @@ html.plus-open, html.plus-open body { overflow: hidden; }
 .mv.sos { background: var(--persone-container); color: var(--persone-on); }
 .idk-veil { z-index: 11; }
 html.idk-open, html.idk-open body { overflow: hidden; }
-.msheet.idk { gap: 12px; animation: plusUp .32s cubic-bezier(.2, .8, .2, 1); }
+.msheet.idk { gap: 12px; }
 #idkBody { display: flex; flex-direction: column; gap: 10px; }
-@media (min-width: 900px) { .msheet.idk { animation-name: plusIn; } }
 @media (prefers-reduced-motion: reduce) {
-  .wstrip.ready, .hpop, .sugs.swap > *, .msheet.idk { animation: none; }
+  .wstrip.ready, .hpop, .sugs.swap > * { animation: none; }
 }
 
 /* ---------- Ricercato: in pari con la giornata (regole §10) ---------- */

@@ -3,7 +3,7 @@ import { personChips } from './people.js';
 import { FAMILY, PLACE_GROUPS, placeType, placeContact, placeLinks, fromHome } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
-import { esc, HEX, tag } from './today.js';
+import { esc, HEX, tag, tagTo } from './today.js';
 import { missionRow } from './missions.js';
 
 const loc = () => (lang() === 'it' ? 'it-IT' : 'en-GB');
@@ -74,10 +74,10 @@ export const placeSheetHtml = ({ p, home, missionIds, missions, ctx, all, story 
   return `<div class="veil msheet-veil" data-act="shut"><div class="msheet psheet" role="dialog" aria-modal="true" aria-label="${esc(p.name)}" data-act="noop">
     <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="shut" aria-label="${t('close')}">${glyph.close}</button></div>
     <div class="shtop fam-${FAMILY[c]}">
-      <div class="row1">${tag(c)}<span class="mono due">${esc(t(`map.k.${ty.label}`))}${p.tgtg && ty.g !== 'tgtg' ? ' · Too Good To Go' : ''}</span></div>
+      <div class="row1">${tagTo(c)}<span class="mono due">${esc(t(`map.k.${ty.label}`))}${p.tgtg && ty.g !== 'tgtg' ? ' · Too Good To Go' : ''}</span></div>
       <h2 class="stitle">${esc(p.name)}${p.branch ? ` <span class="br">${esc(p.branch)}</span>` : ''}</h2>
-      ${p.addr ? `<span class="mono">${esc(p.addr)}${p.approx ? ` · ${t('map.approx')}` : ''}</span>` : ''}
-      ${w ? `<div class="pway"><b>${t('map.onFoot', { m: w.min })}</b><span class="mono">${t('map.fromHome', { k: km1(w.km) })}</span></div>` : ''}
+      ${p.addr ? `<button class="mono klink" data-act="placeMap" data-id="${esc(p.id)}">${esc(p.addr)}${p.approx ? ` · ${t('map.approx')}` : ''}</button>` : ''}
+      ${w ? `<div class="pway" data-act="placeMap" data-id="${esc(p.id)}"><b>${t('map.onFoot', { m: w.min })}</b><span class="mono">${t('map.fromHome', { k: km1(w.km) })}</span></div>` : ''}
       ${p.how ? `<p class="how">${linkify(p.how)}</p>` : ''}
       ${links.length ? `<div class="plinks">${links.map(l => `<a class="pill2" href="${esc(l.u)}" target="_blank" rel="noopener">${t(`map.l.${l.k}`)}<span class="mono">↗</span></a>`).join('')}</div>` : ''}
     </div>
@@ -123,7 +123,7 @@ const discoveries = ({ next, found, n, geo, progress }) => {
   if (!next && !found && !total) return '';
   return `<section class="blk msco"><div class="sech"><h3>${t('map.found')}</h3>${total ? `<span class="mono muted">${t('sc.count', { a: got, b: total })}</span>` : n ? `<span class="mono muted">${n}</span>` : ''}</div>
     ${next}${found}
-    ${total ? `${geo === 'on' ? `<p class="mono muted">${t('sc.geoOn')}</p>` : `<div class="scgeo"><p>${t('sc.geoWhy')}</p><button class="pill2 strong" data-act="geoOn">${t('sc.geoBtn')}</button></div>`}
+    ${total ? `${geo === 'on' ? '' : `<div class="scgeo"><button class="pill2 strong" data-act="geoOn">${t('sc.geoBtn')}</button></div>`}
     <div class="scq">${progress.map(q => `<button class="scqr" data-act="mapQ" data-q="${esc(q.n)}"><span class="pc"><b>${esc(q.n)}</b><span class="mono muted">${t('sc.count', { a: q.found, b: q.total })}</span></span><span class="scbar" aria-hidden="true"><i style="width:${Math.round(100 * q.found / q.total)}%"></i></span></button>`).join('')}</div>` : ''}
   </section>`;
 };

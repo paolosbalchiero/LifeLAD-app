@@ -12,6 +12,8 @@ export const familyOf = m => FAMILY[missionContact(m)] ?? null;
 
 export const tag = (c, cls = '') => `<span class="tag ${cls}">${icon(c, 'ic')}${esc(t(`contact.${c}`))}</span>`;
 
+export const tagTo = c => `<button class="tag tagto" data-act="contact" data-c="${c}">${icon(c, 'ic')}${esc(t(`contact.${c}`))}</button>`;
+
 export const weightMark = m => {
   const w = weight(m);
   if (m.boss) return `<span class="wt" aria-label="${t('boss')}">${icon('boss', 'ic s12')}</span>`;
@@ -140,7 +142,7 @@ export const contactTiles = (contacts, title = t('contacts')) => `<section><div 
 
 export const wantedLine = w => w.stars
   ? `<button class="wanted wbtn" data-act="offOpen" aria-label="${esc(t('o.offN', { n: w.items.length }))}"><span class="stars" aria-hidden="true">${glyph.star.repeat(w.stars)}</span><span class="mono muted">${t('o.offN', { n: w.items.length })}</span>${glyph.chev}</button>`
-  : `<p class="wanted wcalm"><span class="mono muted">${t('o.onTrack')}</span></p>`;
+  : `<button class="wanted wcalm" data-act="nav" data-tab="agenda"><span class="mono muted">${t('o.onTrack')}</span></button>`;
 
 export const dayTitle = day => new Date(`${day}T12:00:00`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'long', day: 'numeric' }).replace(/^\w/, c => c.toUpperCase());
 
@@ -178,7 +180,7 @@ const bubble = (line, missions, day, sel) => {
     const where = m.place || '';
     // Le cose da fare dentro quell'impegno (stesse ore) stanno nella sua nuvoletta.
     const inside = line.events.filter(x => x.id !== e.id && !x.done && x.start >= e.start && x.end <= e.end && x.end - x.start < e.end - e.start);
-    return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((e.start + e.end) / 2))} role="status"><span class="mono">${hm24(e.start)}–${hm24(e.end)} · ${esc(state)}</span><b>${esc(bareTitle(m.title))}</b>${where ? `<span class="mono">${glyph.pin}${esc(where)}</span>` : ''}${inside.map(x => `<button class="dbrow fam-${FAMILY[missionContact(missions[x.id])]}" data-act="open" data-id="${esc(x.id)}"><span class="lnbar o"></span><span>${esc(missions[x.id].title)}</span><span class="mono">${hm24(x.start)}</span></button>`).join('')}<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button></div>`;
+    return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((e.start + e.end) / 2))} role="status"><span class="mono">${hm24(e.start)}–${hm24(e.end)} · ${esc(state)}</span><b data-act="open" data-id="${esc(m.id)}">${esc(bareTitle(m.title))}</b>${where ? `<span class="mono">${glyph.pin}${esc(where)}</span>` : ''}${inside.map(x => `<button class="dbrow fam-${FAMILY[missionContact(missions[x.id])]}" data-act="open" data-id="${esc(x.id)}"><span class="lnbar o"></span><span>${esc(missions[x.id].title)}</span><span class="mono">${hm24(x.start)}</span></button>`).join('')}<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button></div>`;
   }
   if (sel.k === 't') {
     const k = line.ticks[Number(sel.id)]; const m = k?.id && missions[k.id];
@@ -187,7 +189,7 @@ const bubble = (line, missions, day, sel) => {
   }
   if (sel.k === 'tm' && line.timer) {
     const m = line.timer.id && missions[line.timer.id];
-    return `<div class="dbub" ${at(pos(line.nowMin))} role="status"><span class="mono">${glyph.play} ${t('o3.since', { t: hm24(line.timer.start) })} · ${line.nowMin - line.timer.start} min</span><b>${esc(m ? m.title : t('o3.timer'))}</b></div>`;
+    return `<div class="dbub" ${at(pos(line.nowMin))} role="status"><span class="mono">${glyph.play} ${t('o3.since', { t: hm24(line.timer.start) })} · ${line.nowMin - line.timer.start} min</span><b${m ? ` data-act="open" data-id="${esc(m.id)}"` : ''}>${esc(m ? m.title : t('o3.timer'))}</b></div>`;
   }
   if (sel.k === 'd') {
     return `<div class="dbub" ${at(86)} role="status"><span class="mono">${t('o2.duesN', { n: line.dues.length })}</span>${line.dues.map(x => { const m = missions[x.id]; return `<button class="dbrow fam-${FAMILY[missionContact(m)]}" data-act="open" data-id="${esc(m.id)}"><span class="lnbar o"></span><span>${esc(m.title)}</span><span class="mono">${x.due === day ? t('o2.today') : t('o2.tomorrow')}</span></button>`; }).join('')}</div>`;

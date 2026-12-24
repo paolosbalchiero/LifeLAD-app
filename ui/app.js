@@ -1,5 +1,5 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
-import { offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine } from '../core/index.js';
+import { orderStory, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { offHoursSection, missionsTop, missionsHead, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
@@ -248,7 +248,6 @@ const paintPick = () => {
     <div class="row1"><b id="pkT">${t('pk.title')}</b><button class="x" data-act="pickShut" aria-label="${t('close')}">${glyph.close}</button></div>
     <a class="go" href="${esc(claudeUrl(t('pk.q')))}" target="_blank" rel="noopener" data-act="pickShut">${t('pk.claude')}</a>
     <button class="done" data-act="plusQuick">${glyph.plus}<span>${t('pk.quick')}</span></button>
-    <p class="mono muted">${t('pk.hint')}</p>
   </div></div>`;
 };
 
@@ -331,7 +330,7 @@ const rowCtx = today => ({ day: today.day, missions: store.all('missions'), nowM
 const paintResults = () => {
   const out = document.getElementById('mres');
   if (!out || !current) return;
-  const asked = !!(query.trim() || filters.blocked || filters.repeat || filters.done);
+  const asked = !!(query.trim() || filters.blocked || filters.repeat || filters.done || filters.ctx);
   const ids = asked ? findMissions(snapshot(), Date.now(), { q: query, ...filters }) : [];
   out.innerHTML = results(ids, rowCtx(current), { limit: resLimit, asked });
   document.getElementById('mtop').hidden = asked;
@@ -788,7 +787,7 @@ const paintMe = today => {
     circle: circleSection(peopleList({ missions: st.missions, network: store.all('network') }, today.day))
   });
 };
-const openMe = () => {
+const openMe = (from = null) => {
   if (tab === 'me') { replayLad(); return; }
   prevTab = tab;
   tab = 'me';
@@ -796,6 +795,7 @@ const openMe = () => {
   history.pushState({ me: 1 }, '');
   render();
   window.scrollTo(0, 0);
+  growPage(from);
 };
 const leaveMe = (fromHistory = false) => {
   if (tab !== 'me') return;
@@ -848,13 +848,44 @@ const goTab = next => {
   window.scrollTo(0, 0);
 };
 
-const openContact = c => {
+const openContact = (c, from = null) => {
+  const over = leaveSheet();
+  if (tab === 'me' && history.state?.me) history.replaceState(null, '');
   contactId = c;
   showClosed = false;
   openStories = new Set();
-  history.pushState({ contact: c }, '');
+  history[over ? 'replaceState' : 'pushState']({ contact: c }, '');
   if (tab !== 'missions') { tab = 'missions'; render(); } else paint();
   window.scrollTo(0, 0);
+  growPage(from);
+};
+// La missione da cui aprire una storyline: la prossima da fare, o l'ultima se è finita.
+const storyMission = name => {
+  const missions = store.all('missions'), list = orderStory(Object.values(missions).filter(m => m.story === name && !m.dropped), gameDay(Date.now()));
+  return (list.find(m => m.status !== 'done' && !isBlocked(m, missions, Date.now())) || list.find(m => m.status !== 'done') || list.at(-1))?.id;
+};
+const openCtx = k => {
+  leaveSheet();
+  if (history.state?.me || history.state?.contact) history.replaceState(null, '');
+  contactId = null;
+  query = '';
+  Object.assign(filters, { blocked: false, repeat: false, done: false, ctx: k });
+  tab = 'missions';
+  render();
+  window.scrollTo(0, 0);
+};
+const showOnMap = id => {
+  const p = store.all('places')[id];
+  if (p?.lat == null) return;
+  leaveSheet();
+  if (tab !== 'map') goTab('map');
+  mapSel = { k: 'p', id };
+  paint();
+  window.scrollTo(0, 0);
+  const xy = project(p.lon, p.lat);
+  let n = 0;
+  const go = () => mapView?.view ? mapView.center(xy) : n++ < 40 && setTimeout(go, 100);
+  go();
 };
 
 const paintSheet = () => {
@@ -919,12 +950,12 @@ const paintSheet = () => {
   document.documentElement.classList.add('sheet-open');
 };
 
-const openSheet = id => {
+const openSheet = (id, view = 'steps') => {
   if (!store?.all('missions')[id]) return;
   const wasOpen = !!openId || !!placeOpen;
   openId = id;
   placeOpen = null;
-  sheetTab = 'steps';
+  sheetTab = view;
   if (wasOpen) history.replaceState({ sheet: id }, '');
   else history.pushState({ sheet: id }, '');
   if (!wasOpen) sheetScrollY = window.scrollY;
@@ -1204,7 +1235,21 @@ const shutNow = (fromHistory = false) => {
   placeOpen = null;
   if (mapSel) { mapSel = null; paint(); }
   paintSheet();
-  if (!fromHistory && history.state?.sheet) history.back();
+  // Il ritorno nella cronologia è solo suo: senza `skipPop` chiudeva anche la pagina sotto (Tu, contatto).
+  if (!fromHistory && history.state?.sheet) { skipPop = true; history.back(); }
+};
+// Dalla scheda si va a una pagina: la scheda sparisce e la pagina prende il suo posto nella cronologia.
+const leaveSheet = () => {
+  if (!openId && !placeOpen) return false;
+  openId = placeOpen = mapSel = sheetScrollY = null;
+  paintSheet();
+  if (history.state?.sheet) history.replaceState(null, '');
+  return true;
+};
+// Anche le pagine intere crescono dalla cosa toccata.
+const growPage = from => {
+  const body = document.getElementById('body');
+  if (body && from && motionOk()) body.animate([{ clipPath: clipOf(body, from) }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' });
 };
 
 // Trascina giù, X, tocco fuori, Esc, entrata: una regola sola per tutti i fogli (ui/sheets.js).
@@ -1216,7 +1261,7 @@ window.addEventListener('popstate', () => {
   else if (idk.sheet) closeIdk(true);
   else if (offOpen && !openId && !moveId) closeOff(true);
   else if (openId || placeOpen) shutSheet(true);
-  else if (contactId) { contactId = null; paint(); }
+  else if (contactId) { contactId = history.state?.contact || null; paint(); }
   else if (tab === 'me') leaveMe(true);
 });
 let toastFn = null;
@@ -1548,7 +1593,7 @@ root.addEventListener('click', e => { const p = openPicker(); if (p && !p.contai
 
 root.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
-  if (!el) return;
+  if (!el || (e.target.closest('a[href]') && !el.matches('a'))) return;
   if (el.dataset.act === 'closeSheet' && e.target.closest('[data-stop]') && !e.target.closest('.iconbtn')) return;
   const act = el.dataset.act;
   if (act !== 'signOut') signOutArmed = false;
@@ -1570,9 +1615,9 @@ root.addEventListener('click', e => {
   else if (act === 'resume') { const r = runAction(s => resumeWait(s, el.dataset.id, Date.now())); if (r) { setPin(el.dataset.id); showToast(t('o.resumed', { v: r.summary.title }), r.undo); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
   else if (act === 'discard') { const r = runAction(s => discardTimer(s)); if (r) showToast(t('o.dropped'), r.undo); }
   else if (act === 'habit') doHabit(el.dataset.h);
-  else if (act === 'habAll') { habAll = true; paint(); }
+  else if (act === 'habAll') { habAll = !habAll; paint(); }
   else if (act === 'idkOpen') openIdk();
-  else if (act === 'openMe') openMe();
+  else if (act === 'openMe') openMe(srcOf(el));
   else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; if (!lineSel && k === 'e') lineSkip = id; paint(); }
   else if (act === 'sunToggle') { sunOpen = !sunOpen; document.querySelector('.dsx')?.classList.toggle('open', sunOpen); el.setAttribute('aria-expanded', String(sunOpen)); }
   else if (act === 'dayAgenda') { agJumpTo = current?.day || null; goTab('agenda'); }
@@ -1600,8 +1645,11 @@ root.addEventListener('click', e => {
   else if (act === 'undo') doUndo();
   else if (act === 'moreDay') { dayOpen = true; paint(); }
   else if (act === 'open') { if (!openId) sheetFrom = srcOf(el); openSheet(el.dataset.id); }
-  else if (act === 'openStory') { if (!openId) sheetFrom = srcOf(el); openSheet(el.dataset.id); sheetTab = 'story'; paintSheet(); }
-  else if (act === 'storyToggle') { sheetTab = sheetTab === 'story' ? 'steps' : 'story'; paintSheet(); }
+  else if (act === 'openStory') { if (!openId) sheetFrom = srcOf(el); openSheet(el.dataset.id, 'story'); }
+  else if (act === 'storyName') { const id = storyMission(el.dataset.s); if (id) { if (!openId) sheetFrom = srcOf(el); openSheet(id, 'story'); } }
+  else if (act === 'ctxList') openCtx(el.dataset.k);
+  else if (act === 'placeMap') showOnMap(el.dataset.id);
+  else if (act === 'storyToggle') { sheetTab = sheetTab === 'story' && !el.closest('.kv') ? 'steps' : 'story'; paintSheet(); if (el.closest('.kv')) document.querySelector('#sheetSlot .msheet')?.scrollTo({ top: 0, behavior: motionOk() ? 'smooth' : 'auto' }); }
   else if (act === 'nav') goTab(el.dataset.tab);
   else if (act === 'day') pickDay(el.dataset.day);
   else if (act === 'showLog') { showLog = !showLog; paint(); }
@@ -1619,7 +1667,7 @@ root.addEventListener('click', e => {
   else if (act === 'logDay') { logDay = logDay === el.dataset.day ? null : el.dataset.day; paint(); }
   else if (act === 'moveShut') { moveId = null; paintMove(); }
   else if (act === 'rmEntry') { const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e)); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
-  else if (act === 'contact') openContact(el.dataset.c);
+  else if (act === 'contact') openContact(el.dataset.c, srcOf(el));
   else if (act === 'plusOpen' && !el.dataset.day && !el.dataset.c && !el.dataset.story) { plusPick = true; paintPick(); }
   else if (act === 'pickShut') { plusPick = false; setTimeout(paintPick); }
   else if (act === 'plusQuick') { plusPick = false; paintPick(); openPlus({}); }
