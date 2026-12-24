@@ -122,7 +122,9 @@ const startStore = () => {
   files = createPrivateFiles({ github, storage: localStorage });
   store = createStore({ github, storage: localStorage, collections: COLLECTIONS, version: APP_VERSION });
   store.subscribe(() => paint());
-  return store.load();
+  const loaded = store.load();
+  loadCatalog();
+  return loaded;
 };
 
 const scheduleSync = () => {
@@ -907,10 +909,21 @@ const openPlace = (k, id) => {
 };
 
 // ---------- Scoperte di Milano (grill-me del 24/12) ----------
-// Catalogo pubblico; la posizione resta sul telefono e serve solo a sapere se sei a 60 m da una scoperta.
+// Catalogo nel repository privato (Pol, 24/12: niente dati della mappa in pubblico); la posizione resta sul telefono e serve solo a sapere se sei a 60 m da una scoperta.
 // La scoperta conta quando alleghi la foto (la prova), rimpicciolita qui prima di salvarla nel repository privato.
 let catalog = [];
-fetch('./map/scoperte.json').then(r => r.json()).then(c => { catalog = Array.isArray(c) ? c : []; if (store) paint(); geoStart(); }).catch(() => {});
+const loadCatalog = () => {
+  const from = files;
+  from.get('scoperte/catalogo.json')
+    .then(async blob => {
+      const c = blob ? JSON.parse(await blob.text()) : [];
+      if (files !== from) return;
+      catalog = Array.isArray(c) ? c : [];
+      paint();
+      geoStart();
+    })
+    .catch(() => {});
+};
 let geoWatch = null, geoPos = null, scBusy = false;
 const nearShown = new Set();
 const geoState = () => { try { return localStorage.getItem('lifelad.geo') || 'off'; } catch { return 'off'; } };
@@ -1665,6 +1678,8 @@ root.addEventListener('click', e => {
     files?.clear();
     files = null;
     tracks = { state: 'idle', walks: null };
+    catalog = [];
+    geoStop();
     exCache = null;
     config = null; store = null; sheet = false; signOutArmed = false; clearInterval(syncTimer);
     go('welcome');

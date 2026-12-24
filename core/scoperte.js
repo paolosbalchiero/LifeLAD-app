@@ -1,5 +1,5 @@
 // Scoperte di Milano (grill-me con Pol del 24/12/2026, docs/design.md "Scoperte di Milano").
-// Il catalogo è pubblico (map/scoperte.json); quello che si scopre va in `disc` del repository privato.
+// Il catalogo sta nel repository privato (scoperte/catalogo.json); quello che si scopre va in `disc` del repository privato.
 // Si scopre essendoci davvero: a meno di 60 m, con la posizione del telefono (resta sul dispositivo).
 // Prima di arrivarci la mappa mostra solo un alone sulla zona e l'indizio.
 import { project } from './map.js';

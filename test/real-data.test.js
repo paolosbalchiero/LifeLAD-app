@@ -4,7 +4,9 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { progress } from '../core/index.js';
 
-const dir = process.env.LIFELAD_DATI;
+// Sul Mac i dati privati stanno accanto al codice; dove non ci sono (solo repository pubblico) questi test si saltano.
+const beside = new URL('../../dati', import.meta.url).pathname;
+const dir = process.env.LIFELAD_DATI ?? (existsSync(beside) ? beside : undefined);
 const docs = name => Object.fromEntries(
   readFileSync(join(dir, 'collezioni', `${name}.jsonl`), 'utf8').split('\n').filter(Boolean)
     .map(line => JSON.parse(line)).map(d => [d.id, d.data])
