@@ -1,4 +1,5 @@
 // Schermata Mappa (tavola 8, B "Le tue strade" con "Da fare fuori" di A). Solo disegno: le azioni le fa app.js.
+import { personChips } from './people.js';
 import { FAMILY, PLACE_GROUPS, placeType, placeContact, placeLinks, fromHome } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
@@ -85,7 +86,7 @@ export const placeSheetHtml = ({ p, home, missionIds, missions, ctx, all }) => {
     ${p.hours || p.fav?.length || ppl.length ? `<section class="blk"><dl class="kv">
       ${p.hours ? `<dt class="mono">${t('map.hours')}</dt><dd>${esc(p.hours)}${p.hoursCheck ? ` <span class="mono muted">· ${t('map.check')}</span>` : ''}</dd>` : ''}
       ${p.fav?.length ? `<dt class="mono">${t('map.fav')}</dt><dd>${p.fav.map(f => `<span class="chip">${esc(f)}</span>`).join('')}</dd>` : ''}
-      ${ppl.length ? `<dt class="mono">${t('sheet.with')}</dt><dd>${ppl.map(n => `<span class="chip">${icon('persone', 'ic s13')}${esc(n)}</span>`).join('')}</dd>` : ''}
+      ${ppl.length ? `<dt class="mono">${t('sheet.with')}</dt><dd>${personChips(ppl)}</dd>` : ''}
     </dl></section>` : ''}
     ${missionIds.length ? `<section class="blk"><div class="sech"><h3>${t('map.missionsHere')}</h3><span class="mono muted">${missionIds.length}</span></div>
       ${missionIds.slice(0, all ? missionIds.length : 4).map(id => missionRow(missions[id], ctx)).join('')}

@@ -1,0 +1,63 @@
+// Persone (review del 24/12/2026, core/people.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { peopleIndex, personCard, peopleList, autoKey } from '../core/index.js';
+
+const DAY = '2026-12-24';
+const NOW = Date.parse(`${DAY}T11:00:00+01:00`);
+const network = {
+  mamma: { name: 'Mamma', aka: ['Ma', 'Maria'], closeness: 1, role: 'Maria', contacts: ['lavoro'] },
+  teo: { name: 'Teo', aka: ['Te', 'Teodoro Verdi'], closeness: 1 },
+  lia: { name: 'Lia', fullName: 'Lia Neri', closeness: 2, links: [{ who: 'Bo', how: 'suona con lui' }] },
+  bo: { name: 'Bo', closeness: 2 },
+  gym: { name: 'Palestra', kind: 'luogo', closeness: 3 }
+};
+const M = (id, extra) => ({ id, title: id, contact: 'studio', type: 'secondaria', status: 'open', ...extra });
+const missions = {
+  a: M('a', { people: 'Te, Zed' }),
+  b: M('b', { people: 'Teo', status: 'done', doneAt: Date.parse('2026-12-20T18:00:00+01:00') }),
+  c: M('c', { people: 'Ma', contact: 'lavoro', story: 'Casa', due: '2026-12-26' }),
+  d: M('d', { people: 'Bo, Lia Neri', story: 'EP' }),
+  e: M('e', { people: 'Lia e Bo', story: 'EP' }),
+  ev: M('ev', { type: 'evento', when: '2026-12-28T15:00', people: 'Bo' }),
+  f: M('f', { people: 'Ugo' })
+};
+
+test('alias e nome completo portano alla stessa scheda', () => {
+  const idx = peopleIndex(network, missions);
+  assert.equal(idx.find('ma'), 'mamma');
+  assert.equal(idx.find('Te'), 'teo');
+  assert.equal(idx.find('Teodoro Verdi'), 'teo');
+  assert.deepEqual(idx.byMission.d, ['bo', 'lia']);
+  assert.deepEqual(idx.byMission.a, ['teo', autoKey('Zed')]);
+});
+
+test('chi non ha una scheda ne ha una automatica', () => {
+  const c = personCard(autoKey('Ugo'), { missions, network }, NOW, DAY);
+  assert.equal(c.name, 'Ugo');
+  assert.equal(c.card, false);
+  assert.deepEqual(c.open, ['f']);
+});
+
+test('la scheda: aperte, impegni, storyline, ultima volta, spesso con, legami', () => {
+  const a = personCard('bo', { missions, network, log: {} }, NOW, DAY);
+  assert.deepEqual(a.open, ['d', 'e']);
+  assert.deepEqual(a.events, ['ev']);
+  assert.deepEqual(a.stories, ['EP']);
+  assert.deepEqual(a.often.map(x => [x.name, x.n]), [['Lia', 2]]);
+  const j = personCard('lia', { missions, network }, NOW, DAY);
+  assert.deepEqual(j.links, [{ key: 'bo', name: 'Bo', how: 'suona con lui' }]);
+  const r = personCard('teo', { missions, network }, NOW, DAY);
+  assert.equal(r.last.missionId, 'b');
+  assert.deepEqual(r.open, ['a']);
+  const p = personCard('mamma', { missions, network }, NOW, DAY);
+  assert.deepEqual(p.areas, ['lavoro']);
+});
+
+test("l'elenco: per vicinanza, senza i luoghi, con le cose aperte", () => {
+  const list = peopleList({ missions, network }, DAY);
+  assert.ok(!list.some(p => p.key === 'gym'));
+  assert.deepEqual(list.slice(0, 2).map(p => p.key).sort(), ['mamma', 'teo'], 'prima la cerchia stretta');
+  assert.equal(list.find(p => p.key === 'bo').open, 2);
+  assert.equal(list.find(p => p.name === 'Ugo').closeness, null);
+});

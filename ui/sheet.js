@@ -1,4 +1,5 @@
 // Scheda missione (docs/design.md, tavola 5, alternativa D). Solo disegno: le azioni le fa app.js.
+import { personChips } from './people.js';
 import { FAMILY, missionContact, estimate, closeXp, isWaitStep } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
@@ -69,7 +70,7 @@ const notesBlock = m => {
 const contextBlock = (m, v, places) => {
   const rows = [];
   const ppl = String(m.people || '').split(/,|\s+e\s+|\//).map(x => x.trim()).filter(Boolean);
-  if (ppl.length) rows.push([t('sheet.with'), ppl.map(n => `<span class="chip">${icon('persone', 'ic s13')}${esc(n)}</span>`).join('')]);
+  if (ppl.length) rows.push([t('sheet.with'), personChips(ppl)]);
   const where = [...(m.ctx || []).map(k => t(`ctx.${k}`)), ...(m.placeId && places[m.placeId] ? [places[m.placeId].name] : m.place ? [m.place] : [])];
   if (where.length) rows.push([t('sheet.where'), where.map(w => `<span class="chip">${esc(w)}</span>`).join('')]);
   if (v.story.name) rows.push([t('sheet.story'), `<b>${esc(v.story.name)}</b> <span class="mono muted">${v.story.done}/${v.story.list.length}</span>`]);

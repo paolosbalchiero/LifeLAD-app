@@ -39,9 +39,10 @@ const diaryCard = (d, today) => `<section class="blk mdiary"><div class="sech"><
 const trophyCard = list => `<section class="blk mtro"><div class="sech"><h3>${t('me.trophies')}</h3><span class="mono muted">${list.filter(x => x.done).length}/${list.length}</span></div>
   <div class="trs">${list.map(x => `<div class="tro${x.done ? ' on' : ''}">${hex(x.done, 'tx')}<span><b>${esc(x.title)}</b>${x.left ? `<span class="mono muted">${esc(x.left)}</span>` : ''}</span></div>`).join('')}</div></section>`;
 
-export const characterPage = ({ me, streak, season, how, needCheckin, diaryData, contacts, trophyList, ladState, today }) => `${head(me, streak, ladState)}
+export const characterPage = ({ me, streak, season, how, needCheckin, diaryData, contacts, trophyList, ladState, today, circle = '' }) => `${head(me, streak, ladState)}
   ${seasonCard(season)}
   ${howCard(how, needCheckin)}
+  ${circle}
   ${diaryCard(diaryData, today)}
   <section class="blk mlv">${contactTiles(contacts, t('me.levels'))}</section>
   ${trophyCard(trophyList)}`;

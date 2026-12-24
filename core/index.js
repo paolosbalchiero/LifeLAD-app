@@ -20,3 +20,4 @@ export * from './extras.js';
 export * from './ontrack.js';
 export * from './character.js';
 export * from './next.js';
+export * from './people.js';

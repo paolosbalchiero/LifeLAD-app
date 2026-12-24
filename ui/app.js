@@ -2,7 +2,9 @@ import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../s
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, postponeMission, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { missionsTop, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
+import { peopleIndex, personCard, peopleList } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
+import { personSheetHtml, peopleSection, circleSection } from './people.js';
 import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel } from './mappage.js';
 import { createMapView } from './mapview.js';
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
@@ -80,6 +82,7 @@ let mapQi = 0;
 let outAll = false;
 let placeOpen = null;
 let placeAll = false;
+let personAll = false, peopleAll = false;
 const photos = {};
 const photoAsked = new Set();
 const HOME_W = 3.2;
@@ -323,7 +326,7 @@ const paintMissions = today => {
   const ctx = rowCtx(today);
   document.getElementById('mtop').innerHTML = contactId
     ? contactPage(contactBoard(st, contactId, now), ctx, { showClosed, family: FAMILY[contactId] })
-    : missionsTop(missionsBoard(st, now), ctx, { stillOpen, lead: settleBox(toSettle(st), st.missions) });
+    : missionsTop(missionsBoard(st, now), ctx, { stillOpen, lead: settleBox(toSettle(st), st.missions) }) + peopleSection(peopleList({ missions: st.missions, network: store.all('network') }, today.day), { allOpen: peopleAll });
   if (!contactId) paintResults();
 };
 
@@ -663,7 +666,8 @@ const paintMe = today => {
   document.getElementById('body').innerHTML = characterPage({
     me: st.char.me, streak: streakInfo(st.log, today.day), season: seasonView(st, today.day), how: howAmI(st.days, today.day),
     needCheckin: needsCheckin(st.days, today.day), diaryData: diary(st.log, today.day), contacts: today.contacts,
-    trophyList: trophies(st, today.day), ladState: today.lad, today: today.day
+    trophyList: trophies(st, today.day), ladState: today.lad, today: today.day,
+    circle: circleSection(peopleList({ missions: st.missions, network: store.all('network') }, today.day))
   });
 };
 const openMe = () => {
@@ -739,6 +743,20 @@ const paintSheet = () => {
   const slot = document.getElementById('sheetSlot');
   if (!slot) return;
   const missions = store.all('missions');
+  if (placeOpen?.k === 'u') {
+    const c = personCard(placeOpen.id, { missions, log: store.all('log'), network: store.all('network') }, Date.now(), todayIso());
+    if (c) {
+      const old = slot.querySelector('.msheet');
+      const keep = old && old.dataset.id === placeOpen.id ? old.scrollTop : 0;
+      slot.innerHTML = personSheetHtml({ c, missions, ctx: rowCtx(current), all: personAll });
+      const box = slot.querySelector('.msheet');
+      box.dataset.id = placeOpen.id;
+      box.scrollTop = keep;
+      document.documentElement.classList.add('sheet-open');
+      return;
+    }
+    placeOpen = null;
+  }
   if (placeOpen) {
     const home = homeOf(store.all('places'));
     const p = placeOpen.k === 'p' ? store.all('places')[placeOpen.id] : null;
@@ -795,6 +813,13 @@ const openPlace = (k, id) => {
   else history.pushState({ sheet: id }, '');
   paintSheet();
   document.querySelector('.msheet')?.scrollTo(0, 0);
+};
+
+// Persone: dal nome (con gli alias) o dalla chiave della scheda.
+const openPerson = (name, key) => {
+  const k = key || peopleIndex(store.all('network'), store.all('missions')).resolve(name);
+  personAll = false;
+  openPlace('u', k);
 };
 
 const shutSheet = (fromHistory = false) => {
@@ -1107,6 +1132,9 @@ root.addEventListener('click', e => {
   else if (act === 'mapQnext') { mapQi += 1; const ex = explored(); if (ex?.unexplored.length) focusQuarter(ex.unexplored[mapQi % ex.unexplored.length].n); }
   else if (act === 'moreOut') { outAll = true; paint(); }
   else if (act === 'morePlace') { placeAll = true; paintSheet(); }
+  else if (act === 'person') openPerson(el.dataset.p, el.dataset.k);
+  else if (act === 'morePerson') { personAll = true; paintSheet(); }
+  else if (act === 'morePeople') { peopleAll = true; paint(); }
   else if (act === 'contactBack') { if (history.state?.contact) history.back(); else { contactId = null; paint(); } }
   else if (act === 'filter') { filters[el.dataset.f] = !filters[el.dataset.f]; resLimit = 30; paintSearch(); paintResults(); }
   else if (act === 'moreRes') { resLimit += 50; paintResults(); }
