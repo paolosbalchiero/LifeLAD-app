@@ -9,6 +9,7 @@ export const LAT0 = 45.4642;
 const KX = Math.cos(LAT0 * Math.PI / 180);
 import { haloCenter, HALO_KM } from './scoperte.js';
 export const project = (lon, lat) => [(lon - 9.19) * KX * 111.32, (LAT0 - lat) * 110.57];
+export const unproject = ([x, y]) => ({ lon: 9.19 + x / (KX * 111.32), lat: LAT0 - y / 110.57 });
 
 const bbox = f => {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -64,7 +65,7 @@ export const quarterAt = (quarters, pt) => quarters.find(q => inQuarter(q, pt)) 
 // tracks.json (Salute di Apple, personale): { giorno: [{t, a, min, km, p:[[lat, lon]…]}] }.
 // Contano le camminate e le corse fatte per lo più a Milano.
 const WALK = ['Walking', 'Running'], RIDE = ['Cycling'];
-const inMilan = ([la, lo]) => la > 45.38 && la < 45.54 && lo > 9.04 && lo < 9.29;
+export const inMilan = ([la, lo]) => la > 45.38 && la < 45.54 && lo > 9.04 && lo < 9.29;
 const milanTracks = (tracks, kinds) => {
   const out = [];
   for (const [d, list] of Object.entries(tracks || {})) {
@@ -139,7 +140,7 @@ export const mapPins = ({ places, missions, disc, catalog = [] }, day, nowMs, sh
     if (!p.lat || !p.lon) continue;
     const ty = placeType(p);
     if (!p.home && !on(ty.g)) continue;
-    out.push({ k: 'p', id: p.id, xy: project(p.lon, p.lat), c: placeContact(p), home: !!p.home });
+    out.push({ k: 'p', id: p.id, xy: project(p.lon, p.lat), c: placeContact(p), home: !!p.home, g: p.home ? '' : ty.g });
   }
   if (on('m')) {
     for (const m of Object.values(missions || {})) {
@@ -155,10 +156,10 @@ export const mapPins = ({ places, missions, disc, catalog = [] }, day, nowMs, sh
   return out.sort((a, b) => !!a.home - !!b.home);
 };
 
-// Da fare fuori: missioni aperte segnate "fuori" (non gli eventi, che stanno in Agenda); prima le ricercate e le scadenze.
-export const outsideMissions = ({ missions, log }, day, nowMs) => {
+// Da fare fuori: missioni aperte segnate "fuori" o con un posto che non è casa (non gli eventi, che stanno in Agenda); prima le ricercate e le scadenze.
+export const outsideMissions = ({ missions, log, places = {} }, day, nowMs) => {
   const w = new Set(wanted(missions, Object.values(log || {}).flatMap(d => d.entries || []), day).missions);
-  return Object.values(missions).filter(m => !isDone(m, day) && !restsToday(m, day) && m.type !== 'evento' && (m.ctx || []).includes('fuori'))
+  return Object.values(missions).filter(m => !isDone(m, day) && !restsToday(m, day) && m.type !== 'evento' && ((m.ctx || []).includes('fuori') || (places[m.placeId] && !places[m.placeId].home)))
     .map(m => ({ m, bl: isBlocked(m, missions, nowMs) }))
     .sort((a, b) => a.bl - b.bl || w.has(b.m.id) - w.has(a.m.id) || (a.m.due || '9').localeCompare(b.m.due || '9') || (a.m.createdAt || 0) - (b.m.createdAt || 0))
     .map(o => o.m.id);

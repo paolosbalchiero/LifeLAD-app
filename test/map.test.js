@@ -67,6 +67,9 @@ test('outside missions: open, not events, unblocked and wanted first', () => {
     f: { id: 'f', title: 'F', ctx: ['fuori'], status: 'done' }
   };
   assert.deepEqual(outsideMissions({ missions, log: {} }, DAY, NOW), ['b', 'a', 'e']);
+  // Un posto che non è casa vuol dire fuori, anche senza dirlo.
+  const placed = { ...missions, g: { id: 'g', title: 'G', placeId: 'bar', createdAt: 9 }, h: { id: 'h', title: 'H', placeId: 'casa' } };
+  assert.deepEqual(outsideMissions({ missions: placed, log: {}, places: { bar: { id: 'bar' }, casa: { id: 'casa', home: true } } }, DAY, NOW), ['b', 'a', 'g', 'e']);
 });
 
 test('place missions, links and walking time', () => {

@@ -72,7 +72,9 @@ const contextBlock = (m, v, places, missions) => {
   if (ppl.length) rows.push([t('sheet.with'), personChips(ppl)]);
   // Il posto si tocca e apre la sua scheda (review del 24/12).
   const where = [...(m.ctx || []).map(k => `<button class="chip pchip" data-act="ctxList" data-k="${esc(k)}">${esc(t(`ctx.${k}`))}</button>`),
-    ...(m.placeId && places[m.placeId] ? [`<button class="chip pchip" data-act="placeCard" data-id="${esc(m.placeId)}">${icon('casa', 'ic s13')}${esc(places[m.placeId].name)}</button>`] : m.place ? [`<a class="chip pchip" href="https://maps.apple.com/?q=${encodeURIComponent(m.place)}" target="_blank" rel="noopener">${esc(m.place)}</a>`] : [])];
+    ...(m.placeId && places[m.placeId] ? [`<button class="chip pchip" data-act="placeCard" data-id="${esc(m.placeId)}">${icon('casa', 'ic s13')}${esc(places[m.placeId].name)}</button>`] : m.place ? [`<a class="chip pchip" href="https://maps.apple.com/?q=${encodeURIComponent(m.place)}" target="_blank" rel="noopener">${esc(m.place)}</a>`] : []),
+    // Dove: si sceglie o si cambia da qui (docs/design.md, "Mappa: Esplora e Mezzi").
+    ...(v.done ? [] : [`<button class="chip pchip" data-act="edit" data-id="${esc(m.id)}" data-row="place" aria-label="${t('plus.r.place')}">${places[m.placeId] ? glyph.pen : glyph.pin}</button>`])];
   if (where.length) rows.push([t('sheet.where'), where.join('')]);
   if (v.story.name) rows.push([t('sheet.story'), `<button class="klink" data-act="storyToggle"><b>${esc(v.story.name)}</b> <span class="mono muted">${v.story.done}/${v.story.list.length}</span></button>`]);
   if (m.due) rows.push([t('sheet.due'), v.done ? dm(m.due) : `<button class="klink" data-act="move" data-id="${esc(m.id)}">${dm(m.due)}${m.due < v.day ? ` · <b class="late">${t('sheet.passed')}</b>` : ''}</button>`]);

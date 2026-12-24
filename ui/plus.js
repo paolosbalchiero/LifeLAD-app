@@ -112,7 +112,7 @@ const rowHtml = (key, label, value, editor, open) => `<div class="prow${open ? '
   <button class="prh" data-act="plusRow" data-row="${key}" aria-expanded="${open}"><span class="mono pl">${esc(label)}</span><span class="pval">${value}</span><span class="chev">${glyph.chev}</span></button>
   <div class="ped"><div class="pedi">${editor}</div></div></div>`;
 
-export const editHtml = (p, { missions, today, stories, xp }) => {
+export const editHtml = (p, { missions, today, stories, xp, places = {} }) => {
   const d = p.draft;
   const m = d.missionId && missions[d.missionId];
   const c = contactOf(d, missions);
@@ -144,6 +144,9 @@ export const editHtml = (p, { missions, today, stories, xp }) => {
   if (isNew && d.kind !== 'time') {
     rows.push(rowHtml('story', t('plus.r.story'), esc(d.story || '—'), `<input class="pinp" type="text" list="plusStories" data-f="story" value="${esc(d.story)}" autocomplete="off"><datalist id="plusStories">${stories.map(s => `<option value="${esc(s)}">`).join('')}</datalist>`, p.open === 'story'));
     rows.push(rowHtml('people', t('plus.r.people'), esc(d.people || '—'), `<input class="pinp" type="text" data-f="people" value="${esc(d.people)}" autocomplete="off">`, p.open === 'people'));
+    const at = places[d.placeId];
+    rows.push(rowHtml('place', t('plus.r.place'), esc(at ? (at.branch ? `${at.name} · ${at.branch}` : at.name) : '—'),
+      `<div class="pquick">${[['', '—'], ...Object.values(places).map(x => [x.id, x.branch ? `${x.name} · ${x.branch}` : x.name]).sort((a, b) => a[1].localeCompare(b[1]))].map(([v, l]) => `<button class="${(d.placeId || '') === v ? 'on' : ''}" data-act="plusSet" data-f="placeId" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>`, p.open === 'place'));
     rows.push(rowHtml('links', t('plus.r.links'), d.links?.length ? esc(d.links.map(l => l.t).join(', ')) : '—',
       `${(d.links || []).map((l, i) => `<div class="plink"><a href="${esc(l.u)}" target="_blank" rel="noopener">${esc(l.t)} ↗</a><button data-act="plusLinkDel" data-i="${i}" aria-label="${t('plus.remove')}">${glyph.close}</button></div>`).join('')}<input class="pinp" type="url" data-f="link" placeholder="https://…" autocomplete="off">`, p.open === 'links'));
   }

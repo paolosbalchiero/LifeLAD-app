@@ -128,3 +128,16 @@ test('edit a mission: fields and steps, undo restores', () => {
   const s3 = apply(apply(s, r.writes), undoWrites(s, r.undo));
   assert.equal(s3.missions.lav.title, 'Lavatrice dei bianchi e stenderli');
 });
+
+test('where: a mission gets its place, changes it, loses it; untouched documents stay the same', () => {
+  const s = base();
+  const id = Object.keys(s.missions)[0], d = draftFromMission(s.missions[id]);
+  assert.ok(!('placeId' in updateMission(s, id, d).writes[0].data));
+  const a = updateMission(s, id, { ...d, placeId: 'castello' }).writes[0].data;
+  assert.equal(a.placeId, 'castello');
+  const s2 = { ...s, missions: { ...s.missions, [id]: { ...a, id } } };
+  assert.equal(draftFromMission(s2.missions[id]).placeId, 'castello');
+  assert.equal(updateMission(s2, id, { ...draftFromMission(s2.missions[id]), placeId: '' }).writes[0].data.placeId, '');
+  const n = applyDraft(s, { ...emptyDraft(), title: 'Salvare Peach', placeId: 'castello' }, NOW, rand);
+  assert.equal(n.writes[0].data.placeId, 'castello');
+});

@@ -8,8 +8,10 @@ import { prepStreets, prepQuarters, milanWalks, milanRides, streetHeat, explorat
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
 import { openPicker, redraw } from './keep.js';
 import { createSheets, sheetOut, motionOk } from './sheets.js';
-import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel, catalogSheetHtml } from './mappage.js';
+import { mapSkeleton, mapSeg, mapLegend, mapButtons, exploreSheet, transitSheet, placeSheetHtml, discSheetHtml, pinLabel, catalogSheetHtml } from './mappage.js';
 import { createMapView } from './mapview.js';
+import { createMapSheet } from './mapsheet.js';
+import { prepTransit, pickKind, inMilan, unproject, isDone } from '../core/index.js';
 import { trophySheet, streakSheet, nightsSheet, quartersSheet, watchPick, energyHex, quarterName, NIGHT_FROM, NIGHT_TO, nightPos } from './detail.js';
 import { trophyView, monthView, dayLog, nightsView, parseHealth, mergeHealth, chooseNight, saveNight, saveEnergy, quarterDone, quarterMission, newQuarterMission, picksOf } from '../core/index.js';
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
@@ -81,11 +83,15 @@ let askTot = 0;
 // Mappa
 const MAPSHOW_KEY = 'lifelad.mapShow';
 let files = null;
-let mapView = null;
+let mapView = null, mapSheet = null;
 let mapBase = null;
 let mapBaseState = 'idle';
 let tracks = { state: 'idle', walks: null };
-let mapShow = JSON.parse(localStorage.getItem(MAPSHOW_KEY) || '{}');
+// Cosa si vede: mappa, tipi di posto accesi, strade (all, w, b, off). Le scelte di prima della v56 non valgono più.
+const MAP0 = { v: 2, mode: 'explore', kinds: 'all', trk: 'all' };
+let mapShow = (() => { try { const s = JSON.parse(localStorage.getItem(MAPSHOW_KEY)); return s?.v === 2 ? { ...MAP0, ...s } : { ...MAP0 }; } catch { return { ...MAP0 }; } })();
+const setShow = part => { mapShow = { ...mapShow, ...part }; localStorage.setItem(MAPSHOW_KEY, JSON.stringify(mapShow)); paint(); };
+let mapStop = null, mapLine = null;
 let mapSel = null;
 let mapFocus = null;
 let mapQi = 0;
@@ -491,8 +497,8 @@ const pickDay = d => {
 const loadMapBase = () => {
   if (mapBaseState !== 'idle') return;
   mapBaseState = 'loading';
-  Promise.all([fetch('./map/streets.json').then(r => r.json()), fetch('./map/map.json').then(r => r.json())])
-    .then(([st, mp]) => { mapBase = { streets: prepStreets(st), quarters: prepQuarters(mp) }; mapBaseState = 'ready'; exCache = null; paint(); })
+  Promise.all([fetch('./map/streets.json').then(r => r.json()), fetch('./map/map.json').then(r => r.json()), fetch('./map/transit.json').then(r => r.json()).catch(() => null)])
+    .then(([st, mp, tr]) => { mapBase = { streets: prepStreets(st), quarters: prepQuarters(mp), transit: tr && prepTransit(tr) }; mapBaseState = 'ready'; exCache = null; paint(); })
     .catch(() => { mapBaseState = 'fail'; const el = document.getElementById('mapLoad'); if (el) el.textContent = t('map.fail'); });
 };
 
@@ -501,7 +507,7 @@ const readTracks = raw => ({ state: 'ready', walks: milanWalks(raw), rides: mila
 const heatOf = kind => {
   if (!mapBase || tracks.state !== 'ready') return null;
   tracks.heat ??= streetHeat(mapBase.streets, tracks.walks, tracks.rides);
-  return tracks.heat[kind] || tracks.heat.all;
+  return tracks.heat[kind] || null;
 };
 
 const loadTracks = () => {
@@ -526,42 +532,75 @@ const explored = () => {
   return exCache;
 };
 
+// Da dove si parte e si contano i minuti: dove sei, se la posizione è accesa e sei a Milano, altrimenti casa.
+const herePt = () => geoState() === 'on' && geoPos && inMilan([geoPos.lat, geoPos.lon]) ? geoPos : null;
+const homePt = () => { const h = homeOf(store.all('places')); return h ? project(h.lon, h.lat) : [0, 0]; };
+const hereXy = () => { const p = herePt(); return p && project(p.lon, p.lat); };
+
 const paintMap = today => {
   const body = document.getElementById('body');
   if (body.dataset.k !== 'map') {
     body.dataset.k = 'map';
     body.innerHTML = mapSkeleton();
     mapView?.destroy();
-    mapView = createMapView(document.getElementById('mapW'), { onPick: pickPin, family: c => FAMILY[c] });
+    mapSheet?.destroy();
+    const wrap = document.getElementById('mapW');
+    mapView = createMapView(wrap, {
+      onPick: pickPin, onTransit: pickTransit,
+      insets: () => { const top = wrap.querySelector('.mleg:not([hidden])') || wrap.querySelector('.mseg'); return { top: top.offsetTop + top.offsetHeight, bottom: mapSheet?.peek || 0 }; }
+    });
+    mapSheet = createMapSheet(document.getElementById('mapSheet'), { onMove: h => { wrap.style.setProperty('--peek', `${h}px`); mapView?.refresh(); } });
     loadMapBase();
     loadTracks();
+    geoStart();
   }
   const st = { ...snapshot(), disc: store.all('disc'), catalog };
-  const now = Date.now();
-  const ex = explored();
-  const home = homeOf(st.places);
-  const allPins = mapPins(st, today.day, now);
-  const pins = mapPins(st, today.day, now, mapShow).map(p => ({ ...p, label: pinLabel(p, st) }));
+  const now = Date.now(), ex = explored(), home = homeOf(st.places), transit = mapShow.mode === 'transit';
+  const todo = {};
+  for (const m of Object.values(st.missions)) if (m.placeId && !isDone(m, today.day)) todo[m.placeId] = (todo[m.placeId] || 0) + 1;
+  const pins = mapPins(st, today.day, now).map(p => ({ ...p, label: pinLabel(p, st), n: p.k === 'p' && !p.home ? todo[p.id] || 0 : 0 }));
   for (const d of Object.values(st.disc)) loadPhoto(d.photo);
-  document.getElementById('mapSub').textContent = mapSub(ex);
-  document.getElementById('mapChips').innerHTML = mapChips(mapShow, { tracks: tracks.state === 'ready', hasMissions: allPins.some(p => p.k === 'm') });
-  document.getElementById('mapSide').innerHTML = mapSide({
-    ex, tracksState: tracks.state, out: outsideMissions(st, today.day, now), ctx: rowCtx(today), outAll,
-    qi: mapQi, disc: st.disc, home, photos,
-    geo: geoState(), progress: quarterProgress(catalog, st.disc)
-  });
+  document.getElementById('mapW').classList.toggle('mz', transit);
+  document.getElementById('mapSeg').innerHTML = mapSeg(mapShow.mode);
+  const leg = document.getElementById('mapLeg');
+  leg.hidden = transit;
+  leg.innerHTML = mapLegend(mapShow.kinds);
+  document.getElementById('mapRt').innerHTML = mapButtons({ mode: mapShow.mode, trk: mapShow.trk, tracks: tracks.state === 'ready', geo: !!herePt() });
+  const tr = mapBase?.transit || null;
+  document.getElementById('mapAttr').textContent = `© OpenStreetMap · Comune di Milano${transit && tr ? ` ${tr.date.split('-').reverse().map(Number).join('/')}` : ''}`;
+  const stop = tr && mapStop != null ? { ...tr.stops[mapStop], at: unproject(tr.stops[mapStop].p) } : null;
+  const { peek, side } = transit ? transitSheet({ tr, from: hereXy() || homePt(), stop, line: mapLine })
+    : exploreSheet({ out: outsideMissions(st, today.day, now), ctx: rowCtx(today), outAll, ex, qi: mapQi, disc: st.disc, catalog, from: herePt() || home, photos, progress: quarterProgress(catalog, st.disc) });
+  document.getElementById('mapPeek').innerHTML = peek;
+  document.getElementById('mapSide').innerHTML = side;
+  mapSheet.sync();
   if (!mapBase) return;
   document.getElementById('mapLoad').hidden = true;
-  const showTrk = mapShow.trk !== false;
-  const hp = home ? pins.find(p => p.home)?.xy : null;
+  const at = hereXy() || homePt();
   mapView.set({
-    ...mapBase, pins, sel: mapSel, focus: mapFocus,
-    heat: showTrk ? heatOf(mapShow.trkKind) : null, explored: showTrk && mapShow.trkKind !== 'b' ? ex?.touched : null
-  }, { cx: hp?.[0] ?? 0, cy: hp?.[1] ?? 0, w: HOME_W });
+    ...mapBase, mode: mapShow.mode, kinds: mapShow.kinds, pins, sel: mapSel, focus: mapFocus,
+    heat: mapShow.trk === 'off' ? null : heatOf(mapShow.trk), stop: transit && tr && mapStop != null ? tr.stops[mapStop] : null, line: transit ? mapLine : null,
+    home: home ? homePt() : null, me: hereXy()
+  }, { cx: at[0], cy: at[1], w: HOME_W });
+};
+
+// Mezzi: tocchi una fermata o una linea; fuori da tutto si torna alla mappa intera.
+const pickTransit = (hit, fromList = false) => {
+  mapStop = hit?.stop ? hit.stop.i : null;
+  mapLine = hit?.line != null && hit.line !== mapLine ? hit.line : null;
+  if (fromList) mapSheet?.set(false);
+  paint();
+  if (!mapView?.view || !mapBase?.transit) return;
+  if (hit?.stop) mapView.center(hit.stop.p, fromList ? Math.min(mapView.view.w, 1.5) : mapView.view.w);
+  else if (mapLine != null) {
+    const b = mapBase.transit.lines[mapLine].paths.map(o => o.b);
+    mapView.fit([Math.min(...b.map(o => o[0])), Math.min(...b.map(o => o[1])), Math.max(...b.map(o => o[2])), Math.max(...b.map(o => o[3]))]);
+  }
 };
 
 const pickPin = pin => {
   mapSel = pin ? { k: pin.k, id: pin.id } : null;
+  if (!pin) mapFocus = null;
   if (pin && mapView?.view) mapView.center(pin.xy);
   paint();
   if (!pin) return;
@@ -578,18 +617,36 @@ const pinFromList = (k, id) => {
 
 const focusQuarter = name => {
   mapFocus = name;
+  mapSheet?.set(false);
   const q = mapBase?.quarters.find(x => x.n === name);
   if (q && mapView?.view) mapView.center(q.c, 2.6);
   paint();
-  const w = document.getElementById('mapW');
-  if (w && w.getBoundingClientRect().top < 0) w.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+// Dove sono: accende la posizione la prima volta, poi ci torna.
+let geoWait = false;
+const goHere = () => {
+  const xy = hereXy();
+  if (xy) { mapView?.center(xy, Math.min(mapView.view.w, HOME_W)); return; }
+  if (geoPos && geoState() === 'on') { showToast(t('map.away')); return; }
+  geoWait = true;
+  geoEnable();
+};
+const geoMoved = () => {
+  if (tab !== 'map' || !mapView?.view) return;
+  const xy = hereXy();
+  if (geoWait && !xy) showToast(t('map.away'));
+  if (xy && (geoWait || !mapView.touched)) mapView.center(xy, HOME_W);
+  geoWait = false;
+  mapView.me(xy);
+  document.querySelector('[data-act="mhere"]')?.classList.toggle('here', !!xy);
 };
 
 // ---------- Il + e Modifica (tavola 10: anteprima A, la matita apre le righe B) ----------
 const plusCtx = () => {
   const missions = store.all('missions');
   const stories = [...new Set(Object.values(missions).map(m => m.story).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  return { missions, today: calendarDay(Date.now()), stories, xp: draftXp(snapshot(), plus.draft, Date.now()) };
+  return { missions, today: calendarDay(Date.now()), stories, places: store.all('places'), xp: draftXp(snapshot(), plus.draft, Date.now()) };
 };
 
 const reparse = () => {
@@ -629,12 +686,13 @@ const openPlus = (ctx = {}, label = '') => {
   document.getElementById('plusText')?.focus();
 };
 
-const openEdit = id => {
+const openEdit = (id, row = null) => {
   const m = store.all('missions')[id];
   if (!m) return;
-  plus = { text: '', ctx: {}, ctxLabel: '', draft: draftFromMission(m), candidates: [], view: 'edit', open: null, stepOpen: null, which: false, swap: false };
+  plus = { text: '', ctx: {}, ctxLabel: '', draft: draftFromMission(m), candidates: [], view: 'edit', open: row, stepOpen: null, which: false, swap: false };
   history.pushState({ plus: 1 }, '');
   paintPlus(true);
+  if (row) requestAnimationFrame(() => document.querySelector('.prow.open')?.scrollIntoView({ block: 'center' }));
 };
 
 const closePlus = (fromHistory = false) => {
@@ -1048,13 +1106,16 @@ const showOnMap = id => {
   const p = store.all('places')[id];
   if (p?.lat == null) return;
   leaveSheet();
+  mapStop = mapLine = null;
   if (tab !== 'map') goTab('map');
+  setShow({ mode: 'explore' });
+  mapSheet?.set(false);
   mapSel = { k: 'p', id };
   paint();
   window.scrollTo(0, 0);
   const xy = project(p.lon, p.lat);
   let n = 0;
-  const go = () => mapView?.view ? mapView.center(xy) : n++ < 40 && setTimeout(go, 100);
+  const go = () => mapView?.view ? mapView.center(xy, Math.min(mapView.view.w, 1.6)) : n++ < 40 && setTimeout(go, 100);
   go();
 };
 
@@ -1192,9 +1253,11 @@ const geoStart = () => {
   if (geoWatch != null || !navigator.geolocation || geoState() !== 'on') return;
   geoWatch = navigator.geolocation.watchPosition(p => {
     geoPos = { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy };
+    geoMoved();
     checkNear();
   }, e => {
     if (e.code === 1) { try { localStorage.setItem('lifelad.geo', 'off'); } catch {} geoStop(); showToast(t('sc.geoDenied')); paint(); }
+    geoWait = false;
   }, { enableHighAccuracy: true, maximumAge: 20000, timeout: 30000 });
 };
 const geoStop = () => { if (geoWatch != null) navigator.geolocation.clearWatch(geoWatch); geoWatch = null; };
@@ -1711,7 +1774,8 @@ setInterval(() => {
 
 const render = () => {
   mapView?.destroy();
-  mapView = null;
+  mapSheet?.destroy();
+  mapView = mapSheet = null;
   root.innerHTML = view === 'step' ? screens[`step${step}`]() : screens[view]();
   shownLad = null;
   paint();
@@ -1854,7 +1918,7 @@ root.addEventListener('click', e => {
   else if (act === 'plusQuick') { plusPick = false; paintPick(); openPlus({}); }
   else if (act === 'plusOpen') openPlus({ contact: el.dataset.c || null, day: el.dataset.day || null, story: el.dataset.story || '' }, el.dataset.label || '');
   else if (act === 'plusShut') closePlus();
-  else if (act === 'edit') openEdit(el.dataset.id || openId);
+  else if (act === 'edit') openEdit(el.dataset.id || openId, el.dataset.row);
   else if (plus && act === 'plusEdit') { plus.view = 'edit'; plus.which = false; plus.swap = true; const row = el.dataset.row || null; plus.open = null; paintPlus(); if (row) requestAnimationFrame(() => toggleRow('.prow', row, 'open')); }
   else if (plus && act === 'plusBack') { plus.view = 'preview'; plus.open = null; plus.swap = true; paintPlus(); }
   else if (plus && act === 'plusRow') toggleRow('.prow', el.dataset.row, 'open');
@@ -1870,22 +1934,21 @@ root.addEventListener('click', e => {
   else if (plus && act === 'stepMove') { const i = Number(el.dataset.i), j = i + Number(el.dataset.d), a = plus.draft.steps; if (a[j]) { [a[i], a[j]] = [a[j], a[i]]; plus.stepOpen = String(j); paintPlus(); } }
   else if (plus && act === 'stepDel') { plus.draft.steps.splice(Number(el.dataset.i), 1); plus.stepOpen = null; paintPlus(); }
   else if (plus && act === 'plusGo') doPlusGo();
-  else if (act === 'mz') { if (!mapView?.view) return; if (el.dataset.z === 'home') { const h = homeOf(store.all('places')); const xy = h && project(h.lon, h.lat); mapView.glide({ cx: xy?.[0] ?? 0, cy: xy?.[1] ?? 0, w: HOME_W }); } else mapView.zoom(el.dataset.z === 'in' ? 1 / 1.6 : 1.6); }
-  else if (act === 'mt') {
-    // La luce scelta si spegne toccandola di nuovo.
-    const k = el.dataset.k, same = mapShow.trk !== false && (mapShow.trkKind || 'all') === k;
-    mapShow = { ...mapShow, trk: !same, trkKind: k };
-    localStorage.setItem(MAPSHOW_KEY, JSON.stringify(mapShow));
-    paint();
-  }
-  else if (act === 'mf') { const k = el.dataset.k; mapShow = { ...mapShow, [k]: mapShow[k] === false }; localStorage.setItem(MAPSHOW_KEY, JSON.stringify(mapShow)); paint(); }
-  else if (act === 'pin') pinFromList(el.dataset.k, el.dataset.id);
+  else if (act === 'mhome') { const xy = homePt(); mapView?.view && mapView.center(xy, HOME_W); }
+  else if (act === 'mhere') goHere();
+  else if (act === 'mapSheet') mapSheet?.toggle();
+  else if (act === 'mapMode') { mapStop = mapLine = mapSel = null; setShow({ mode: el.dataset.k }); }
+  else if (act === 'mk') setShow({ kinds: pickKind(mapShow.kinds, el.dataset.k) });
+  else if (act === 'mshoe') setShow({ trk: { all: 'w', w: 'b', b: 'off', off: 'all' }[mapShow.trk] || 'all' });
+  else if (act === 'mline') pickTransit({ line: Number(el.dataset.i) }, true);
+  else if (act === 'mstop') pickTransit({ stop: mapBase.transit.stops[Number(el.dataset.i)] }, true);
+  else if (act === 'mnone') pickTransit(null);
+  else if (act === 'pin') { mapSheet?.set(false); pinFromList(el.dataset.k, el.dataset.id); }
   else if (act === 'mapQ') focusQuarter(el.dataset.q);
   else if (act === 'mapQnext') { mapQi += 1; const ex = explored(); if (ex?.unexplored.length) focusQuarter(ex.unexplored[mapQi % ex.unexplored.length].n); }
   else if (act === 'moreOut') { outAll = true; paint(); }
   else if (act === 'morePlace') { placeAll = true; paintSheet(); }
   else if (act === 'person') openPerson(el.dataset.p, el.dataset.k);
-  else if (act === 'geoOn') geoEnable();
   else if (act === 'toSec') document.getElementById(`sec-${el.dataset.sec}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   else if (act === 'placeCard') { placeAll = false; openPlace('p', el.dataset.id); }
   else if (act === 'morePerson') { personAll = true; paintSheet(); }
@@ -1911,6 +1974,7 @@ root.addEventListener('click', e => {
     localStorage.removeItem('lifelad.store');
     localStorage.removeItem(PIN_KEY);
     localStorage.removeItem(MAPSHOW_KEY);
+    mapShow = { ...MAP0 };
     plus = null;
     files?.clear();
     files = null;

@@ -14,8 +14,8 @@ const docs = name => readFileSync(join(dir, 'collezioni', `${name}.jsonl`), 'utf
 const read = () => execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { cwd: root, encoding: 'utf8' }).split('\n')
   .filter(f => /\.(m?js|json|html|css|md|webmanifest)$/.test(f) && existsSync(join(root, f)))
   .map(f => [f, readFileSync(join(root, f), 'utf8')]);
-// Le mappe sono dati OpenStreetMap di tutta Milano: nomi di vie e coordinate generali, non luoghi di qualcuno.
-const isCityMap = f => f === 'map/map.json' || f === 'map/streets.json';
+// Le mappe sono dati aperti di tutta Milano (OpenStreetMap, Comune): nomi di vie, fermate e coordinate generali, non luoghi di qualcuno.
+const isCityMap = f => ['map/map.json', 'map/streets.json', 'map/transit.json'].includes(f);
 const word = s => new RegExp(`(?<![\\p{L}\\d])${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`, 'u');
 // Parole comuni che sono anche nomi nei dati: nell'interfaccia hanno un altro significato.
 const COMMON = new Set(['Save', 'Action', 'Mamma', 'Papà', 'Studio', 'Casa', 'Palestra', 'Famiglia', 'sorella']);

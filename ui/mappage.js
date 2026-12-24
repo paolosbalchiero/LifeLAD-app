@@ -1,68 +1,97 @@
-// Schermata Mappa (tavola 8, B "Le tue strade" con "Da fare fuori" di A). Solo disegno: le azioni le fa app.js.
+// Schermata Mappa: Esplora e Mezzi, a tutto schermo col foglio (docs/design.md). Solo disegno: le azioni le fa app.js.
 import { personChips } from './people.js';
-import { FAMILY, PLACE_GROUPS, placeType, placeContact, placeLinks, fromHome } from '../core/index.js';
+import { FAMILY, PLACE_GROUPS, placeType, placeContact, placeLinks, fromHome, nearStops, stopsOf, footMin } from '../core/index.js';
+import { PLACE_ICONS, HOME_ICON, HERE_ICON, BIKE_ICON, pathSvg } from './placeicons.js';
+import { habitIcon } from './habicons.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
-import { esc, HEX, tag, tagTo } from './today.js';
+import { esc, HEX, tagTo } from './today.js';
 import { missionRow } from './missions.js';
 
 const loc = () => (lang() === 'it' ? 'it-IT' : 'en-GB');
 const km1 = km => km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1).replace('.', lang() === 'it' ? ',' : '.')} km`;
 const linkify = text => esc(text).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https?:\/\//, '').slice(0, 40)}</a>`);
 const hexIc = cls => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true"><path d="${HEX}"/></svg>`;
-export const FIRST_OUT = 4;
+const FIRST_OUT = 4;
 
 // Lo scheletro si disegna una volta sola: il canvas resta vivo tra un aggiornamento e l'altro.
-export const mapSkeleton = () => `<div class="mhead"><h1>${t('nav.map')}</h1><span class="mono muted" id="mapSub"></span></div>
-  <section class="mapw" id="mapW"><canvas aria-label="${t('map.aria')}" role="img"></canvas>
-    <div class="mzoom"><button data-act="mz" data-z="in" aria-label="${t('map.zoomIn')}">${glyph.plus}</button><button data-act="mz" data-z="out" aria-label="${t('map.zoomOut')}"><svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><button data-act="mz" data-z="home" aria-label="${t('map.home')}">${icon('casa', 'ic')}</button></div>
-    <span class="mattr mono">© OpenStreetMap · Comune di Milano</span>
+export const mapSkeleton = () => `<section class="mapw" id="mapW"><canvas aria-label="${t('map.aria')}" role="img"></canvas>
+    <div class="mseg" id="mapSeg"></div>
+    <div class="mleg" id="mapLeg" role="group" aria-label="${t('map.legend')}"></div>
+    <div class="mrt" id="mapRt"></div>
+    <span class="mattr mono" id="mapAttr"></span>
     <p class="mload mono" id="mapLoad">${t('map.loading')}</p></section>
-  <div class="mchips" id="mapChips"></div>
-  <div class="mside" id="mapSide"></div>`;
+  <section class="mpsheet" id="mapSheet"><button class="mpgrab" data-act="mapSheet" aria-label="${t('map.sheet')}" aria-expanded="false"><i></i></button>
+    <div class="mpin"><div id="mapPeek"></div><div class="mside" id="mapSide"></div></div></section>`;
 
-export const mapSub = ex => ex ? t('map.sub', { a: ex.touched.size, b: ex.total, k: Math.round(ex.km) }) : '';
+export const mapSeg = mode => ['explore', 'transit'].map(k => `<button class="${mode === k ? 'on' : ''}" data-act="mapMode" data-k="${k}" aria-pressed="${mode === k}">${t(`map.mode.${k}`)}</button>`).join('');
+export const mapLegend = kinds => [`<button class="mall${kinds === 'all' ? ' on' : ''}" data-act="mk" data-k="all" aria-pressed="${kinds === 'all'}">${t('map.all')}</button>`,
+  ...PLACE_GROUPS.map(g => { const on = kinds !== 'all' && kinds.includes(g); return `<button class="${on ? 'on' : ''}" data-act="mk" data-k="${g}" aria-pressed="${on}" aria-label="${esc(t(`map.g.${g}`))}">${pathSvg(PLACE_ICONS[g])}</button>`; })].join('');
+// Scarpa: tutte le strade, solo a piedi, solo in bici, nessuna.
+const shoe = trk => `<button class="${trk === 'off' ? 'off' : trk === 'all' ? '' : 'on'}" data-act="mshoe" aria-label="${esc(t(`map.trk.${trk}`))}">${trk === 'b' ? pathSvg(BIKE_ICON) : habitIcon('h-piedi')}</button>`;
+export const mapButtons = ({ mode, trk, tracks, geo }) => `${mode === 'explore' && tracks ? shoe(trk) : ''}<button class="${geo ? 'here' : ''}" data-act="mhere" aria-label="${t('map.here')}">${pathSvg(HERE_ICON)}</button><button data-act="mhome" aria-label="${t('map.home')}">${pathSvg(HOME_ICON)}</button>`;
 
-export const mapChips = (show, { tracks, hasMissions }) => {
-  const chip = (k, label) => `<button class="mchip${show[k] !== false ? ' on' : ''}" data-act="mf" data-k="${k}" aria-pressed="${show[k] !== false}">${esc(label)}</button>`;
-  const light = k => { const on = show.trk !== false && (show.trkKind || 'all') === k; return `<button class="mchip lit${on ? ' on' : ''}" data-act="mt" data-k="${k}" aria-pressed="${on}">${esc(t(`map.trk.${k}`))}</button>`; };
-  return [
-    tracks ? `<span class="mlit">${['all', 'w', 'b'].map(light).join('')}</span>` : '',
-    chip('d', t('map.f.d')),
-    hasMissions ? chip('m', t('map.f.m')) : '',
-    ...PLACE_GROUPS.map(g => chip(g, t(`map.g.${g}`)))
-  ].join('');
-};
-
-const exploreCard = (ex, state) => {
-  if (!ex) return `<section class="blk"><div class="xcard"><span class="mono muted">${state === 'none' ? t('map.noTracks') : t('map.tracksLoading')}</span></div></section>`;
-  const since = ex.since ? new Date(`${ex.since}T12:00:00Z`).toLocaleDateString(loc(), { month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
-  return `<section class="blk"><div class="xcard" data-act="det" data-k="quarters" role="button" tabindex="0">
-    <div class="xrow"><b class="xbig">${ex.touched.size}<span>/${ex.total}</span></b><span class="mono">${t('map.quarters')}</span></div>
-    <div class="qbar" aria-hidden="true"><i style="width:${(100 * ex.touched.size / Math.max(1, ex.total)).toFixed(1)}%"></i></div>
-    <span class="mono muted">${t('map.walked', { d: ex.days, k: Math.round(ex.km), s: since })}</span></div></section>`;
-};
-
-const outSection = (ids, ctx, all) => !ids.length ? '' : `<section class="blk mout"><div class="sech"><h3>${t('map.outside')}</h3><span class="mono muted">${ids.length}</span></div>
-  ${ids.slice(0, all ? ids.length : FIRST_OUT).map(id => missionRow(ctx.missions[id], ctx)).join('')}
-  ${!all && ids.length > FIRST_OUT ? `<button class="more" data-act="moreOut">${t('map.allN', { n: ids.length })}</button>` : ''}</section>`;
-
-const discoverSection = (ex, qi, todo, home) => {
-  const q = ex?.unexplored[qi % Math.max(1, ex.unexplored.length)];
-  if (!q && !todo.length) return '';
-  return `<div class="mdisc">
-    ${q ? `<div class="drow"><button class="dmain" data-act="mapQ" data-q="${esc(q.n)}"><span class="dx">${hexIc('qhx')}</span><span class="pc"><b>${esc(q.n)}</b><span class="mono muted">${t('map.never', { k: km1(q.km), m: q.min })}</span></span></button>${ex.unexplored.length > 1 ? `<button class="pill2" data-act="mapQnext">${t('map.another')}</button>` : ''}</div>` : ''}
-    ${todo.map(d => { const w = fromHome(home, d); return `<button class="drow dmain" data-act="pin" data-k="d" data-id="${esc(d.id)}"><span class="dx todo">?</span><span class="pc"><b>${esc(d.title)}</b><span class="mono muted">${[d.place, w ? `${km1(w.km)} · ${w.min}′` : ''].filter(Boolean).map(esc).join(' · ')}</span></span></button>`; }).join('')}</div>`;
-};
-
+// ---------- foglio di Esplora ----------
+const discRow = (it, w) => `<button class="mfind" data-act="pin" data-k="c" data-id="${esc(it.id)}"><i></i><span class="pc"><b>${esc(it.q || t('map.discovery'))}</b><span class="muted">${esc(it.hint || '')}</span></span>${w ? `<span class="mono muted">${w.min}′</span>` : ''}</button>`;
 const discCards = (done, photos) => !done.length ? '' : `<div class="mdone">
   ${done.map(d => `<button class="dcard" data-act="pin" data-k="d" data-id="${esc(d.id)}">${d.photo ? (photos[d.photo] ? `<img src="${photos[d.photo]}" alt="">` : '<span class="ph0"></span>') : `<span class="ph0 star">${glyph.star}</span>`}<span class="pc"><b>${esc(d.title || d.place)}</b><span class="mono muted">${esc(d.place || '')}</span></span></button>`).join('')}</div>`;
+const findSection = ({ disc, catalog, from, photos, progress }) => {
+  const list = Object.values(disc || {}), done = list.filter(d => !d.todo).sort((a, b) => (b.t || 0) - (a.t || 0));
+  const got = progress.reduce((a, q) => a + q.found, 0), total = progress.reduce((a, q) => a + q.total, 0);
+  const near = catalog.filter(it => !disc?.[`c-${it.id}`] && it.lat != null).map(it => ({ it, w: fromHome(from, it) })).sort((a, b) => (a.w?.km ?? 9e9) - (b.w?.km ?? 9e9)).slice(0, 3);
+  const todo = list.filter(d => d.todo);
+  if (!near.length && !todo.length && !done.length) return '';
+  return `<section class="blk msco"><div class="sech"><h3>${t('map.found')}</h3><span class="mono muted">${total ? `${got}/${total}` : done.length || ''}</span></div>
+    ${near.map(o => discRow(o.it, o.w)).join('')}
+    ${todo.map(d => { const w = fromHome(from, d); return `<button class="mfind" data-act="pin" data-k="d" data-id="${esc(d.id)}"><i></i><span class="pc"><b>${esc(d.title)}</b><span class="mono muted">${esc(d.place || '')}</span></span>${w ? `<span class="mono muted">${w.min}′</span>` : ''}</button>`; }).join('')}
+    ${discCards(done, photos)}
+    ${progress.length ? `<div class="scq">${progress.map(q => `<button class="scqr" data-act="mapQ" data-q="${esc(q.n)}"><span class="pc"><b>${esc(q.n)}</b><span class="mono muted">${q.found}/${q.total}</span></span><span class="scbar" aria-hidden="true"><i style="width:${Math.round(100 * q.found / q.total)}%"></i></span></button>`).join('')}</div>` : ''}</section>`;
+};
+const quarterSection = (ex, qi) => {
+  if (!ex) return '';
+  const q = ex.unexplored[qi % Math.max(1, ex.unexplored.length)];
+  return `<section class="blk"><div class="sech" data-act="det" data-k="quarters" role="button" tabindex="0"><h3>${t('map.quartersT')}</h3><span class="mono muted">${ex.touched.size}/${ex.total}</span></div>
+    <button class="qbar" data-act="det" data-k="quarters" aria-label="${t('map.quartersT')} ${ex.touched.size}/${ex.total}"><i style="width:${(100 * ex.touched.size / Math.max(1, ex.total)).toFixed(1)}%"></i></button>
+    ${q ? `<div class="drow"><button class="dmain" data-act="mapQ" data-q="${esc(q.n)}"><span class="dx">${hexIc('qhx')}</span><span class="pc"><b>${esc(q.n)}</b><span class="mono muted">${km1(q.km)} · ${q.min}′</span></span></button>${ex.unexplored.length > 1 ? `<button class="pill2" data-act="mapQnext">${t('map.another')}</button>` : ''}</div>` : ''}</section>`;
+};
+export const exploreSheet = ({ out, ctx, outAll, ex, qi, ...rest }) => {
+  const head = `<div class="sech mphead"><h3>${t('map.outside')}</h3><span class="mono muted">${out.length}</span></div>`;
+  const more = out.slice(1, outAll ? out.length : FIRST_OUT);
+  const quarters = quarterSection(ex, qi);
+  // Niente da fare fuori: davanti restano i quartieri.
+  return {
+    peek: out.length ? head + missionRow(ctx.missions[out[0]], ctx) : quarters,
+    side: `${more.length ? `<section class="blk mout">${more.map(id => missionRow(ctx.missions[id], ctx)).join('')}
+      ${!outAll && out.length > FIRST_OUT ? `<button class="more" data-act="moreOut">${t('map.allN', { n: out.length })}</button>` : ''}</section>` : ''}
+      ${findSection(rest)}${out.length ? quarters : ''}`
+  };
+};
 
-export const mapSide = ({ ex, tracksState, out, ctx, outAll, qi, disc, home, photos, geo, progress }) => {
-  const list = Object.values(disc || {});
-  return `${exploreCard(ex, tracksState)}
-  ${outSection(out, ctx, outAll)}
-  ${discoveries({ next: discoverSection(ex, qi, list.filter(d => d.todo), home), found: discCards(list.filter(d => !d.todo).sort((a, b) => (b.t || 0) - (a.t || 0)), photos), n: list.filter(d => !d.todo).length, geo, progress })}`;
+// ---------- foglio di Mezzi ----------
+const lineChip = (l, on = false) => `<button class="mln${l.k === 'M' ? ` m${l.num}` : ''}${on ? ' on' : ''}" data-act="mline" data-i="${l.i}" aria-pressed="${on}" aria-label="${esc(`${l.id} ${l.name}`)}">${esc(l.id)}</button>`;
+const chipsOf = (tr, s, on) => `<span class="mlns">${s.lines.map(i => lineChip(tr.lines[i], i === on)).join('')}</span>`;
+const stopRow = (tr, s, min) => `<div class="mstop"><button data-act="mstop" data-i="${s.i}"><b>${esc(s.n)}</b><span class="mono muted">${[s.x, min ? `${min}′` : ''].filter(Boolean).map(esc).join(' · ')}</span></button>${chipsOf(tr, s)}</div>`;
+const shutBtn = () => `<button class="iconbtn" data-act="mnone" aria-label="${t('close')}">${glyph.close}</button>`;
+export const transitSheet = ({ tr, from, stop, line }) => {
+  if (!tr) return { peek: '', side: '' };
+  const near = nearStops(tr, from, 7), all = `<section class="blk"><div class="mlns wrap">${[...tr.lines].map(l => lineChip(l, l.i === line)).join('')}</div></section>`;
+  if (stop) {
+    const u = `https://maps.apple.com/?ll=${stop.at.lat.toFixed(5)},${stop.at.lon.toFixed(5)}&q=${encodeURIComponent(stop.n)}`;
+    return {
+      peek: `<div class="mthead"><span class="pc"><b class="mbig">${esc(stop.n)}</b><span class="mono muted">${[stop.x, t('map.onFoot', { m: footMin(Math.hypot(stop.p[0] - from[0], stop.p[1] - from[1])) })].filter(Boolean).map(esc).join(' · ')}</span></span>${shutBtn()}</div>
+        <div class="mtrow">${chipsOf(tr, stop)}<a class="pill2 strong" href="${esc(u)}" target="_blank" rel="noopener">${t('map.maps')} ↗</a></div>`,
+      side: `<section class="blk">${near.filter(o => o.s.i !== stop.i).map(o => stopRow(tr, o.s, o.min)).join('')}</section>`
+    };
+  }
+  if (line != null) {
+    const l = tr.lines[line], list = stopsOf(tr, line);
+    return {
+      peek: `<div class="mthead"><span class="mln big${l.k === 'M' ? ` m${l.num}` : ' on'}">${esc(l.id)}</span><span class="pc"><b class="mbig s">${esc(l.name)}</b><span class="mono muted">${t('map.stopsN', { n: list.length })}</span></span>${shutBtn()}</div>`,
+      side: `<section class="blk">${list.map(s => stopRow(tr, { ...s, lines: s.lines.filter(i => i !== line) })).join('')}</section>`
+    };
+  }
+  const [first, ...others] = near;
+  return { peek: first ? stopRow(tr, first.s, first.min) : '', side: `<section class="blk">${others.map(o => stopRow(tr, o.s, o.min)).join('')}</section>${all}` };
 };
 
 // Scheda di un posto: quanto è lontano a piedi, come arrivarci, orari, cosa prendo, con chi, missioni, indicazioni.
@@ -115,19 +144,6 @@ export const discSheetHtml = ({ d, home, photo }) => {
 };
 
 export const pinLabel = (pin, { places, missions }) => pin.k === 'p' ? places[pin.id]?.name : pin.k === 'm' ? missions[pin.id]?.title : '';
-
-// ---------- Scoperte di Milano (grill-me del 24/12) ----------
-// Nella Mappa: accendi la posizione (resta sul telefono), poi i quartieri da completare.
-// Una sezione sola (24/12): dove andare, cosa hai trovato, i quartieri da completare.
-const discoveries = ({ next, found, n, geo, progress }) => {
-  const got = progress.reduce((a, q) => a + q.found, 0), total = progress.reduce((a, q) => a + q.total, 0);
-  if (!next && !found && !total) return '';
-  return `<section class="blk msco"><div class="sech"><h3>${t('map.found')}</h3>${total ? `<span class="mono muted">${t('sc.count', { a: got, b: total })}</span>` : n ? `<span class="mono muted">${n}</span>` : ''}</div>
-    ${next}${found}
-    ${total ? `${geo === 'on' ? '' : `<div class="scgeo"><button class="pill2 strong" data-act="geoOn">${t('sc.geoBtn')}</button></div>`}
-    <div class="scq">${progress.map(q => `<button class="scqr" data-act="mapQ" data-q="${esc(q.n)}"><span class="pc"><b>${esc(q.n)}</b><span class="mono muted">${t('sc.count', { a: q.found, b: q.total })}</span></span><span class="scbar" aria-hidden="true"><i style="width:${Math.round(100 * q.found / q.total)}%"></i></span></button>`).join('')}</div>` : ''}
-  </section>`;
-};
 
 // Scheda di una scoperta da trovare: quartiere e indizio, e la prova con la foto.
 export const catalogSheetHtml = (it, { near = false, busy = false } = {}) => `<div class="veil msheet-veil" data-act="shut"><div class="msheet psheet scsheet" role="dialog" aria-modal="true" aria-label="${esc(t('sc.toFind'))}" data-act="noop">
