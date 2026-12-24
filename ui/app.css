@@ -889,3 +889,10 @@ html.idk-open, html.idk-open body { overflow: hidden; }
 .thens { display: flex; flex-direction: column; gap: 4px; }
 .thens .why { color: var(--secondary-ink); }
 @media (prefers-reduced-motion: reduce) { .dlrows, .dlh .chev { transition: none; } }
+/* Poi (grill-me del 24/12): sotto il titolo il prossimo passo, da spuntare. */
+.trow { align-items: start; padding: 6px 0; }
+.trow .mbar { align-self: stretch; }
+.trow .play { align-self: center; }
+.nstep { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13.5px; line-height: 1.3; color: var(--secondary-ink); }
+.nstep .tick { position: relative; width: 28px; height: 28px; border-width: 1.5px; color: var(--ink); }
+.nstep .tick::after { content: ''; position: absolute; inset: -8px; }

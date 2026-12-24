@@ -239,7 +239,7 @@ const paint = () => {
   $('status').textContent = st.state === 'ready' && !st.pending ? '' : t(`status.${st.state}`) + (st.pending ? ' · ' + t('pending', { n: st.pending }) : '');
   $('day').textContent = dayTitle(todayIso());
   if (!loaded) return;
-  const today = buildToday({ ...snapshot(), nowMs: Date.now(), pin: getPin() });
+  const today = buildToday({ ...snapshot(), days: store.all('days'), nowMs: Date.now(), pin: getPin() });
   current = today;
   paintedMinute = Math.floor(Date.now() / 60000);
   // Ricercato (regole §10): tornando a 0 stelle il Lad lo dice.
@@ -256,7 +256,7 @@ const paint = () => {
     const days = store.all('days');
     const showCk = needsCheckin(days, today.day) || ckForce;
     if (showCk && !ck) { const tg = sleepTarget(store.all('char').me); ck = { bed: minToHm(tg.bed), wake: null, energy: null, mood: null, more: false }; }
-    $('body').innerHTML = `<div class="colnow">${showCk ? checkinCard(ck, { sleepH: sleepHours(ck.bed, ck.wake), watch: false }) : ''}${waitStrips(waits, missions, now)}${nowM ? nowCard(nowM, { day: today.day, timer: today.timer }) : idkCard(idk, missions)}</div>
+    $('body').innerHTML = `<div class="colnow">${showCk ? checkinCard(ck, { sleepH: sleepHours(ck.bed, ck.wake), watch: false }) : ''}${waitStrips(waits, missions, now)}${nowM ? nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) : idkCard(idk, missions)}</div>
     <div class="colday">${thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
@@ -1134,6 +1134,7 @@ const appBusy = () => Boolean(plus || openId || moveId || entryOpen || placeOpen
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+    if (!reg) return;
     swReg = reg;
     const check = () => reg.update().catch(() => {});
     setInterval(() => { if (document.visibilityState === 'visible') check(); }, UPDATE_MS);

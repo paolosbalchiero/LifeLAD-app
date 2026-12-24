@@ -1,5 +1,5 @@
 // Home "Oggi" (docs/design.md, tavola 4, alternativa D): solo disegno, nessuna scrittura.
-import { FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle } from '../core/index.js';
+import { FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 
@@ -51,12 +51,12 @@ const stepBlock = m => {
   </div>`;
 };
 
-export const nowCard = (m, { day, timer }) => {
+export const nowCard = (m, { day, timer, why = null, missions = {} }) => {
   if (!m) return `<div class="now empty"><b>${t('nothingNow')}</b></div>`;
   const c = missionContact(m);
   const running = timer && timer.missionId === m.id;
   return `<article class="now fam-${FAMILY[c]}" aria-label="${t('now')}" data-act="open" data-id="${esc(m.id)}">
-    <div class="row1">${tag(c)}<span class="mono">${esc(whenLabel(m, day))}</span></div>
+    <div class="row1">${tag(c)}<span class="mono">${esc(whenLabel(m, day) || reasonLabel(why, missions))}</span></div>
     <h2 class="ntitle">${esc(m.title)}</h2>
     ${metaLine(m)}
     ${stepBlock(m)}
@@ -173,8 +173,19 @@ export const dayLine = (line, missions, day, open) => {
   </section>`;
 };
 
-// Poi: le 3 dopo Adesso, col motivo e la combo se agganciate.
+// Il motivo di una proposta (grill-me del 24/12): perché sta lì, in piccolo.
+export const reasonLabel = (why, missions) => {
+  if (!why) return '';
+  if (why.kind === 'before') { const ev = missions[why.event]; return ev?.when ? t('nx.before', { t: ev.when.slice(11, 16) }) : ''; }
+  if (why.kind === 'off') return why.day ? t('nx.off', { d: dm(why.day) }) : '';
+  return t(`nx.${why.kind}`);
+};
+
+// Poi: 3 righe con il motivo (e l'aggancio ad Adesso con la combo), il titolo e il prossimo passo da spuntare.
 export const thenSection = (then, missions) => !then.length ? '' : `<section class="thens"><div class="sech"><h3>${t('then')}</h3></div>
   ${then.map(x => { const m = missions[x.id]; if (!m) return ''; const c = missionContact(m);
-    const why = x.kind === 'chain' && x.link ? linkWhy(x.link) : x.kind === 'queue' ? t('fromClaude') : '';
-    return `<div class="mrow fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mbar"></span><span class="mc">${why || x.combo ? `<span class="mono why">${esc(why)}${x.combo ? ` <span class="combo">+${comboXp(x.combo)} ${t('combo')}</span>` : ''}</span>` : ''}<b>${esc(m.title)}</b>${metaLine(m)}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${esc(t('startThis', { v: m.title }))}">${glyph.play}</button></div>`; }).join('')}</section>`;
+    const why = [reasonLabel(x.why, missions), x.link ? linkWhy(x.link) : ''].filter(Boolean).join(' · ');
+    const st = nextStep(m);
+    return `<div class="mrow trow fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mbar"></span><span class="mc">${why || x.combo ? `<span class="mono why">${esc(why)}${x.combo ? ` <span class="combo">+${comboXp(x.combo)} ${t('combo')}</span>` : ''}</span>` : ''}<b>${esc(m.title)}</b>${st
+      ? `<span class="nstep"><button class="tick" data-act="step" data-id="${esc(m.id)}" data-i="${st.i}" aria-label="${esc(t('stepDone'))}"></button><span>${esc(st.t)}${st.min ? `<span class="mono"> · ${st.min} min</span>` : ''}</span></span>`
+      : metaLine(m)}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${esc(t('startThis', { v: m.title }))}">${glyph.play}</button></div>`; }).join('')}</section>`;

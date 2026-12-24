@@ -9,6 +9,7 @@ import { planDay, linker, RULES } from './planner.js';
 import { closeXp, timerXp, contactLevels, missionContact, START_XP, RUSH_XP, RUSH_WINDOW_MIN, LAD_CONTACTS } from './rules.js';
 import { comboXp, COMBO_WINDOW_MIN } from './xp.js';
 import { offTrack } from './ontrack.js';
+import { rankNext, pickThen } from './next.js';
 
 const MIN = 60000;
 export const THEN_N = 3;
@@ -22,8 +23,8 @@ const strip = ({ id, ...data }) => data;
 const usable = (m, missions, day, nowMs) => m && !isDone(m, day) && !isBlocked(m, missions, nowMs) && !isWaiting(m);
 
 // Adesso: la missione col timer, poi quella appena toccata su questo dispositivo (pin), poi la coda scritta
-// da Claude per oggi, poi il primo blocco della giornata proposta.
-export const pickNow = ({ missions, game = {}, day, nowMs, plan = [], pin = null }) => {
+// da Claude per oggi, poi la prima della gerarchia (core/next.js; senza, il primo blocco della giornata proposta).
+export const pickNow = ({ missions, game = {}, day, nowMs, plan = [], pin = null, ranked = null }) => {
   const timer = game.timer;
   if (timer?.active && timer.missionId && missions[timer.missionId] && !isDone(missions[timer.missionId], day)) {
     return { id: timer.missionId, source: 'timer' };
@@ -34,11 +35,12 @@ export const pickNow = ({ missions, game = {}, day, nowMs, plan = [], pin = null
   const queue = game.queue?.day === day ? (game.queue.ids || []) : [];
   const q = queue.find(id => usable(missions[id], missions, day, nowMs));
   if (q) return { id: q, source: 'queue' };
+  if (ranked) return ranked[0] ? { id: ranked[0].id, source: 'next', level: ranked[0].level, why: ranked[0].why } : null;
   const first = plan.filter(i => i.kind === 'main' && i.id).sort((a, b) => a.start - b.start)[0];
   return first ? { id: first.id, source: 'planner', start: first.start } : null;
 };
 
-export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, nowMs, pin = null, rules = RULES }) => {
+export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, days = {}, nowMs, pin = null, rules = RULES }) => {
   const day = gameDay(nowMs);
   const planDayId = calendarDay(nowMs);
   const nowMin = minuteOfDay(nowMs);
@@ -57,7 +59,17 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
     hintsDone: game.hints?.day === day ? game.hints.done || [] : [],
     rules
   });
-  const now = pickNow({ missions, game, day, nowMs, plan, pin });
+  // Ricercato (regole §10): impegni saltati e scadute senza data nuova.
+  const off = offTrack({ missions, log, game }, day, nowMs);
+  // Gerarchia di Adesso e Poi (grill-me del 24/12, core/next.js).
+  const ranked = rankNext({
+    missions, day, calDay: planDayId, nowMs, nowMin, offIds: off.missions,
+    mainId: game.plan?.day === day ? game.plan.missionId || '' : '',
+    weekStoryId: weeks[weekStart(day)]?.story || '',
+    energy: Number(days[day]?.energy) || null,
+    exclude: timer?.missionId ? [timer.missionId] : []
+  });
+  const now = pickNow({ missions, game, day, nowMs, plan, pin, ranked });
   const queue = game.queue?.day === day
     ? (game.queue.ids || []).filter(id => id !== now?.id && usable(missions[id], missions, day, nowMs))
     : [];
@@ -76,16 +88,9 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
     if (c && !isDone(m, day)) openBy[c] += 1;
   }
   const levels = contactLevels(entries);
-  // Ricercato (regole §10): impegni saltati e scadute senza data nuova.
-  const off = offTrack({ missions, log, game }, day, nowMs);
   // Oggi definitivo: niente orario inventato. Poi = coda di Claude, poi l'ordine del planner (con le agganciate), 3 righe.
-  const then = [];
-  for (const id of queue) if (then.length < THEN_N && id !== now?.id) then.push({ id, kind: 'queue' });
-  for (const i of [...plan].sort((x, y) => x.start - y.start)) {
-    if (then.length >= THEN_N) break;
-    if (!i.id || !['main', 'chain'].includes(i.kind) || i.id === now?.id || then.some(x => x.id === i.id)) continue;
-    then.push({ id: i.id, kind: i.kind, link: i.link || null, combo: i.combo || 0 });
-  }
+  // Poi = coda di Claude, poi la gerarchia (agganciate ad Adesso solo per spareggiare), 3 righe.
+  const then = pickThen({ ranked, missions, now, queue, places, rules });
   // La linea del giorno: impegni di oggi con l'ora, scadenze di oggi e domani.
   const tomorrow = addDays(day, 1);
   const line = {
