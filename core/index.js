@@ -27,3 +27,5 @@ export * from './phase.js';
 export * from './sun.js';
 export * from './swipe.js';
 export * from './hive.js';
+export * from './health.js';
+export * from './details.js';

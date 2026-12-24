@@ -68,8 +68,8 @@ const storyFace = (s, i) => s
   : `<span class="tpg tnone">${HEX_EMPTY}</span>`;
 
 const PANEL = {
-  xp: d => `<span class="tph"><b>${d.xp} XP</b><span class="tfl"><span class="mono">${t('tl.best', { n: d.best })}</span>${FLAME}<b>${d.streak}</b></span></span>
-    <span class="tweek" aria-hidden="true">${d.weekDays.map(w => `<svg viewBox="0 0 24 24" class="${w.active ? 'on' : w.future ? 'fu' : ''}"><path d="${HEX}"/></svg>`).join('')}</span>
+  xp: d => `<span class="tph"><b>${d.xp} XP</b><button class="tfl" data-act="det" data-k="streak"><span class="mono">${t('tl.best', { n: d.best })}</span>${FLAME}<b>${d.streak}</b></button></span>
+    <button class="tweek" data-act="det" data-k="streak" aria-label="Streak">${d.weekDays.map(w => `<svg viewBox="0 0 24 24" class="${w.active ? 'on' : w.future ? 'fu' : ''}"><path d="${HEX}"/></svg>`).join('')}</button>
     <span class="tpr">${pct(d.closed === 1 ? t('tl.closedOne') : t('tl.closed', { n: d.closed }))}${pct(`${d.timerMin}′`)}${pct(t('tl.avg', { n: d.xpAvg }))}</span>`,
   me: d => `<span class="tph"><b>Milano ${d.meteo.temp}°</b></span>
     <span class="tpr">${pct(`↑${d.meteo.max}°`)}${pct(`↓${d.meteo.min}°`)}${d.meteo.rain != null ? pct(t('tl.rain', { n: d.meteo.rain })) : ''}</span>
@@ -89,7 +89,7 @@ export const tilePanel = (d, open, enter = false) => {
   const ix = ['xp', 'me', 'bo', 'sy'].indexOf(open);
   const fam = { xp: 'musica', me: 'making', bo: 'cura', sy: d.stories.find(x => x.name === d.storyName)?.fam }[open];
   if (ix < 0 || !fam || (open === 'me' && !d.meteo) || (open === 'bo' && d.sleepH == null)) return '';
-  return `<div class="tpanel fam-${fam}${enter ? ' tpin' : ''}" id="tpanel" style="--tx:${12.5 + 25 * ix}%">${PANEL[open](d)}</div>`;
+  return `<div class="tpanel fam-${fam}${enter ? ' tpin' : ''}" id="tpanel" style="--tx:${12.5 + 25 * ix}%">${PANEL[open](d)}${open === 'bo' ? `<button class="tcover" data-act="det" data-k="nights" data-id="${d.day}" aria-label="${t('dt.nights')}"></button>` : ''}</div>`;
 };
 
 export const tilesStrip = (d, { open = null, bump = new Set(), loading = false } = {}) => {

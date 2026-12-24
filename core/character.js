@@ -111,7 +111,7 @@ export const diary = (log, day, nDays = 14) => {
 export const trophies = ({ log, missions }, day) => {
   const entries = flattenLog(log || {});
   const closes = entries.filter(e => e.kind === 'mission');
-  const best = bestStreak(activeDays(entries));
+  const best = bestStreak(activeDays(entries)), cur = currentStreak(activeDays(entries), day);
   const studioH = Math.floor(entries.filter(e => e.kind === 'time' && entryContact(e.contact) === 'studio').reduce((s, e) => s + (e.mins || 0), 0) / 60);
   const lv = Math.max(...Object.values(contactLevels(entries)).map(x => x.level));
   const boss = closes.some(e => missions[e.missionId]?.boss);
@@ -121,8 +121,8 @@ export const trophies = ({ log, missions }, day) => {
   return [
     t('first', 'Prima missione', closes.length > 0, 'chiudi una missione'),
     t('boss', 'Primo boss', boss, 'chiudi un boss'),
-    t('streak7', 'In serie', best >= 7, `${best}/7 giorni di fila`),
-    t('streak30', 'Inarrestabile', best >= 30, `${best}/30 giorni di fila`),
+    t('streak7', 'In serie', best >= 7, `${cur}/7 giorni di fila`),
+    t('streak30', 'Inarrestabile', best >= 30, `${cur}/30 giorni di fila`),
     t('studio', 'Topo da studio', studioH >= 10, `${studioH}/10 ore col timer in Studio`),
     t('lv5', 'Livello 5', lv >= 5, `livello ${lv}/5 nel contatto migliore`),
     t('fifty', 'Cinquanta', closes.length >= 50, `${closes.length}/50 missioni`),

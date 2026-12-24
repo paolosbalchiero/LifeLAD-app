@@ -1,10 +1,10 @@
 // Righe trascinabili come su iOS (grill-me del 24/12): a sinistra Fatta, Sposta, Altro (fino in fondo: Fatta),
-// a destra il timer. La riga si sposta, le caselle stanno in un vassoio accanto: il disegno delle righe non cambia.
+// a destra entra nella giornata di oggi (o ne esce). La riga si sposta, le caselle stanno in un vassoio accanto: il disegno delle righe non cambia.
 const ROWS = '.mrow[data-id], .arow[data-id], .srow[data-id]';
 const CELL = 64;        // larghezza di una casella
 const AXIS = 10;        // quanto muoversi prima di capire se si scorre la pagina o si trascina la riga
 const FULL = 0.6;       // parte della riga da superare perché valga Fatta
-const START = 88;       // quanto trascinare a destra per avviare il timer
+const START = 88;       // quanto trascinare a destra perché la missione vada in oggi
 const EDGE = 24;        // a destra non si parte dal bordo: lì l'iPhone torna indietro
 const EASE = 'transform .24s cubic-bezier(.2, .9, .3, 1), width .24s cubic-bezier(.2, .9, .3, 1)';
 
@@ -14,7 +14,8 @@ const ICON = {
   move: svg('<path d="M4 12h14M12.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
   more: svg('<circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/>'),
   reopen: svg('<path d="M9 5 4.5 9.5 9 14M5 9.5h9a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
-  start: svg('<path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7Z"/>')
+  pickin: svg('<path d="M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75Z"/><path d="M12 7.8v8.4M7.8 12h8.4" fill="none" stroke="var(--k)" stroke-width="2.6" stroke-linecap="round"/>'),
+  unpick: svg('<path d="M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75Z"/><path d="M7.8 12h8.4" fill="none" stroke="var(--k)" stroke-width="2.6" stroke-linecap="round"/>')
 };
 
 export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe, onIdle }) => {
@@ -57,7 +58,7 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
     if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
     const tray = document.createElement('div');
     tray.className = `swtray ${side === 'left' ? 'sw-l' : 'sw-r'} ${[...row.classList].find(c => c.startsWith('fam-')) || ''}`;
-    const names = side === 'left' ? acts.left : ['start'];
+    const names = side === 'left' ? acts.left : [acts.right];
     tray.innerHTML = names.map(n => `<button class="swc sw-${n}" data-sw="${n}" aria-label="${label(n)}">${ICON[n]}</button>`).join('');
     const top = row.offsetTop, h = row.offsetHeight;
     Object.assign(tray.style, { top: `${top}px`, height: `${h}px`, width: '0px' });
@@ -72,7 +73,7 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
   const expand = () => {
     const x = s, opts = optionsFor(x.id);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    x.acts = { left: opts.map(o => o.name), full: null, start: false };
+    x.acts = { left: opts.map(o => o.name), full: null, right: null };
     x.span = Math.min(opts.reduce((n, o) => n + o.width, 0) + 6, x.w);
     x.tray.classList.add('sw-grow');
     place(-x.span, !still);
@@ -85,7 +86,7 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
 
   const fire = (name, { row, id }) => {
     if (name === 'move') { expand(); return; }
-    close(name === 'pick' || name === 'more');
+    close(['pick', 'more', 'pickin', 'unpick'].includes(name));
     act(name, id, row);
   };
 
@@ -95,7 +96,7 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
     if (!s.on) {
       if (Math.abs(mx) < AXIS && Math.abs(my) < AXIS) return;
       const side = mx < 0 ? 'left' : 'right';
-      const ok = Math.abs(mx) > Math.abs(my) * 1.2 && (s.open || (side === 'left' ? s.acts.left.length : s.acts.start && s.x > EDGE));
+      const ok = Math.abs(mx) > Math.abs(my) * 1.2 && (s.open || (side === 'left' ? s.acts.left.length : s.acts.right && s.x > EDGE));
       if (!ok) { detach(); if (s.open) s.finger = false; else s = null; return; }
       if (!s.open) build(side);
       s.on = true;
@@ -124,7 +125,7 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
     s.on = false;
     if (e.type === 'touchcancel') { close(); return; }
     if (s.side === 'right') {
-      if (s.dx >= START) fire('start', s); else close();
+      if (s.dx >= START) fire(s.acts.right, s); else close();
       return;
     }
     if (s.tray.classList.contains('sw-full')) {

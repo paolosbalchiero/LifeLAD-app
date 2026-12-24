@@ -36,7 +36,7 @@ export const mapChips = (show, { tracks, hasMissions }) => {
 const exploreCard = (ex, state) => {
   if (!ex) return `<section class="blk"><div class="xcard"><span class="mono muted">${state === 'none' ? t('map.noTracks') : t('map.tracksLoading')}</span></div></section>`;
   const since = ex.since ? new Date(`${ex.since}T12:00:00Z`).toLocaleDateString(loc(), { month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
-  return `<section class="blk"><div class="xcard">
+  return `<section class="blk"><div class="xcard" data-act="det" data-k="quarters" role="button" tabindex="0">
     <div class="xrow"><b class="xbig">${ex.touched.size}<span>/${ex.total}</span></b><span class="mono">${t('map.quarters')}</span></div>
     <div class="qbar" aria-hidden="true"><i style="width:${(100 * ex.touched.size / Math.max(1, ex.total)).toFixed(1)}%"></i></div>
     <span class="mono muted">${t('map.walked', { d: ex.days, k: Math.round(ex.km), s: since })}</span></div></section>`;

@@ -9,7 +9,7 @@ import { planDay, linker, RULES } from './planner.js';
 import { closeXp, timerXp, contactLevels, missionContact, START_XP, RUSH_XP, RUSH_WINDOW_MIN, LAD_CONTACTS } from './rules.js';
 import { comboXp, COMBO_WINDOW_MIN } from './xp.js';
 import { offTrack } from './ontrack.js';
-import { rankNext, pickThen, reachable } from './next.js';
+import { rankNext, pickThen, reachable, dailyStories, mustDo, LEVEL } from './next.js';
 import { isLater } from './phase.js';
 
 const MIN = 60000;
@@ -36,12 +36,16 @@ export const pickNow = ({ missions, game = {}, day, nowMs, plan = [], pin = null
   const queue = game.queue?.day === day ? (game.queue.ids || []) : [];
   const q = queue.find(id => usable(missions[id], missions, day, nowMs));
   if (q) return { id: q, source: 'queue' };
+  // Prima il dovuto, poi le pescate di oggi (scorri a destra), poi il resto della gerarchia.
+  const picks = game.picks?.day === day ? game.picks.ids || [] : [];
+  const p = !(ranked?.[0]?.level <= LEVEL.daily) && picks.find(id => usable(missions[id], missions, day, nowMs));
+  if (p) return { id: p, source: 'pick' };
   if (ranked) return ranked[0] ? { id: ranked[0].id, source: 'next', level: ranked[0].level, why: ranked[0].why } : null;
   const first = plan.filter(i => i.kind === 'main' && i.id).sort((a, b) => a.start - b.start)[0];
   return first ? { id: first.id, source: 'planner', start: first.start } : null;
 };
 
-export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, days = {}, nowMs, pin = null, rules = RULES }) => {
+export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, days = {}, seasons = {}, nowMs, pin = null, rules = RULES }) => {
   const day = gameDay(nowMs);
   const lineMin = t => minuteOfDay(t) + (calendarDay(t) > day ? 1440 : 0);
   const planDayId = calendarDay(nowMs);
@@ -69,7 +73,8 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
     mainId: game.plan?.day === day ? game.plan.missionId || '' : '',
     weekStoryId: weeks[weekStart(day)]?.story || '',
     energy: Number(days[day]?.energy) || null,
-    exclude: timer?.missionId ? [timer.missionId] : []
+    exclude: timer?.missionId ? [timer.missionId] : [],
+    dailyStories: dailyStories({ seasons, missions, log }, day)
   });
   const now = pickNow({ missions, game, day, nowMs, plan, pin, ranked });
   const queue = game.queue?.day === day
@@ -93,6 +98,12 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
   // Oggi definitivo: niente orario inventato. Poi = coda di Claude, poi l'ordine del planner (con le agganciate), 3 righe.
   // Poi = coda di Claude, poi la gerarchia (agganciate ad Adesso solo per spareggiare), 3 righe.
   const then = pickThen({ ranked, missions, now, queue, places, rules });
+  // Con almeno una pescata Claude mette solo il dovuto, il resto della giornata è quello che hai scelto tu.
+  const picks = (game.picks?.day === day ? game.picks.ids || [] : [])
+    .filter(id => missions[id] && !isDone(missions[id], day) && !missions[id].dropped && !isLater(missions[id], nowMs));
+  const taken = [now?.id, ...picks];
+  const must = !picks.length ? [] : [...queue.filter(id => !taken.includes(id)).map(id => ({ id, kind: 'queue', level: 0, why: { kind: 'queue' }, link: null })),
+    ...mustDo({ ranked, missions, day, skip: [...taken, ...queue] }).map(r => ({ ...r, kind: 'main', link: null }))];
   // La linea del giorno: impegni di oggi con l'ora, scadenze di oggi e domani.
   const tomorrow = addDays(day, 1);
   const line = {
@@ -108,7 +119,7 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
     night: (() => { const d = days?.[day] || {}; const hm = v => /^\d{1,2}:\d{2}$/.test(v || '') ? Number(v.split(':')[0]) * 60 + Number(v.split(':')[1]) : null; const w = hm(d.wake); return w != null ? { wake: w, bed: hm(d.bed) } : null; })()
   };
   return {
-    day, planDayId, nowMin, now, nowBlock, queue, items, timer, then, line, ranked,
+    day, planDayId, nowMin, now, nowBlock, queue, items, timer, then, must, picks, line, ranked,
     wanted: off, urgent: w, activeToday,
     lad: ladState({ activeToday, stars: off.stars }),
     contacts: LAD_CONTACTS.map(c => ({ id: c, ...levels[c], open: openBy[c] }))
@@ -298,6 +309,9 @@ export const undoWrites = (state, undoIn) => {
   if (undo.timer !== undefined && undo.timer !== null) writes.push({ coll: 'game', id: 'timer', op: 'set', data: undo.timer, message: 'Timer ripristinato' });
   if (undo.game && 'queue' in undo.game) {
     writes.push(undo.game.queue ? { coll: 'game', id: 'queue', op: 'set', data: undo.game.queue, message: 'Coda ripristinata' } : { coll: 'game', id: 'queue', op: 'delete', message: 'Coda ripristinata' });
+  }
+  if (undo.game && 'picks' in undo.game) {
+    writes.push(undo.game.picks ? { coll: 'game', id: 'picks', op: 'set', data: undo.game.picks, message: 'Oggi ripristinato' } : { coll: 'game', id: 'picks', op: 'delete', message: 'Oggi ripristinato' });
   }
   return writes;
 };

@@ -80,23 +80,26 @@ export const milanWalks = tracks => {
 };
 
 // Quartieri attraversati: un punto ogni 4 basta (i punti di Salute sono fitti).
-export const exploration = (walks, quarters, home) => {
-  const touched = new Set();
+// `gone`: quartieri dove Pol è andato chiudendo la loro missione, prima che arrivi la camminata.
+export const exploration = (walks, quarters, home, gone = []) => {
+  const touched = new Set(), byDay = {};
+  const mark = (n, d) => { touched.add(n); (byDay[n] ??= new Set()).add(d); };
   for (const w of walks) {
     let last = null;
     for (let i = 0; i < w.f.length; i += 8) {
       const pt = [w.f[i], w.f[i + 1]];
-      if (last && inQuarter(last, pt)) continue;
+      if (last && inQuarter(last, pt)) continue; // stesso quartiere del punto prima
       const q = quarterAt(quarters, pt);
-      if (q) { touched.add(q.n); last = q; }
+      if (q) { mark(q.n, w.d); last = q; }
     }
   }
+  for (const n of gone) if (quarters.some(q => q.n === n)) { touched.add(n); byDay[n] ??= new Set([n]); }
   const hp = home ? project(home.lon, home.lat) : [0, 0];
   const unexplored = quarters.filter(q => !touched.has(q.n))
     .map(q => { const km = Math.hypot(q.c[0] - hp[0], q.c[1] - hp[1]); return { n: q.n, c: q.c, km, min: walkMinutes(km) }; })
     .sort((a, b) => a.km - b.km);
   return {
-    touched, total: quarters.length, unexplored,
+    touched, visits: Object.fromEntries(Object.entries(byDay).map(([n, s]) => [n, s.size])), total: quarters.length, unexplored,
     km: walks.reduce((s, w) => s + w.km, 0),
     days: new Set(walks.map(w => w.d)).size,
     since: walks[0]?.d || null

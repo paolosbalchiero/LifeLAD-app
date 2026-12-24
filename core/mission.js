@@ -48,7 +48,7 @@ export const missionView = (state, id, nowMs, opts = {}) => {
   const done = isDone(m, day);
   const w = wanted(missions, flattenLog(log), day);
   const linked = done ? [] : linkedFor(state, m, day, opts);
-  const queue = game.queue?.day === day ? game.queue.ids || [] : [];
+  const queue = game.picks?.day === day ? game.picks.ids || [] : [];
   return {
     id, day, done,
     blocked: done ? null : blockReason(m, missions, nowMs),
@@ -90,21 +90,6 @@ export const reopenMission = (state, id, nowMs) => {
     writes,
     summary: { kind: 'reopen', xp: -removed.reduce((s, e) => s + (e.xp || 0), 0) },
     undo: { missions: { [id]: strip(m) }, restore: last ? { day: last.day, entries: removed } : null }
-  };
-};
-
-// Metti in coda / togli dalla coda (game/queue di oggi; una coda di un altro giorno riparte vuota).
-export const toggleQueue = (state, id, nowMs) => {
-  const day = gameDay(nowMs);
-  const q = state.game?.queue;
-  const ids = q?.day === day ? [...(q.ids || [])] : [];
-  const inQ = ids.includes(id);
-  const next = inQ ? ids.filter(x => x !== id) : [...ids, id];
-  const title = state.missions[id]?.title ?? id;
-  return {
-    writes: [{ coll: 'game', id: 'queue', data: { day, ids: next }, message: `${inQ ? 'Tolta dalla coda' : 'In coda'}: ${title}` }],
-    summary: { kind: 'queue', inQueue: !inQ },
-    undo: { game: { queue: q ? strip(q) : null } }
   };
 };
 

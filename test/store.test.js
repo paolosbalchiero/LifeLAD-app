@@ -125,3 +125,25 @@ test('ogni commit dice da quale versione dell\'app arriva', async () => {
   await s.set('missions', 'v', { title: 'V' }, 'Nuova: V');
   assert.equal(gh.state.commits.at(-1).message, 'Nuova: V\n\nApp: lifelad-v99');
 });
+
+test('una scrittura partita mentre la sincronizzazione scarica non sparisce dallo schermo', async () => {
+  const gh = fakeGitHub(seed());
+  const s = make(gh);
+  await s.load();
+  gh.remoteWrite(L, gh.state.files[L].replace('"entries":[]', '"entries":[1]'), 'Claude');
+  gh.remoteWrite(M, gh.state.files[M].replace('"Uno"', '"Uno bis"'), 'Claude');
+  // GitHub risponde con la copia di prima, ma la risposta arriva dopo la scrittura.
+  const real = gh.getFile, gate = {};
+  gate.wait = new Promise(k => { gate.open = k; });
+  let slow = true;
+  gh.changedFiles = async () => [M];
+  gh.getFile = async p => { const r = await real(p); if (slow && p === M) { slow = false; await gate.wait; } return r; };
+  const syncing = s.sync();
+  await new Promise(k => setTimeout(k));
+  await s.set('missions', 'c', { title: 'Tre' }, 'Nuova: Tre');
+  gate.open();
+  await syncing;
+  assert.equal(s.doc('missions/c').title, 'Tre');
+  assert.equal(s.doc('missions/a').title, 'Uno bis');
+  assert.equal(s.status.pending, 0);
+});

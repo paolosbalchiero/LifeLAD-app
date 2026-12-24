@@ -10,13 +10,15 @@ import { openPicker, redraw } from './keep.js';
 import { createSheets, sheetOut, motionOk } from './sheets.js';
 import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel, catalogSheetHtml } from './mappage.js';
 import { createMapView } from './mapview.js';
+import { trophySheet, streakSheet, nightsSheet, quartersSheet, watchPick, energyHex, quarterName, NIGHT_FROM, NIGHT_TO, nightPos } from './detail.js';
+import { trophyView, monthView, dayLog, nightsView, parseHealth, mergeHealth, chooseNight, saveNight, saveEnergy, quarterDone, quarterMission, newQuarterMission, picksOf } from '../core/index.js';
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
 import { streakInfo, seasonView, howAmI, needsCheckin, saveCheckin, diary, trophies, editEntry, sleepHours, sleepTarget, minToHm } from '../core/index.js';
 import { characterPage, checkinCard, entrySheet } from './character.js';
-import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, toggleQueue, unlockMission } from '../core/index.js';
+import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { APP_VERSION } from './version.js';
 import { createPull } from './pull.js';
@@ -120,10 +122,11 @@ const daysLeft = () => config?.expires ? Math.ceil((Date.parse(`${config.expires
 const startStore = () => {
   const [owner, repo] = config.repo.split('/');
   const github = createGitHub({ owner, repo, token: config.token });
+  health = { github, busy: false };
   files = createPrivateFiles({ github, storage: localStorage });
   store = createStore({ github, storage: localStorage, collections: COLLECTIONS, version: APP_VERSION });
   store.subscribe(() => paint());
-  const loaded = store.load();
+  const loaded = store.load().then(r => { pullHealth(); return r; });
   loadCatalog();
   return loaded;
 };
@@ -132,7 +135,7 @@ const scheduleSync = () => {
   clearInterval(syncTimer);
   syncTimer = setInterval(() => { if (document.visibilityState === 'visible') store?.sync(); }, SYNC_MS);
 };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { store?.sync(); refreshMeteo(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Promise.resolve(store?.sync()).then(healthBack); refreshMeteo(); } });
 
 const progressRow = n => `<div class="progress" aria-hidden="true">${[1, 2, 3].map(i =>
   `<svg viewBox="0 0 24 24" class="${i < n ? 'done' : i === n ? 'now' : 'todo'}"><path d="M12 2 20.7 7v10L12 22 3.3 17V7Z"/></svg>`).join('')}</div>`;
@@ -195,6 +198,7 @@ const screens = {
     <button class="plusfab" data-act="plusOpen" aria-label="${t('plus.open')}">${glyph.plus}</button>
     <div id="daySlot"></div>
     <div id="pickSlot"></div>
+    <div id="detSlot"></div>
     <div id="sheetSlot"></div>
     <div id="askSlot"></div>
     <div id="plusSlot"></div>
@@ -258,10 +262,10 @@ const ladHtml = (size, today) => {
   return { key: `${state}|${fam}|${celebrate?.at ?? ''}|${lang()}`, html: lad({ state, family: fam, anim, size, label: 'Lad' }) };
 };
 
-let swipe = null, paintLater = false;
+let swipe = null, paintLater = false, detail = null, nightDrag = false, health = null;
 const paint = () => {
   if (view !== 'home' || !store) return;
-  if (swipe?.busy() || tileScroll || tileTouch || openPicker()) { paintLater = true; return; }
+  if (swipe?.busy() || tileScroll || tileTouch || nightDrag || openPicker()) { paintLater = true; return; }
   const st = store.status;
   const $ = id => document.getElementById(id);
   if (!$('body')) return;
@@ -280,7 +284,7 @@ const paint = () => {
   $('status').textContent = st.state === 'ready' && !st.pending ? '' : t(`status.${st.state}`) + (st.pending ? ' · ' + t('pending', { n: st.pending }) : '');
   $('day').textContent = dayTitle(todayIso());
   if (!loaded) return;
-  const today = buildToday({ ...snapshot(), days: store.all('days'), nowMs: Date.now(), pin: getPin() });
+  const today = buildToday({ ...snapshot(), days: store.all('days'), seasons: store.all('seasons'), nowMs: Date.now(), pin: getPin() });
   current = today;
   paintedMinute = Math.floor(Date.now() / 60000);
   // Ricercato (regole §10): tornando a 0 stelle il Lad lo dice.
@@ -300,10 +304,12 @@ const paint = () => {
     const days = store.all('days');
     // Check-in (review del 24/12): solo dopo le 8, in una riga sotto Adesso che si apre toccandola.
     const showCk = (needsCheckin(days, today.day) && new Date(now).getHours() >= 8) || ckForce;
+    const askNight = days[today.day]?.watch;
     if (showCk && !ck) { const tg = sleepTarget(store.all('char').me); ck = { bed: minToHm(tg.bed), wake: null, energy: null, mood: null, more: false }; }
-    const ckHtml = !showCk ? '' : (ck.open || ckForce) ? checkinCard(ck, { sleepH: sleepHours(ck.bed, ck.wake), watch: false }) : checkinRow();
-    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${waitStrips(waits, missions, now)}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}${ckHtml}</div>
-    <div class="colday">${thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
+    const ckHtml = !showCk ? '' : (ck.open || ckForce) ? checkinCard(ck, { sleepH: sleepHours(ck.bed, ck.wake), watch: false }) : '';
+    const nightTop = askNight || (showCk && !ckHtml) ? nightRow(today.day, days[today.day] || {}) : '';
+    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${nightTop}${waitStrips(waits, missions, now)}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}${ckHtml}</div>
+    <div class="colday">${today.picks.length ? thenSection(today.must, missions, { title: t('mustDo'), day: today.day }) + thenSection(today.picks.filter(id => id !== today.now?.id).map(id => ({ id })), missions, { title: t('picked'), n: today.picks.length, hours: true }) : thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
     tilesReady();
@@ -317,6 +323,7 @@ const paint = () => {
   paintIdk();
   paintOff(today);
   paintEntry();
+  paintDetail();
   const small = ladHtml(64, today);
   if (small.key !== shownLad) {
     $('ladSlot').innerHTML = small.html;
@@ -503,10 +510,11 @@ const loadPhoto = name => {
   files.get(`programma/${name}`).then(blob => { if (blob) { photos[name] = URL.createObjectURL(blob); paint(); } }).catch(() => photoAsked.delete(name));
 };
 
-let exCache = null;
+let exCache = null, exKey = '';
 const explored = () => {
   if (!mapBase || tracks.state !== 'ready') return null;
-  if (!exCache) exCache = exploration(tracks.walks, mapBase.quarters, homeOf(store.all('places')));
+  const gone = quarterDone(store.all('missions')), key = gone.join('|');
+  if (!exCache || exKey !== key) { exCache = exploration(tracks.walks, mapBase.quarters, homeOf(store.all('places')), gone); exKey = key; }
   return exCache;
 };
 
@@ -775,7 +783,161 @@ const doHabit = hid => {
   showToast(r.summary.full && !r.summary.xp ? t('o.habitFull') : t('o.habitDone', { xp: r.summary.xp, v: r.summary.label }), r.undo);
 };
 
-const checkinRow = () => `<section class="ckin ckrow"><button class="ckopen" data-act="ckExpand"><svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg><b>${t('me.ckTitle')}</b>${glyph.chev}</button><button class="ckx" data-act="ckSkip" aria-label="${t('me.ckSkip')}" title="${t('me.ckSkip')}">${glyph.close}</button></section>`;
+// La notte in cima a Oggi alla prima apertura (Pol, 24/12): prima "Richiedi dati sonno", poi gli orari arrivati e l'energia.
+// La freccia apre il check-in a mano; se Watch e Pol sono molto diversi si sceglie qui.
+const MOON = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>';
+const nightRow = (day, x) => {
+  const skip = `<button class="ckx" data-act="ckSkip" aria-label="${t('me.ckSkip')}" title="${t('me.ckSkip')}">${glyph.close}</button>`;
+  if (x.watch) return `<section class="ckin nrow"><div class="ckh"><b>${t('me.ckTitle')}</b></div>${watchPick(day, x.watch, x)}</section>`;
+  if (x.bed && x.wake) return `<section class="ckin nrow"><div class="ckh"><button class="ckopen" data-act="det" data-k="nights" data-id="${day}">${MOON}<b>${x.bed} → ${x.wake}</b></button>${skip}</div>${energyHex(day, x.energy)}</section>`;
+  return `<section class="ckin ckrow"><button class="ckopen" data-act="healthAsk">${MOON}<b>${t(health?.busy ? 'checking' : 'dt.ask')}</b></button><button class="ckx ckhand" data-act="ckExpand" aria-label="${t('me.ckTitle')}">${glyph.pen}</button>${skip}</section>`;
+};
+
+// ---------- Salute ----------
+// Il Comando rapido scrive in dati/salute; qui si legge l'ultimo file (ognuno porta gli ultimi giorni) e si riempiono i giorni.
+const HEALTH_DIR = 'dati/salute', HEALTH_KEY = 'lifelad.health', HEALTH_ASK = 'lifelad.healthAsk';
+const HEALTH_URL = 'shortcuts://run-shortcut?name=LifeLAD%20Salute';
+const pullHealth = async () => {
+  const h = health;
+  if (!h || store?.status.state !== 'ready') return false;
+  try {
+    const names = Object.keys(await h.github.listDir(HEALTH_DIR)).filter(n => n.endsWith('.txt')).sort();
+    const last = names.at(-1);
+    if (!last || last === localStorage.getItem(HEALTH_KEY) || h !== health) return false;
+    const { text } = await h.github.getFile(last);
+    const writes = mergeHealth(store.all('days'), parseHealth(text), todayIso());
+    applyWrites(writes);
+    localStorage.setItem(HEALTH_KEY, last);
+    return true;
+  } catch { return false; } // cartella non ancora creata, o senza rete: si riprova alla prossima apertura
+};
+const askHealth = () => {
+  localStorage.setItem(HEALTH_ASK, String(Date.now()));
+  location.href = HEALTH_URL;
+};
+// Tornando dal Comando rapido si aspetta il file per una quarantina di secondi; altrimenti un'occhiata sola.
+const healthBack = async () => {
+  if (!health || health.busy) return;
+  const asked = Date.now() - Number(localStorage.getItem(HEALTH_ASK) || 0) < 5 * 60000;
+  if (!asked) { pullHealth(); return; }
+  localStorage.removeItem(HEALTH_ASK);
+  health.busy = true;
+  paint();
+  let ok = false;
+  for (let i = 0; i < 14 && !ok; i++) { ok = await pullHealth(); if (!ok) await new Promise(r => setTimeout(r, 3000)); }
+  health.busy = false;
+  paint();
+  showToast(t(ok ? 'dt.got' : 'dt.none'));
+};
+
+// ---------- Dettagli: trofeo, streak, notti, quartieri (grill-me del 24/12) ----------
+let detailSeen = null;
+const paintDetail = (slide = 0) => {
+  const slot = document.getElementById('detSlot');
+  if (!slot) return;
+  if (!detail) { if (slot.innerHTML) slot.innerHTML = ''; detailSeen = null; return; }
+  if (nightDrag) return;
+  const st = snapshot(), day = current?.day || todayIso(), enter = detailSeen !== `${detail.k}|${detail.id}`;
+  let html = '';
+  if (detail.k === 'trophy') { const v = trophyView(st, day, detail.id, current?.ranked || []); if (v) html = trophySheet(v, enter); }
+  else if (detail.k === 'streak') {
+    const s = streakInfo(st.log, day);
+    html = streakSheet({ month: monthView(st.log, day, detail.ym || day.slice(0, 7)), current: s.current, best: s.best, sel: detail.day || null, detail: detail.day ? dayLog(st.log, detail.day) : null, missions: st.missions }, slide);
+  } else if (detail.k === 'nights') html = nightsSheet(nightsView(store.all('days'), day, store.all('char').me), detail.day || day);
+  else {
+    const m = detail.q && quarterMission(st.missions, detail.q) || null, ex = explored();
+    const cur = detail.q || ex?.unexplored[0]?.n, mq = m || (cur && quarterMission(st.missions, cur));
+    html = quartersSheet({ ex, quarters: mapBase?.quarters, sel: detail.q, picked: mq && picksOf(st.game, day).includes(mq.id), fresh: detail.fresh });
+  }
+  if (!html) { closeDetail(); return; }
+  const old = slot.querySelector('.msheet'), keep = old?.scrollTop || 0;
+  const veil = slot.querySelector('.det-veil');
+  // Il velo resta lo stesso, cambia solo il foglio: così non rientra a ogni tocco.
+  if (veil) { const tmp = document.createElement('div'); tmp.innerHTML = html; old.className = tmp.querySelector('.msheet').className; old.innerHTML = tmp.querySelector('.msheet').innerHTML; old.scrollTop = keep; }
+  else slot.innerHTML = html;
+  detailSeen = `${detail.k}|${detail.id}`;
+};
+const openDetail = (k, id = null) => {
+  const had = !!detail;
+  detail = { k, id: k === 'trophy' ? id : null, day: k === 'nights' ? id : null, ym: null, q: null };
+  if (k === 'quarters') { loadMapBase(); loadTracks(); }
+  if (!had) history.pushState({ det: 1 }, '');
+  paintDetail();
+};
+const closeDetail = (fromHistory = false) => {
+  if (!detail) return;
+  detail = null;
+  paintDetail();
+  if (!fromHistory && history.state?.det) { skipPop = true; history.back(); }
+};
+const moveMonth = n => {
+  const day = current?.day || todayIso(), m = monthView(store.all('log'), day, detail.ym || day.slice(0, 7));
+  if (n < 0 ? !m.prev : !m.next) return;
+  const d = new Date(`${m.ym}-15T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  detail.ym = d.toISOString().slice(0, 7);
+  detail.day = null;
+  paintDetail(n);
+};
+const runDay = fn => { const r = fn({ days: store.all('days') }); if (r) { ck = null; applyWrites(r.writes); } };
+// Scorrendo di lato sul mese si cambia mese.
+let calX = null;
+root.addEventListener('touchstart', e => { calX = e.target.closest('#detCal') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+root.addEventListener('touchend', e => {
+  if (!calX || !detail) return;
+  const dx = e.changedTouches[0].clientX - calX.x, dy = e.changedTouches[0].clientY - calX.y;
+  calX = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) moveMonth(dx < 0 ? 1 : -1);
+}, { passive: true });
+// I due capi della notte: a scatti di 5 minuti, si salva quando si alza il dito.
+root.addEventListener('pointerdown', e => {
+  const el = document.getElementById('ntBar');
+  if (!el || !el.contains(e.target)) return;
+  const day = el.closest('.dop').dataset.day, r = el.getBoundingClientRect();
+  const at = { bed: nightPos(el.dataset.bed), wake: nightPos(el.dataset.wake) };
+  const min = { bed: NIGHT_FROM + at.bed / 100 * (NIGHT_TO - NIGHT_FROM), wake: NIGHT_FROM + at.wake / 100 * (NIGHT_TO - NIGHT_FROM) };
+  const of = x => NIGHT_FROM + Math.max(0, Math.min(1, (x - r.left) / r.width)) * (NIGHT_TO - NIGHT_FROM);
+  const k = Math.abs(of(e.clientX) - min.bed) <= Math.abs(of(e.clientX) - min.wake) ? 'bed' : 'wake';
+  const off = Math.abs(of(e.clientX) - min[k]) < 60 ? min[k] - of(e.clientX) : 0; // preso dal bordo del tondo non salta
+  nightDrag = true;
+  el.setPointerCapture(e.pointerId);
+  let moved = false;
+  const set = ev => {
+    let v = Math.round((of(ev.clientX) + off) / 5) * 5;
+    v = k === 'bed' ? Math.min(v, min.wake - 30) : Math.max(v, min.bed + 30);
+    v = Math.max(NIGHT_FROM, Math.min(NIGHT_TO, v));
+    if (v === min[k]) return;
+    min[k] = v;
+    moved = true;
+    el.closest('.dop').classList.remove('ghost');
+    const p = x => 100 * (x - NIGHT_FROM) / (NIGHT_TO - NIGHT_FROM), a = p(min.bed), b = p(min.wake);
+    const u = el.querySelector('u');
+    u.style.left = `${a}%`; u.style.width = `${b - a}%`;
+    el.querySelector('[data-k=bed]').style.left = document.getElementById('ntBed').style.left = `${a}%`;
+    el.querySelector('[data-k=wake]').style.left = document.getElementById('ntWake').style.left = `${b}%`;
+    document.getElementById('ntBed').textContent = minToHm(min.bed);
+    document.getElementById('ntWake').textContent = minToHm(min.wake);
+    document.getElementById('ntH').textContent = `${(Math.round((min.wake - min.bed) / 6) / 10).toLocaleString(t('tl.loc'))} h`;
+  };
+  el.onpointermove = set;
+  el.onpointerup = el.onpointercancel = ev => {
+    el.onpointermove = el.onpointerup = el.onpointercancel = null;
+    nightDrag = false;
+    if (ev.type === 'pointerup' && moved) runDay(s => saveNight(s, day, { bed: minToHm(min.bed), wake: minToHm(min.wake) }));
+    else paintDetail();
+    if (paintLater) { paintLater = false; paint(); }
+  };
+});
+// Un quartiere mai visto: crea la missione di andarci, già tra le pescate di oggi. Ritoccando si toglie.
+const doQuarter = name => {
+  const st = snapshot(), had = quarterMission(st.missions, name);
+  if (had) { doPick(had.id); return; }
+  const un = explored()?.unexplored.find(q => q.n === name), now = Date.now();
+  const n = newQuarterMission(name, t('dt.go', { q: quarterName(name) }), un?.min || 60, now);
+  const r = togglePick({ ...st, missions: { ...st.missions, [n.id]: { id: n.id, ...n.data } } }, n.id, now);
+  applyWrites([{ coll: 'missions', id: n.id, data: n.data, message: `Nuova: ${n.data.title}` }, ...r.writes]);
+  showToast(t('queued'), { missions: { [n.id]: null }, game: r.undo.game });
+};
 
 // ---------- Personaggio (grill-me del 22/12) ----------
 const paintMe = today => {
@@ -1097,7 +1259,7 @@ const tilesHtml = today => {
     xp, xpAvg, closed: entries.filter(e => e.kind === 'mission').length, timerMin: entries.filter(e => e.kind === 'time').reduce((a, e) => a + (e.mins || 0), 0),
     streak: sk.current, best: sk.best, weekDays: sk.week, meteo: meteoFresh(meteo),
     sleepH: sleepH != null && !Number.isNaN(sleepH) ? sleepH : null, steps: dd.steps != null ? Number(dd.steps) : null, energy: dd.energy != null ? Number(dd.energy) : null,
-    bed: dd.bed || null, wake: dd.wake || null,
+    day, bed: dd.bed || null, wake: dd.wake || null,
     stories, week: picks.week, storyName: tileStory
   };
   // Un numero che cambia fa un piccolo salto (bump).
@@ -1260,6 +1422,7 @@ window.addEventListener('popstate', () => {
   else if (entryOpen) { entryOpen = null; document.getElementById('daySlot').innerHTML = ''; }
   else if (idk.sheet) closeIdk(true);
   else if (offOpen && !openId && !moveId) closeOff(true);
+  else if (detail && !openId && !placeOpen && !moveId) closeDetail(true);
   else if (openId || placeOpen) shutSheet(true);
   else if (contactId) { contactId = history.state?.contact || null; paint(); }
   else if (tab === 'me') leaveMe(true);
@@ -1513,9 +1676,9 @@ const doReopen = (id = openId) => {
   if (r) showToast(t('reopened', { xp: r.summary.xp }), r.undo);
 };
 
-const doQueue = () => {
-  const r = runAction(s => toggleQueue(s, openId, Date.now()));
-  if (r) showToast(r.summary.inQueue ? t('queued') : t('unqueued'), r.undo);
+const doPick = id => {
+  const r = runAction(s => togglePick(s, id, Date.now()));
+  if (r) showToast(r.summary.picked ? t('queued') : t('unqueued'), r.undo);
 };
 
 const doUnlock = () => {
@@ -1637,6 +1800,16 @@ root.addEventListener('click', e => {
   else if (act === 'entrySave') { if (history.state?.entry) { skipPop = true; history.back(); } saveEntry(el.dataset.day, el.dataset.e); }
   else if (act === 'offOpen') { offOpen = true; history.pushState({ off: 1 }, ''); paint(); }
   else if (act === 'offShut') closeOff();
+  else if (act === 'det') openDetail(el.dataset.k, el.dataset.id || null);
+  else if (act === 'detShut') closeDetail();
+  else if (detail && act === 'detDay') { const d = el.dataset.day; if (detail.k !== 'streak') detail = { k: 'streak', day: d, ym: d.slice(0, 7) }; else detail.day = detail.day === d ? null : d; paintDetail(); }
+  else if (detail && act === 'detMonth') moveMonth(Number(el.dataset.d));
+  else if (detail && act === 'detNight') { detail.day = el.dataset.day; paintDetail(); }
+  else if (detail && act === 'detQ') { detail.q = el.dataset.q; paintDetail(); }
+  else if (act === 'quarterGo') doQuarter(el.dataset.q);
+  else if (act === 'nightWho') runDay(s => chooseNight(s, el.dataset.day, el.dataset.who));
+  else if (act === 'nightE') runDay(s => saveEnergy(s, el.dataset.day, Number(el.dataset.e)));
+  else if (act === 'healthAsk') askHealth();
   else if (act === 'idkShut') closeIdk();
   else if (act === 'idkE') { idkPick(Number(el.dataset.e)); if (idk.sheet) paintIdk(); else paint(); }
   else if (act === 'idkMore') { idkPick(idk.energy, true); if (idk.sheet) paintIdk(); else paint(); }
@@ -1712,7 +1885,7 @@ root.addEventListener('click', e => {
   else if (act === 'shut') shutSheet();
   else if (act === 'tab') { sheetTab = el.dataset.tab; paintSheet(); }
   else if (act === 'reopen') doReopen();
-  else if (act === 'queue') doQueue();
+  else if (act === 'queue') doPick(openId);
   else if (act === 'unlock') doUnlock();
   else if (act === 'appUpdate') location.reload();
   else if (act === 'warn') { const p = document.getElementById('warnPop'); p.innerHTML = p.innerHTML ? '' : `<p class="pop">${esc(document.getElementById('warnSlot').dataset.text)}</p>`; }
@@ -1742,7 +1915,7 @@ root.addEventListener('click', e => {
 let updateReady = false;
 let swReg = null;
 const UPDATE_MS = 5 * 60 * 1000;
-const appBusy = () => Boolean(openPicker() || plusPick || plus || openId || moveId || entryOpen || placeOpen || offOpen || idk.sheet || sheet);
+const appBusy = () => Boolean(openPicker() || plusPick || plus || openId || moveId || entryOpen || placeOpen || offOpen || detail || nightDrag || idk.sheet || sheet);
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
@@ -1777,19 +1950,19 @@ const refreshAll = async () => {
 };
 
 // Trascina giù per aggiornare: solo nella home, in cima alla pagina, con niente di aperto e fuori dalla mappa.
-// Righe trascinabili (grill-me del 24/12): caselle a sinistra, timer a destra.
+// Righe trascinabili (grill-me del 24/12): caselle a sinistra, a destra in oggi.
 const SWHINT_KEY = 'lifelad.swHint';
 swipe = createSwipe({
   root,
   canSwipe: row => view === 'home' && !row.closest('.veil, .msheet') && !openId && !plus && !askQueue.length,
-  actionsFor: row => swipeActions(store.all('missions')[row.dataset.id], { missions: store.all('missions'), day: gameDay(Date.now()), nowMs: Date.now(), past: row.matches('.arow.done') }),
+  actionsFor: row => swipeActions(store.all('missions')[row.dataset.id], { missions: store.all('missions'), day: gameDay(Date.now()), nowMs: Date.now(), past: row.matches('.arow.done'), picks: picksOf(store.all('game'), gameDay(Date.now())) }),
   optionsFor: moveOptions,
-  label: n => t(n === 'close' ? 'done' : n === 'move' ? 'ag.move' : n === 'reopen' ? 'sheet.reopen' : n === 'start' ? 'start' : 'more'),
+  label: n => t(n === 'close' ? 'done' : n === 'move' ? 'ag.move' : n === 'reopen' ? 'sheet.reopen' : n === 'pickin' ? 'queued' : n === 'unpick' ? 'unqueued' : 'more'),
   onIdle: () => { if (paintLater) { paintLater = false; setTimeout(paint, 260); } },
   act: (name, id, row) => {
     localStorage.setItem(SWHINT_KEY, '1');
     if (name === 'close') doClose(id);
-    else if (name === 'start') doStart(id);
+    else if (name === 'pickin' || name === 'unpick') doPick(id);
     else if (name === 'reopen') doReopen(id);
     else if (name === 'pick') { moveId = id; paintMove(); }
     else if (name === 'later' || name === 'tomorrow') { const q = quickMoves(store.all('missions')[id], Date.now())[name]; if (q) moveTo(id, q); }

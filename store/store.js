@@ -55,6 +55,7 @@ export const createStore = ({
   let views = {};
   let status = { state: 'idle', error: null, lastSync: null, pending: 0 };
   let flushing = null;
+  const written = {}; // scritture andate a buon fine, per collezione
   const listeners = new Set();
 
   const pathOf = name => `${dir}/${name}.jsonl`;
@@ -96,8 +97,14 @@ export const createStore = ({
   };
 
   const fetchCollection = async name => {
-    const { text, sha } = await github.getFile(pathOf(name));
-    base[name] = { file: parseJsonl(text), sha };
+    // Se mentre si scarica parte una scrittura di questa collezione, la copia scaricata è già vecchia: si riscarica.
+    for (;;) {
+      const before = written[name] || 0;
+      const { text, sha } = await github.getFile(pathOf(name));
+      if ((written[name] || 0) !== before) continue;
+      base[name] = { file: parseJsonl(text), sha };
+      return;
+    }
   };
 
   const fail = e => {
@@ -117,6 +124,7 @@ export const createStore = ({
         const text = serializeJsonl(replay(current.file, ops, conflicts));
         try {
           const r = await github.putFile(pathOf(coll), text, current.sha, joinMessages(ops, conflicts, version));
+          written[coll] = (written[coll] || 0) + 1;
           base[coll] = { file: parseJsonl(text), sha: r.sha };
           pending = pending.filter(o => !ops.includes(o));
           done = true;

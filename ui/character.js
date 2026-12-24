@@ -12,8 +12,8 @@ const hex = (on, cls = '') => `<svg viewBox="0 0 24 24" class="mhx${on ? ' on' :
 
 const head = (me, streak, ladState) => `<div class="mtopbar"><button class="backlink" data-act="meBack">${glyph.back}${t('nav.today')}</button></div>
   <div class="mehead"><button class="melad" data-act="replay" aria-label="Lad">${lad({ state: ladState, size: 76, label: 'Lad' })}</button>
-    <div class="mehi"><h1>${esc(me?.name || 'Pol')}</h1><span class="mono muted">${t('me.streak', { n: streak.current, b: streak.best })}</span>
-    <span class="wk7">${streak.week.map(x => `<span class="wkd${x.active ? ' on' : ''}${x.future ? ' fut' : ''}">${hex(x.active)}<span class="mono">${wd(x.day).slice(0, 1)}</span></span>`).join('')}</span></div></div>`;
+    <div class="mehi"><h1>${esc(me?.name || 'Pol')}</h1><button class="mono muted mestr" data-act="det" data-k="streak">${t('me.streak', { n: streak.current, b: streak.best })}</button>
+    <button class="wk7" data-act="det" data-k="streak" aria-label="Streak">${streak.week.map(x => `<span class="wkd${x.active ? ' on' : ''}${x.future ? ' fut' : ''}">${hex(x.active)}<span class="mono">${wd(x.day).slice(0, 1)}</span></span>`).join('')}</button></div></div>`;
 
 const seasonCard = s => !s ? '' : `<section class="blk mseason"><div class="sech"><h3>${esc(s.name)}</h3><span class="mono muted">${t('me.left', { n: s.left })}</span></div>
   ${s.goals.map(g => {
@@ -26,9 +26,9 @@ const seasonCard = s => !s ? '' : `<section class="blk mseason"><div class="sech
 const howCard = (rows, need) => {
   const mx = Math.max(9, ...rows.map(r => r.sleepH || 0));
   return `<section class="blk mhow"><div class="sech"><h3>${t('me.how')}</h3>${need ? `<button class="mono lnk2" data-act="ckOpen">${t('me.markToday')}</button>` : ''}</div>
-  <div class="hw7">${rows.map(r => `<div class="hwd"><span class="hcol">${r.sleepH != null ? `<i style="height:${Math.round(100 * r.sleepH / mx)}%"></i>` : '<i class="no"></i>'}</span><b class="mono">${fmtH(r.sleepH)}</b>
+  <div class="hw7">${rows.map(r => `<button class="hwd" data-act="det" data-k="nights" data-id="${r.day}"><span class="hcol">${r.sleepH != null ? `<i style="height:${Math.round(100 * r.sleepH / mx)}%"></i>` : '<i class="no"></i>'}</span><b class="mono">${fmtH(r.sleepH)}</b>
     <span class="edots" aria-label="${t('me.energy')}">${[1, 2, 3, 4, 5].map(n => `<em class="${r.energy != null && n <= r.energy ? 'on' : ''}"></em>`).join('')}</span>
-    <span class="mono st">${r.steps != null ? (r.steps >= 1000 ? `${Math.round(r.steps / 100) / 10}k` : r.steps) : '—'}</span><span class="mono dn">${wd(r.day)} ${Number(r.day.slice(8))}</span></div>`).join('')}</div>
+    <span class="mono st">${r.steps != null ? (r.steps >= 1000 ? `${Math.round(r.steps / 100) / 10}k` : r.steps) : '—'}</span><span class="mono dn">${wd(r.day)} ${Number(r.day.slice(8))}</span></button>`).join('')}</div>
   <div class="hlegend mono muted"><span><i class="lg s"></i>${t('me.sleepH')}</span><span><i class="lg e"></i>${t('me.energy')}</span><span>${t('me.steps')}</span></div></section>`;
 };
 
@@ -37,7 +37,7 @@ const diaryCard = (d, today) => `<section class="blk mdiary"><div class="sech"><
   <div class="ddays">${d.days.filter(x => x.xp || x.day === today).map(x => `<button class="dday" data-act="diaryDay" data-day="${x.day}"><span class="ddn"><b>${esc(dayLong(x.day, today))}</b><span class="mono muted">${[x.closed ? t('me.closedN', { n: x.closed }) : '', x.mins ? `${x.mins} min` : ''].filter(Boolean).join(' · ') || t('me.nothing')}</span>${x.labels.length ? `<span class="dlab">${x.labels.map(esc).join(' · ')}</span>` : ''}</span><span class="mono dxp">+${x.xp}</span></button>`).join('')}</div></section>`;
 
 const trophyCard = list => `<section class="blk mtro"><div class="sech"><h3>${t('me.trophies')}</h3><span class="mono muted">${list.filter(x => x.done).length}/${list.length}</span></div>
-  <div class="trs">${list.map(x => `<div class="tro${x.done ? ' on' : ''}">${hex(x.done, 'tx')}<span><b>${esc(x.title)}</b>${x.left ? `<span class="mono muted">${esc(x.left)}</span>` : ''}</span></div>`).join('')}</div></section>`;
+  <div class="trs">${list.map(x => `<button class="tro${x.done ? ' on' : ''}" data-act="det" data-k="trophy" data-id="${x.id}">${hex(x.done, 'tx')}<span><b>${esc(x.title)}</b>${x.left ? `<span class="mono muted">${esc(x.left)}</span>` : ''}</span></button>`).join('')}</div></section>`;
 
 export const characterPage = ({ me, streak, season, how, needCheckin, diaryData, contacts, trophyList, ladState, today, circle = '' }) => `${head(me, streak, ladState)}
   ${seasonCard(season)}

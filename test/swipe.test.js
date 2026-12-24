@@ -12,11 +12,12 @@ const missions = {
 };
 const of = (id, past) => swipeActions(missions[id], { missions, day, nowMs, past });
 
-test('missione da fare: Fatta, Sposta, Altro, fino in fondo Fatta, timer a destra', () =>
-  assert.deepEqual(of('a'), { left: ['close', 'move', 'more'], full: 'close', start: true }));
-test('chiusa: Riapri e Altro, niente gesto lungo né timer', () =>
-  assert.deepEqual(of('chiusa'), { left: ['reopen', 'more'], full: null, start: false }));
-test('bloccata: mai Fatta', () => assert.deepEqual(of('ferma'), { left: ['move', 'more'], full: null, start: false }));
-test('impegno: senza timer', () => assert.deepEqual(of('ev'), { left: ['close', 'move', 'more'], full: 'close', start: false }));
-test('nel Diario una ripetibile di nuovo aperta non si chiude per sbaglio', () => assert.deepEqual(of('ogni', true), { left: ['more'], full: null, start: false }));
+test('missione da fare: Fatta, Sposta, Altro, fino in fondo Fatta, in oggi a destra', () =>
+  assert.deepEqual(of('a'), { left: ['close', 'move', 'more'], full: 'close', right: 'pickin' }));
+test('chiusa: Riapri e Altro, niente gesto lungo né oggi', () =>
+  assert.deepEqual(of('chiusa'), { left: ['reopen', 'more'], full: null, right: null }));
+test('bloccata: mai Fatta', () => assert.deepEqual(of('ferma'), { left: ['move', 'more'], full: null, right: null }));
+test('impegno: ha già la sua ora, non si pesca', () => assert.deepEqual(of('ev'), { left: ['close', 'move', 'more'], full: 'close', right: null }));
+test('nel Diario una ripetibile di nuovo aperta non si chiude per sbaglio', () => assert.deepEqual(of('ogni', true), { left: ['more'], full: null, right: null }));
 test('missione sparita: nessuna azione', () => assert.deepEqual(of('niente').left, []));
+test('già pescata: a destra si toglie', () => assert.equal(swipeActions(missions.a, { missions, day, nowMs, picks: ['a'] }).right, 'unpick'));

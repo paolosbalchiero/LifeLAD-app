@@ -144,12 +144,12 @@ test('log goes to the game day: before 5 it is still yesterday', () => {
   assert.ok(r.writes.some(w => w.coll === 'log' && w.id === DAY));
 });
 
-import { missionView, reopenMission, toggleQueue, unlockMission, blockReason } from '../core/index.js';
+import { missionView, reopenMission, togglePick, unlockMission, blockReason } from '../core/index.js';
 
 test('missionView: steps, story, linked missions, queue, timer', () => {
   const s = base();
   s.missions.a.story = 'EP'; s.missions.c.story = 'EP'; s.missions.c.createdAt = 1; s.missions.a.createdAt = 2;
-  s.game = { queue: { day: DAY, ids: ['a'] }, timer: { active: true, missionId: 'a', start: T0 } };
+  s.game = { picks: { day: DAY, ids: ['a'] }, timer: { active: true, missionId: 'a', start: T0 } };
   const v = missionView(s, 'a', T0);
   assert.equal(v.current, 0);
   assert.deepEqual(v.story, { name: 'EP', list: ['c', 'a'], done: 0 });
@@ -176,16 +176,16 @@ test('reopen removes the last close and its combo, undo puts them back', () => {
   assert.equal(reopenMission(base(), 'a', T0), null, 'open missions cannot reopen');
 });
 
-test('queue toggles for today and starts fresh on a new day', () => {
+test('picks toggle for today and starts fresh on a new day', () => {
   let s = base();
-  s.game = { queue: { day: '2026-12-16', ids: ['zz'] } };
-  const r = toggleQueue(s, 'a', T0);
+  s.game = { picks: { day: '2026-12-16', ids: ['zz'] } };
+  const r = togglePick(s, 'a', T0);
   s = apply(s, r.writes);
-  assert.deepEqual(s.game.queue, { day: DAY, ids: ['a'], id: 'queue' });
-  s = apply(s, toggleQueue(s, 'a', T0).writes);
-  assert.deepEqual(s.game.queue.ids, []);
+  assert.deepEqual(s.game.picks, { day: DAY, ids: ['a'], id: 'picks' });
+  s = apply(s, togglePick(s, 'a', T0).writes);
+  assert.deepEqual(s.game.picks.ids, []);
   const back = apply(s, undoWrites(s, r.undo));
-  assert.deepEqual(back.game.queue.ids, ['zz']);
+  assert.deepEqual(back.game.picks.ids, ['zz']);
 });
 
 test('unlock clears a text block', () => {
