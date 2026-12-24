@@ -1,7 +1,7 @@
 // Fasi della giornata e Sposta rapido (Pol, 24/12/2026). Missioni inventate.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PHASES, phaseAt, nextPhase, atMinute, isLater, quickMoves, moveMission, rankNext, pickNow, markRepeat, agendaDays, gameMinute, updateMission, draftFromMission, reachesOut, sendOffHours } from '../core/index.js';
+import { PHASES, phaseAt, nextPhase, atMinute, isLater, quickMoves, moveMission, rankNext, pickNow, markRepeat, agendaDays, gameMinute, updateMission, draftFromMission, reachesOut, offHours, offHoursList } from '../core/index.js';
 
 const DAY = '2026-01-14', NEXT = '2026-01-15';
 const at = (hm, day = DAY) => Date.parse(`${day}T${hm}:00+01:00`);
@@ -92,11 +92,17 @@ test('dal testo: a chi si parla', () => {
   for (const x of ['Chiedere a Claude cosa sono', 'Dire a Claude chi ha risposto', 'Scrivere tre righe', 'Con Claude: preparare il messaggio', 'Live: definire l\'offerta', 'Direzione artistica']) assert.equal(reachesOut(x), false, x);
 });
 
-test('invii di lavoro prima delle 8 o dopo le 19: segnati, non bloccati', () => {
+test('invii di lavoro: solo 8-19, poi passano in Fuori orario', () => {
   const j = M('j', { title: 'Mandare il preventivo a Bowser', contact: 'lavoro', energy: 1 });
-  assert.deepEqual(['07:59', '08:00', '18:59', '19:00'].map(h => sendOffHours(j, at(h))), [true, false, false, true]);
-  assert.deepEqual(rank(j, at('20:00')), ['j'], 'si propone lo stesso: decide Pol');
-  assert.equal(sendOffHours({ ...j, contact: 'persone' }, at('20:00')), false, 'non è lavoro');
-  assert.equal(sendOffHours({ ...j, steps: [{ t: 'Preparare il testo con Claude' }, { t: 'Mandarlo' }] }, at('20:00')), false, 'prima si prepara');
-  assert.equal(sendOffHours({ ...j, steps: [{ t: 'Preparare il testo', done: true }, { t: 'Mandarlo' }] }, at('20:00')), true);
+  const off = (m, h) => offHoursList({ [m.id]: m }, DAY, at(h));
+  for (const [h, open] of [['07:59', false], ['08:00', true], ['18:59', true], ['19:00', false]]) {
+    assert.deepEqual(rank(j, at(h)), open ? ['j'] : [], h);
+    assert.deepEqual(off(j, h), open ? [] : ['j'], h);
+  }
+  assert.equal(pickNow({ missions: { j }, game: { queue: { day: DAY, ids: ['j'] } }, pin: { day: DAY, id: 'j' }, day: DAY, nowMs: at('20:00'), ranked: [] }), null, 'nemmeno in coda');
+  assert.equal(quickMoves(j, at('18:45')).later, null);
+  assert.equal(offHours({ ...j, contact: 'persone' }, at('20:00')), false, 'a un amico si può');
+  assert.equal(offHours({ ...j, steps: [{ t: 'Preparare il testo con Claude' }, { t: 'Mandarlo' }] }, at('20:00')), false, 'prima si prepara');
+  assert.equal(offHours({ ...j, steps: [{ t: 'Metterli in una pagina e mandarla', need: { when: 'people' } }] }, at('20:00')), true);
+  assert.deepEqual(off({ ...j, prereqText: 'x' }, '20:00'), [], 'bloccata: non è questione di orario');
 });

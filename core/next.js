@@ -50,23 +50,19 @@ const inWindow = (min, a, b) => a <= b ? min >= a && min < b : min >= a || min <
 const REACH_RX = /(?:^|[:;]\s*)(?:ri)?(?:chiamare|telefonare|sentire|contattare|scrivere a|chiedere a|parlare con|parlarne con|dire a|dirgli|dirle|mandare|mandarl[aeio]|inviare|proporre|rispondere a|fare follow-up|candidarsi)(?![\p{L}])/iu;
 export const reachesOut = text => REACH_RX.test(text || '') && !/(?:^|[:;]\s*)[\p{L}-]+ (?:a|con) claude/iu.test(text);
 
-// Invii di lavoro (contatti Lavoro e Live) prima delle 8 o dopo le 19: nessun blocco, solo un segno. Decide Pol,
-// mail per mail (24/12). Conta il passo da fare; di notte resta la regola di PEOPLE.
+// Invii di lavoro (contatti Lavoro e Live): si propongono solo dalle 8 alle 19 (Pol, 24/12).
 export const OFFICE = [8 * 60, 19 * 60];
 const SEND_RX = /(?<![\p{L}])(?:mandar(?:e|gli|l[aeio])|inviar(?:e|l[aeio])|spedire|candidarsi|contattare|scrivere a|rispondere a|fare follow-up)(?![\p{L}])/iu;
-export const sendOffHours = (m, nowMs) => {
-  if (!m || m.type === 'evento' || m.status === 'done' || !['lavoro', 'live'].includes(missionContact(m))) return false;
-  const text = (m.steps || []).find(x => !x.done)?.t ?? m.title ?? '';
-  return SEND_RX.test(text) && !/scrivere a claude|mandar[a-z]* a claude/i.test(text) && !inWindow(minuteOfDay(nowMs), ...OFFICE);
-};
+const workSend = (m, text) => ['lavoro', 'live'].includes(missionContact(m)) && SEND_RX.test(text) && !/(?:scrivere|mandar[a-z]*) a claude/i.test(text);
 
 // Cosa serve adesso: il prossimo passo da fare (che, senza segno proprio, eredita quello della missione).
 export const needNow = m => {
-  const steps = m?.steps || [];
-  const s = steps.find(x => !x.done);
-  if (s && s.need) return s.need;
+  if (!m) return null;
+  const s = (m.steps || []).find(x => !x.done);
+  const text = (s ? s.t : m.title) || '';
   // Senza segni vale quello che dice il testo del passo da fare, o del titolo se non ci sono passi.
-  return m?.need || (reachesOut(s ? s.t : m?.title) ? { when: 'people' } : null);
+  const need = s?.need || m.need || (reachesOut(text) ? { when: 'people' } : null);
+  return (!need || need.when === 'people') && workSend(m, text) ? { ...need, when: 'office' } : need;
 };
 
 // Impegni in corso adesso (da mezz'ora prima dell'inizio alla fine), non chiusi.
@@ -76,7 +72,7 @@ export const activeEvents = (missions, calDay, nowMin, day = calDay) => Object.v
   return nowMin >= st - EVENT_EARLY_MIN && nowMin < st + (Number(e.mins) || 60);
 });
 
-const windowOf = (when, month) => when === 'shops' ? SHOPS : when === 'people' ? PEOPLE : when === 'light' ? LIGHT[month] : String(when).split('-').map(hm);
+const windowOf = (when, month) => when === 'shops' ? SHOPS : when === 'people' ? PEOPLE : when === 'office' ? OFFICE : when === 'light' ? LIGHT[month] : String(when).split('-').map(hm);
 // Una fase va bene se in almeno mezz'ora di quella fase la missione si può fare.
 export const phaseFits = (m, phase, month) => {
   const when = m.type === 'evento' ? null : needNow(m)?.when;
@@ -86,7 +82,20 @@ export const phaseFits = (m, phase, month) => {
   return false;
 };
 // Anche in coda una cosa da dire a qualcuno aspetta l'ora giusta.
-export const reachable = (m, nowMin) => needNow(m)?.when !== 'people' || inWindow(nowMin, ...PEOPLE);
+export const reachable = (m, nowMin) => {
+  const when = needNow(m)?.when;
+  return !['people', 'office'].includes(when) || inWindow(nowMin, ...windowOf(when));
+};
+// Fuori orario: quelle che si potrebbero fare, ma non a quest'ora. Hanno una sezione loro in Missioni, che c'è solo se serve.
+export const offHours = (m, nowMs) => {
+  if (!m || m.type === 'evento') return false;
+  const need = needNow(m);
+  if (!['people', 'office', 'shops', 'light'].includes(need?.when) || need.cond || need.with || need.session) return false;
+  return !inWindow(minuteOfDay(nowMs), ...windowOf(need.when, Number(calendarDay(nowMs).slice(5, 7)) - 1));
+};
+export const offHoursList = (missions, day, nowMs) => Object.values(missions)
+  .filter(m => !m.sos && !m.dropped && !isDone(m, day) && !restsToday(m, day) && !isBlocked(m, missions, nowMs) && !isWaiting(m) && !isLater(m, nowMs) && offHours(m, nowMs))
+  .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')).map(m => m.id);
 
 export const feasible = (need, { events = [], nowMin, month }) => {
   if (!need) return true;

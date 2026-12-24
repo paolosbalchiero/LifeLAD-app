@@ -1,6 +1,6 @@
 // Scheda missione (docs/design.md, tavola 5, alternativa D). Solo disegno: le azioni le fa app.js.
 import { personChips } from './people.js';
-import { sendOffHours, gameDay, FAMILY, missionContact, estimate, closeXp, isWaitStep } from '../core/index.js';
+import { gameDay, FAMILY, missionContact, estimate, closeXp, isWaitStep } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { hoursBadge, esc, dm, HEX, tag, whenLabel, metaLine, linkWhy } from './today.js';
@@ -140,7 +140,7 @@ export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl }) => {
     ${storyStrip(missions, m, v, !!storyOpen)}
     ${storyOpen ? `<section class="blk mstl">${storyList(missions, m, v)}</section>` : ''}
     ${actionRow(m, v)}
-    ${sendOffHours(m, Date.now()) ? `<p class="mhours">${hoursBadge(m)}<span>${t('nx.hours')}</span></p>` : ''}
+    ${v.done ? '' : hoursBadge(m)}
     ${stepsBlock(m, v, splitUrl)}
     ${notesBlock(m)}
     ${contextBlock(m, v, places)}

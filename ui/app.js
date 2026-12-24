@@ -1,7 +1,7 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
-import { agendaDays, moveMission, unplanMission, quickMoves, phaseOf, clock, gameMinute, nextOnLine } from '../core/index.js';
+import { offHoursList, agendaDays, moveMission, unplanMission, quickMoves, phaseOf, clock, gameMinute, nextOnLine } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
-import { missionsTop, missionsHead, searchBox, results, contactPage } from './missions.js';
+import { offHoursSection, missionsTop, missionsHead, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
 import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
@@ -361,7 +361,7 @@ const paintMissions = today => {
   if (!contactId) document.getElementById('mhd').innerHTML = missionsHead(missionsBoard(st, now));
   document.getElementById('mtop').innerHTML = contactId
     ? contactPage(contactBoard(st, contactId, now), ctx, { showClosed, family: FAMILY[contactId] })
-    : missionsTop(missionsBoard(st, now), ctx, { stillOpen, lead: settleBox(toSettle(st), st.missions) }) + peopleSection(peopleGroups({ missions: st.missions, network: store.all('network') }, today.day), peopleList({ missions: st.missions, network: store.all('network') }, today.day), { open: pplOpen, allOpen: peopleAll });
+    : missionsTop(missionsBoard(st, now), ctx, { stillOpen, lead: settleBox(toSettle(st), st.missions) }) + offHoursSection(offHoursList(st.missions, today.day, now), ctx) + peopleSection(peopleGroups({ missions: st.missions, network: store.all('network') }, today.day), peopleList({ missions: st.missions, network: store.all('network') }, today.day), { open: pplOpen, allOpen: peopleAll });
   if (!contactId) paintResults();
 };
 

@@ -94,6 +94,8 @@ export const missionsTop = (b, ctx, { stillOpen, lead = '' }) => {
   <section class="blk con" id="sec-con"><div class="sech"><h3>${t('contacts')}</h3></div>${tiles(b.contacts)}</section>`;
 };
 
+export const offHoursSection = (ids, ctx) => !ids.length ? '' : `<section class="blk offh"><div class="sech"><h3>${t('offHours')}</h3></div>${ids.map(id => missionRow(ctx.missions[id], ctx)).join('')}</section>`;
+
 export const searchBox = (b, filters) => `<section class="blk srch">
   <label class="search">${glyph.search}<input id="q" type="search" autocomplete="off" placeholder="${t('searchPh')}" aria-label="${t('searchPh')}"></label>
   <div class="pills">${[['blocked', t('fBlocked', { n: b.counts.blocked })], ['repeat', t('fRepeat', { n: b.counts.repeat })], ['done', t('fDone')]].map(([k, label]) =>

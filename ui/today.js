@@ -1,5 +1,5 @@
 // Home "Oggi" (docs/design.md, tavola 4, alternativa D): solo disegno, nessuna scrittura.
-import { sendOffHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, calendarDay, minuteOfDay, nextOnLine } from '../core/index.js';
+import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, calendarDay, minuteOfDay, nextOnLine } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 
@@ -56,7 +56,7 @@ export const nowCard = (m, { day, timer, why = null, missions = {} }) => {
   const c = missionContact(m);
   const running = timer && timer.missionId === m.id;
   return `<article class="now fam-${FAMILY[c]}" aria-label="${t('now')}" data-act="open" data-id="${esc(m.id)}">
-    <div class="row1">${tag(c)}${hoursBadge(m)}${reasonBadge(why, missions, m, day)}</div>
+    <div class="row1">${tag(c)}${reasonBadge(why, missions, m, day)}</div>
     <h2 class="ntitle">${esc(m.title)}</h2>
     ${metaLine(m)}
     ${stepBlock(m)}
@@ -245,13 +245,13 @@ export const reasonBadge = (why, missions, m = null, day = null) => {
   }
   return '';
 };
-export const hoursBadge = m => sendOffHours(m, Date.now()) ? badge('hours', RB_CLOCK, t('rb.hours'), t('nx.hours')) : '';
+export const hoursBadge = m => offHours(m, Date.now()) ? badge('hours', RB_CLOCK, t('rb.hours'), t('rb.hours')) : '';
 const linkBadge = link => link ? badge('link', link.kind === 'people' ? icon('persone', 'ic') : link.kind === 'place' ? glyph.pin : RB_HEX, link.kind === 'place' ? (link.value ? `${link.value}′` : '') : String(link.kind === 'ctx' ? t(`ctx.${link.value}`) : link.value), linkWhy(link)) : '';
 
 // Poi: 3 righe con il motivo (e l'aggancio ad Adesso con la combo), il titolo e il prossimo passo da spuntare.
 export const thenSection = (then, missions) => !then.length ? '' : `<section class="thens"><div class="sech"><h3>${t('then')}</h3></div>
   ${then.map(x => { const m = missions[x.id]; if (!m) return ''; const c = missionContact(m);
-    const badges = `${hoursBadge(m)}${reasonBadge(x.why, missions)}${x.solo ? badge('solo', icon('persone', 'ic'), '', t('nx.solo')) : ''}${linkBadge(x.link)}${x.combo ? badge('combo', '', `+${comboXp(x.combo)}`, t('combo')) : ''}`;
+    const badges = `${reasonBadge(x.why, missions)}${x.solo ? badge('solo', icon('persone', 'ic'), '', t('nx.solo')) : ''}${linkBadge(x.link)}${x.combo ? badge('combo', '', `+${comboXp(x.combo)}`, t('combo')) : ''}`;
     const st = nextStep(m);
     return `<div class="mrow trow fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mbar"></span><span class="mc">${badges ? `<span class="rbs">${badges}</span>` : ''}<b>${esc(m.title)}</b>${st
       ? `<span class="nstep"><button class="tick" data-act="step" data-id="${esc(m.id)}" data-i="${st.i}" aria-label="${esc(t('stepDone'))}"></button><span>${esc(st.t)}${st.min ? `<span class="mono"> · ${st.min} min</span>` : ''}</span></span>`
