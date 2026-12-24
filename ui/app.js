@@ -3,7 +3,7 @@ import { agendaDays, planMission } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, postponeMission, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { missionsTop, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
-import { peopleIndex, personCard, peopleList, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
+import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
 import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel, scoperteSection, catalogSheetHtml } from './mappage.js';
@@ -355,7 +355,7 @@ const paintMissions = today => {
   const ctx = rowCtx(today);
   document.getElementById('mtop').innerHTML = contactId
     ? contactPage(contactBoard(st, contactId, now), ctx, { showClosed, family: FAMILY[contactId] })
-    : missionsTop(missionsBoard(st, now), ctx, { stillOpen, lead: settleBox(toSettle(st), st.missions) }) + peopleSection(peopleList({ missions: st.missions, network: store.all('network') }, today.day), { allOpen: peopleAll });
+    : missionsTop(missionsBoard(st, now), ctx, { stillOpen, lead: settleBox(toSettle(st), st.missions) }) + peopleSection(peopleGroups({ missions: st.missions, network: store.all('network') }, today.day), peopleList({ missions: st.missions, network: store.all('network') }, today.day), { open: pplOpen, allOpen: peopleAll });
   if (!contactId) paintResults();
 };
 
@@ -1089,6 +1089,7 @@ setInterval(() => {
   setTimeout(() => svg.classList.remove(anim), 2200);
 }, 20000);
 
+let pplOpen = null; // gruppo di persone aperto in Missioni
 // Persone: dal nome (con gli alias) o dalla chiave della scheda.
 const openPerson = (name, key) => {
   const k = key || peopleIndex(store.all('network'), store.all('missions')).resolve(name);
@@ -1635,6 +1636,7 @@ root.addEventListener('click', e => {
   else if (act === 'toSec') document.getElementById(`sec-${el.dataset.sec}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   else if (act === 'placeCard') { placeAll = false; openPlace('p', el.dataset.id); }
   else if (act === 'morePerson') { personAll = true; paintSheet(); }
+  else if (act === 'pplGroup') { pplOpen = pplOpen === el.dataset.k ? null : el.dataset.k; paint(); }
   else if (act === 'morePeople') { peopleAll = true; paint(); }
   else if (act === 'contactBack') { if (history.state?.contact) history.back(); else { contactId = null; paint(); } }
   else if (act === 'filter') { filters[el.dataset.f] = !filters[el.dataset.f]; resLimit = 30; paintSearch(); paintResults(); }

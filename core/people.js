@@ -6,6 +6,7 @@ import { splitNames } from './planner.js';
 import { isDone } from './missions.js';
 import { missionContact } from './rules.js';
 import { flattenLog } from './progress.js';
+import { linkGroup } from './hive.js';
 
 const norm = s => String(s || '').trim().toLowerCase();
 export const autoKey = name => `n:${norm(name)}`;
@@ -17,7 +18,7 @@ export const peopleIndex = (network = {}, missions = {}) => {
     people.set(id, {
       key: id, name: p.name, kind: p.kind || 'persona', role: p.role || '', closeness: Number(p.closeness) || null,
       notes: p.notes || '', fullName: p.fullName || '', aka: Array.isArray(p.aka) ? p.aka : [],
-      areas: Array.isArray(p.contacts) ? p.contacts : [], links: Array.isArray(p.links) ? p.links : [], card: true
+      areas: Array.isArray(p.contacts) ? p.contacts : [], links: Array.isArray(p.links) ? p.links : [], group: p.group || '', card: true
     });
     for (const n of [p.name, p.fullName, ...(Array.isArray(p.aka) ? p.aka : [])]) if (n) alias.set(norm(n), id);
   }
@@ -96,6 +97,40 @@ export const peopleList = ({ missions = {}, network = {} }, day) => {
   return [...idx.people.values()].filter(p => p.kind !== 'luogo')
     .map(p => ({ key: p.key, name: p.name, kind: p.kind, closeness: p.closeness, card: p.card, open: open[p.key] || 0, total: total[p.key] || 0 }))
     .sort((a, b) => (a.closeness ?? 9) - (b.closeness ?? 9) || b.open - a.open || b.total - a.total || a.name.localeCompare(b.name));
+};
+
+// Gruppi dell'elenco (grill-me del 24/12, docs/design.md "Gruppi di persone"): ognuno sta in uno solo, il più personale.
+export const PEOPLE_GROUPS = ['famiglia', 'amici', 'musica', 'lavoro'];
+const groupOf = p => PEOPLE_GROUPS.includes(p.group) ? p.group
+  : p.links.some(l => linkGroup(l.how) !== 'other') ? 'famiglia'
+  : p.kind === 'org' ? 'lavoro'
+  : p.areas.includes('persone') || p.areas.includes('casa') ? 'amici'
+  : p.areas.includes('studio') || p.areas.includes('live') ? 'musica'
+  : p.areas.includes('lavoro') ? 'lavoro' : 'amici';
+
+// Ogni gruppo ha le sue righe: una sola per amici, musica e lavoro; un nucleo per riga in famiglia (chi è legato come
+// coppia, genitore o figlio), prima il nucleo con la persona più vicina, poi i più numerosi; in testa chi ha figli.
+export const peopleGroups = (state, day) => {
+  const idx = peopleIndex(state.network, state.missions), list = peopleList(state, day).filter(p => p.card);
+  return PEOPLE_GROUPS.map(id => {
+    const mine = list.filter(p => groupOf(idx.people.get(p.key)) === id);
+    if (id !== 'famiglia') return { id, n: mine.length, rows: [mine] };
+    const root = new Map(mine.map(p => [p.key, p.key])), top = k => { while (root.get(k) !== k) k = root.get(k); return k; };
+    const parents = new Set();
+    for (const p of mine) for (const l of idx.people.get(p.key).links) {
+      const g = linkGroup(l.how), other = idx.find(l.who);
+      if (!root.has(other) || !['partner', 'parent', 'child'].includes(g)) continue;
+      root.set(top(p.key), top(other));
+      if (g === 'child') parents.add(p.key);
+      if (g === 'parent') parents.add(other);
+    }
+    const rows = Object.values(mine.reduce((a, p) => ((a[top(p.key)] ??= []).push(p), a), {}));
+    const near = r => Math.min(...r.map(p => p.closeness ?? 9));
+    rows.sort((a, b) => near(a) - near(b) || b.length - a.length || a[0].name.localeCompare(b[0].name));
+    // Chi è da solo sta con gli altri da soli, in un'unica riga in fondo.
+    const alone = rows.filter(r => r.length === 1).flat(), many = rows.filter(r => r.length > 1);
+    return { id, n: mine.length, rows: [...many, ...(alone.length ? [alone] : [])].map(r => [...r].sort((a, b) => parents.has(b.key) - parents.has(a.key))) };
+  }).filter(g => g.n);
 };
 
 // Scheda del posto (review del 24/12): chi ci vedi (le persone della scheda e delle missioni lì), cosa ci hai fatto

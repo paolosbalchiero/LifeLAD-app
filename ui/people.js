@@ -61,20 +61,32 @@ export const personSheetHtml = ({ c, missions, ctx, all }) => {
       ${c.areas.length ? `<dt class="mono">${t('p.areas')}</dt><dd>${c.areas.map(a => `<span class="chip fam-${FAMILY[a]} achip">${tag(a)}</span>`).join('')}</dd>` : ''}
     </dl></section>` : ''}
     ${c.often.length ? `<section class="blk pbox"><div class="sech"><h3>${t('p.often')}</h3></div><div class="ptiles">${c.often.map(o => `<button class="ptile poft" data-act="person" data-k="${esc(o.key)}">${hex(o.name)}<span class="ptn">${esc(o.name)}</span><span class="mono">${o.n}×</span></button>`).join('')}</div></section>` : ''}
-    ${c.places.length ? `<section class="blk"><dl class="kv"><dt class="mono">${t('p.places')}</dt><dd>${c.places.map(pl => `<button class="chip pchip" data-act="placeCard" data-id="${esc(pl.id)}">${icon('casa', 'ic s13')}${esc(pl.name)}</button>`).join('')}</dd></dl></section>` : ''}
+    ${c.places.length ? `<section class="blk"><div class="sech"><h3>${t('p.places')}</h3></div><div class="ptiles">${c.places.map(pl => `<button class="ptile plc" data-act="placeCard" data-id="${esc(pl.id)}"><span class="phex" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${HEX}"/></svg>${icon('casa', 'ic s13')}</span><span class="ptn">${esc(pl.name)}</span></button>`).join('')}</div></section>` : ''}
     ${lastM ? `<section class="blk"><div class="sech"><h3>${t('p.last')}</h3><span class="mono muted">${when(c.last.t)}</span></div>${missionRow(lastM, ctx)}</section>` : ''}
     ${c.notes ? `<section class="blk"><p class="note">${esc(c.notes)}</p></section>` : ''}
     ${!c.card ? `<p class="mono muted ohint">${t('p.autoHint')}</p>` : ''}
   </div></div>`;
 };
 
-const tile = p => `<button class="ptile${p.card ? '' : ' auto'}" data-act="person" data-k="${esc(p.key)}">${hex(p.name)}<span class="ptn">${esc(p.name)}</span>${p.open ? `<span class="mono">${p.open === 1 ? t('p.openOne') : t('openN', { n: p.open })}</span>` : '<span class="mono muted">—</span>'}</button>`;
+// La precisazione tra parentesi ("Nome (fratello di…)") va nella seconda riga, così non si taglia il nome.
+const tile = p => {
+  const [, name, extra] = /^(.*?)\s*(?:\((.*)\))?$/.exec(p.name);
+  return `<button class="ptile${p.card ? '' : ' auto'}" data-act="person" data-k="${esc(p.key)}" aria-label="${esc(p.name)}">${hex(p.name)}<span class="ptn">${esc(name)}</span>${p.open ? `<span class="mono">${p.open === 1 ? t('p.openOne') : t('openN', { n: p.open })}</span>` : `<span class="mono muted ptx">${extra ? esc(extra) : '—'}</span>`}</button>`;
+};
 
-// In Missioni, sotto storyline e contatti: le persone per vicinanza, poi chi non ha ancora una scheda.
-export const peopleSection = (list, { allOpen = false } = {}) => {
-  const known = list.filter(p => p.card), auto = list.filter(p => !p.card && p.open);
-  return `<section class="blk ppl"><div class="sech"><h3>${t('p.people')}</h3><span class="mono muted">${known.length}</span></div>
-    <div class="ptiles">${known.map(tile).join('')}</div>
+// In Missioni, sotto storyline e contatti: quattro caselle che si aprono, una alla volta; sotto, chi non ha ancora una scheda.
+const GROUP_LOOK = { famiglia: ['casa', 'persone'], amici: ['persone', 'persone'], musica: ['studio', 'musica'], lavoro: ['lavoro', 'doveri'] };
+export const peopleSection = (groups, list, { open = null, allOpen = false } = {}) => {
+  const auto = list.filter(p => !p.card && p.open), ix = groups.findIndex(g => g.id === open), g = groups[ix];
+  const box = x => {
+    const [ic, fam] = GROUP_LOOK[x.id], who = x.rows.flat();
+    return `<button class="pgr fam-${fam}" data-act="pplGroup" data-k="${x.id}" aria-expanded="${x.id === open}"><span class="pgt">${icon(ic, 'ic')}<b>${t(`p.gr.${x.id}`)}</b><span class="mono">${x.n}</span></span><span class="pgi" aria-hidden="true">${who.slice(0, 5).map(p => `<i><svg viewBox="0 0 24 24"><path d="${HEX}"/></svg><b>${esc(shortName(p.name).charAt(0).toUpperCase())}</b></i>`).join('')}</span></button>`;
+  };
+  const panel = g ? `<div class="pgp fam-${GROUP_LOOK[g.id][1]}">${g.rows.map(r => `<div class="ptiles">${r.map(tile).join('')}</div>`).join('')}</div>` : '';
+  // Il pannello si apre subito sotto la riga della casella toccata.
+  const cut = g ? ix - ix % 2 + 2 : groups.length;
+  return `<section class="blk ppl"><div class="sech"><h3>${t('p.people')}</h3><span class="mono muted">${groups.reduce((a, x) => a + x.n, 0)}</span></div>
+    <div class="pgrs">${groups.slice(0, cut).map(box).join('')}</div>${panel}${cut < groups.length ? `<div class="pgrs">${groups.slice(cut).map(box).join('')}</div>` : ''}
     ${auto.length ? `<div class="sech sub"><h3>${t('p.others')}</h3><span class="mono muted">${auto.length}</span></div><div class="ptiles">${(allOpen ? auto : auto.slice(0, 6)).map(tile).join('')}</div>${!allOpen && auto.length > 6 ? `<button class="more" data-act="morePeople">${t('moreN', { n: auto.length - 6 })}</button>` : ''}` : ''}
   </section>`;
 };

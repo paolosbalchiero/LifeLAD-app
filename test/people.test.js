@@ -80,3 +80,18 @@ test('posti: chi ci vedi, cosa ci hai fatto, posti in comune nella scheda della 
   const bo = personCard('bo', { missions: ms, network, places }, NOW, DAY);
   assert.deepEqual(bo.places, [{ id: 'sala', name: 'Sala prove' }]);
 });
+
+test('gruppi: uno solo a testa, il più personale; famiglia per nuclei, prima il più vicino', async () => {
+  const { peopleGroups } = await import('../core/index.js');
+  const L = (...x) => x.map(([who, how]) => ({ who, how }));
+  const net = {
+    pa: { name: 'Pa', closeness: 1, contacts: ['lavoro', 'persone'], links: L(['Lea', 'figlia'], ['Ivo', 'fratello']) },
+    lea: { name: 'Lea', closeness: 1, group: 'famiglia' },
+    ivo: { name: 'Ivo', links: L(['Pa', 'fratello'], ['Eva', 'moglie']) }, eva: { name: 'Eva', links: L(['Ivo', 'marito']) },
+    max: { name: 'Max', links: L(['Pa', 'fratello']) },
+    dj: { name: 'Dj', contacts: ['studio'] }, amica: { name: 'Mia', contacts: ['persone', 'studio'] }, ditta: { name: 'Ditta', kind: 'org', contacts: ['soldi'] }, gym: { name: 'Palestra', kind: 'luogo' }
+  };
+  const g = Object.fromEntries(peopleGroups({ network: net, missions: {} }, DAY).map(x => [x.id, x.rows.map(r => r.map(p => p.name))]));
+  assert.deepEqual(g.famiglia, [['Pa', 'Lea'], ['Eva', 'Ivo'], ['Max']]);
+  assert.deepEqual([g.amici, g.musica, g.lavoro], [[['Mia']], [['Dj']], [['Ditta']]]);
+});
