@@ -847,6 +847,7 @@ const openSheet = id => {
   sheetTab = 'steps';
   if (wasOpen) history.replaceState({ sheet: id }, '');
   else history.pushState({ sheet: id }, '');
+  if (!wasOpen) sheetScrollY = window.scrollY;
   paintSheet();
   const box = document.querySelector('#sheetSlot .msheet.msx');
   box?.scrollTo(0, 0);
@@ -855,7 +856,7 @@ const openSheet = id => {
 };
 
 // Scheda che cresce dalla riga toccata e ci torna chiudendo (grill-me del 24/12): ritaglio animato (clip-path), niente ridisegni.
-let sheetFrom = null, sheetShutting = null;
+let sheetFrom = null, sheetShutting = null, sheetScrollY = null;
 const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 const srcOf = el => {
   if (!el) return null;
@@ -877,19 +878,12 @@ const sheetIn = (box, from) => {
   if (from === null) { box.dataset.swap = ''; }
   box.animate([{ clipPath: clipOf(box, from) }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' });
 };
-const rowOf = id => {
-  const nowCard = current?.now?.id === id ? document.querySelector('.colnow .now') : null;
-  const els = nowCard ? [nowCard] : [...document.querySelectorAll(`#app .main [data-id="${CSS.escape(id)}"]`)];
-  for (const el of els) { const r = srcOf(el); if (r && r.bottom > 0 && r.top < innerHeight) return r; }
-  return null;
-};
-const sheetOut = (box, id) => new Promise(done => {
-  box.classList.add('leave');
-  box.style.transition = 'transform .32s cubic-bezier(.4, 0, .2, 1), border-radius .32s';
-  box.style.transform = '';
-  const a = box.animate([{ clipPath: 'inset(0px 0px 0px 0px round 0px)' }, { clipPath: clipOf(box, rowOf(id)) }], { duration: 320, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
-  a.onfinish = done;
-  setTimeout(done, 450);
+// Si chiude scorrendo giù fuori dallo schermo (Pol, 24/12): tornare nella riga non era affidabile, perché su iPhone
+// la pagina sotto può scorrere mentre la scheda è aperta.
+const sheetOut = box => new Promise(done => {
+  box.style.transition = 'transform .28s cubic-bezier(.4, 0, 1, 1)';
+  box.style.transform = 'translateY(105%)';
+  setTimeout(done, 290);
 });
 
 const openPlace = (k, id) => {
@@ -1029,7 +1023,7 @@ const shutSheet = (fromHistory = false) => {
   const box = document.querySelector('#sheetSlot .msheet.msx');
   if (box && openId && motionOk()) {
     const job = sheetShutting = { fromHistory };
-    sheetOut(box, openId).then(() => { if (sheetShutting !== job) return; sheetShutting = null; shutNow(job.fromHistory); });
+    sheetOut(box).then(() => { if (sheetShutting !== job) return; sheetShutting = null; shutNow(job.fromHistory); });
     return;
   }
   shutNow(fromHistory);
@@ -1047,6 +1041,9 @@ const festClose = (id, force) => {
 };
 const shutNow = (fromHistory = false) => {
   if (!openId && !placeOpen) return;
+  const y = sheetScrollY;
+  sheetScrollY = null;
+  if (y != null) requestAnimationFrame(() => { window.scrollTo(0, y); setTimeout(() => window.scrollTo(0, y), 60); });
   openId = null;
   placeOpen = null;
   if (mapSel) { mapSel = null; paint(); }
@@ -1073,8 +1070,8 @@ root.addEventListener('touchmove', e => {
   }
   e.preventDefault();
   drag.dy = Math.max(0, dy);
-  drag.box.style.transform = drag.box.classList.contains('msx') ? `translateY(${drag.dy}px) scale(${1 - Math.min(drag.dy, 400) / 1600})` : `translateY(${drag.dy}px)`;
-  if (drag.box.classList.contains('msx')) drag.box.style.borderRadius = `${Math.min(28, drag.dy / 4)}px`;
+  drag.box.style.transform = `translateY(${drag.dy}px)`;
+  if (drag.box.classList.contains('msx')) drag.box.style.borderRadius = `${Math.min(28, drag.dy / 4)}px ${Math.min(28, drag.dy / 4)}px 0 0`;
   drag.box.parentElement.style.backgroundColor = `rgb(0 0 0 / ${Math.max(0, .45 * (1 - drag.dy / 400))})`;
 }, { passive: false });
 const endDrag = e => {

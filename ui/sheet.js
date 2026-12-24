@@ -94,8 +94,8 @@ const linkedBlock = (missions, v) => !v.linked.length ? '' : `<section class="bl
 // testata → esagoni della storyline → fila di azioni → passi → note e contesto; Inizia e Fatta fissi in fondo.
 const storyStrip = (missions, m, v, open) => {
   if (!v.story.name) return '';
-  const list = v.story.list, me = list.indexOf(m.id), MAX = 13;
-  const from = list.length <= MAX ? 0 : Math.max(0, Math.min(list.length - MAX, me - 6));
+  const list = v.story.list, me = list.indexOf(m.id), MAX = 10;
+  const from = list.length <= MAX ? 0 : Math.max(0, Math.min(list.length - MAX, me - 4));
   const part = list.slice(from, from + MAX);
   const hex = id => {
     const x = missions[id];
