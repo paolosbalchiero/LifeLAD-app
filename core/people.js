@@ -6,6 +6,7 @@ import { splitNames } from './planner.js';
 import { isDone } from './missions.js';
 import { missionContact } from './rules.js';
 import { flattenLog } from './progress.js';
+import { gameDay } from './dates.js';
 import { linkGroup } from './hive.js';
 
 const norm = s => String(s || '').trim().toLowerCase();
@@ -47,6 +48,22 @@ const nowLocal = nowMs => {
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 };
 
+// "Spesso con" solo quando c'è un trend vero (Pol, 24/12): si contano i giorni diversi in cui le cose insieme sono
+// successe davvero, non le missioni in comune. Servono almeno 3 giorni e almeno la metà di chi compare di più;
+// se sono tanti e tutti uguali non spicca nessuno, quindi niente. I legami di famiglia stanno già nell'alveare.
+export const OFTEN_DAYS = 3, OFTEN_MAX = 4;
+const dayTogether = m => m.dropped || !m.doneAt ? null : m.type === 'evento' && m.when ? m.when.slice(0, 10) : gameDay(m.doneAt);
+const oftenWith = (key, mids, byMission, missions) => {
+  const days = {};
+  for (const id of mids) {
+    const day = missions[id] && dayTogether(missions[id]);
+    if (day) for (const k of byMission[id]) if (k !== key) (days[k] ??= new Set()).add(day);
+  }
+  const all = Object.entries(days).map(([k, s]) => ({ key: k, n: s.size })).sort((a, b) => b.n - a.n || a.key.localeCompare(b.key));
+  const top = all[0]?.n || 0, out = all.filter(o => o.n >= OFTEN_DAYS && o.n >= top / 2);
+  return out.length > OFTEN_MAX && out.at(-1).n === top ? [] : out.slice(0, OFTEN_MAX);
+};
+
 // La scheda: chi è, aperte insieme, impegni in arrivo, storyline in comune, ultima volta insieme, spesso con, aree, legami.
 export const personCard = (key, { missions = {}, log = {}, network = {}, places = {} }, nowMs, day) => {
   const idx = peopleIndex(network, missions);
@@ -67,10 +84,8 @@ export const personCard = (key, { missions = {}, log = {}, network = {}, places 
   const mine = new Set(mids);
   for (const e of flattenLog(log)) if (e.missionId && mine.has(e.missionId) && e.t <= nowMs && (!last || e.t > last.t)) last = { t: e.t, missionId: e.missionId };
   for (const m of ms) if (m.doneAt && m.doneAt <= nowMs && (!last || m.doneAt > last.t)) last = { t: m.doneAt, missionId: m.id };
-  const withCount = {};
-  for (const id of mids) for (const k of idx.byMission[id]) if (k !== key) withCount[k] = (withCount[k] || 0) + 1;
-  const often = Object.entries(withCount).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6)
-    .map(([k, n]) => ({ key: k, name: idx.people.get(k).name, n }));
+  const family = new Set(person.links.map(l => idx.find(l.who)).filter(Boolean));
+  const often = oftenWith(key, mids, idx.byMission, missions).filter(o => !family.has(o.key)).map(o => ({ ...o, name: idx.people.get(o.key).name }));
   const areaCount = {};
   for (const m of ms) { const c = missionContact(m); if (c) areaCount[c] = (areaCount[c] || 0) + 1; }
   for (const c of person.areas) if (!(c in areaCount)) areaCount[c] = 0;
@@ -80,7 +95,7 @@ export const personCard = (key, { missions = {}, log = {}, network = {}, places 
   const placeIds = new Set(ms.map(m => m.placeId).filter(id => places[id]));
   for (const [id, pl] of Object.entries(places)) if (splitNames(pl.people).some(n => idx.resolve(n) === key)) placeIds.add(id);
   const placeList = [...placeIds].map(id => ({ id, name: places[id].name }));
-  return { ...person, places: placeList, open, events, stories: Object.entries(stories).sort((a, b) => b[1] - a[1]).map(([s]) => s), last, often, areas, links, total: mids.length };
+  return { ...person, places: placeList, open, events, stories: Object.entries(stories).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).map(([s]) => s), last, often, areas, links, total: mids.length };
 };
 
 // L'elenco per Missioni e la cerchia per il Personaggio: persone e organizzazioni (non i luoghi), con le cose aperte.

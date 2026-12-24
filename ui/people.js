@@ -40,6 +40,8 @@ export const personChips = names => names.map(personChip).join('');
 const NEAR = { 1: 'p.close1', 2: 'p.close2', 3: 'p.close3' };
 const when = (ms) => new Date(ms).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' });
 
+// Le aree si mostrano solo se dicono qualcosa in più di "Persone".
+const tellsAreas = c => c.areas.some(a => a !== 'persone');
 export const personSheetHtml = ({ c, missions, ctx, all }) => {
   const evRow = id => { const m = missions[id]; return `<div class="lnrow" data-act="open" data-id="${esc(id)}"><span class="mono lnt">${dm(m.when)} ${m.when.slice(11, 16)}</span><span class="lnbar"></span><span class="lnc"><b>${esc(m.title)}</b></span></div>`; };
   const lastM = c.last ? missions[c.last.missionId] : null;
@@ -53,14 +55,14 @@ export const personSheetHtml = ({ c, missions, ctx, all }) => {
     </div>
     ${c.links.length ? hiveHtml(c) : ''}
     ${c.events.length ? `<section class="blk"><div class="sech"><h3>${t('p.next')}</h3></div>${c.events.slice(0, 3).map(evRow).join('')}</section>` : ''}
-    <section class="blk"><div class="sech"><h3>${t('p.openWith', { v: c.name })}</h3><span class="mono muted">${c.open.length}</span></div>
-      ${c.open.length ? c.open.slice(0, all ? c.open.length : 4).map(id => missionRow(missions[id], ctx)).join('') : `<p class="mono muted">${t('p.noneOpen')}</p>`}
-      ${!all && c.open.length > 4 ? `<button class="more" data-act="morePerson">${t('map.allN', { n: c.open.length })}</button>` : ''}</section>
-    ${c.stories.length || c.areas.length ? `<section class="blk"><dl class="kv">
+    ${c.open.length ? `<section class="blk"><div class="sech"><h3>${t('p.openWith', { v: c.name })}</h3><span class="mono muted">${c.open.length}</span></div>
+      ${c.open.slice(0, all ? c.open.length : 4).map(id => missionRow(missions[id], ctx)).join('')}
+      ${!all && c.open.length > 4 ? `<button class="more" data-act="morePerson">${t('map.allN', { n: c.open.length })}</button>` : ''}</section>` : ''}
+    ${c.stories.length || tellsAreas(c) ? `<section class="blk"><dl class="kv">
       ${c.stories.length ? `<dt class="mono">${t('p.stories')}</dt><dd>${c.stories.map(s => `<span class="chip">${esc(s)}</span>`).join('')}</dd>` : ''}
-      ${c.areas.length ? `<dt class="mono">${t('p.areas')}</dt><dd>${c.areas.map(a => `<span class="chip fam-${FAMILY[a]} achip">${tag(a)}</span>`).join('')}</dd>` : ''}
+      ${tellsAreas(c) ? `<dt class="mono">${t('p.areas')}</dt><dd>${c.areas.map(a => `<span class="chip fam-${FAMILY[a]} achip">${tag(a)}</span>`).join('')}</dd>` : ''}
     </dl></section>` : ''}
-    ${c.often.length ? `<section class="blk pbox"><div class="sech"><h3>${t('p.often')}</h3></div><div class="ptiles">${c.often.map(o => `<button class="ptile poft" data-act="person" data-k="${esc(o.key)}">${hex(o.name)}<span class="ptn">${esc(o.name)}</span><span class="mono">${o.n}×</span></button>`).join('')}</div></section>` : ''}
+    ${c.often.length ? `<section class="blk pbox"><div class="sech"><h3>${t('p.often')}</h3></div><div class="ptiles">${c.often.map(o => `<button class="ptile poft" data-act="person" data-k="${esc(o.key)}">${hex(o.name)}<span class="ptn">${esc(o.name)}</span><span class="mono">${t('p.daysN', { n: o.n })}</span></button>`).join('')}</div></section>` : ''}
     ${c.places.length ? `<section class="blk"><div class="sech"><h3>${t('p.places')}</h3></div><div class="ptiles">${c.places.map(pl => `<button class="ptile plc" data-act="placeCard" data-id="${esc(pl.id)}"><span class="phex" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${HEX}"/></svg>${icon('casa', 'ic s13')}</span><span class="ptn">${esc(pl.name)}</span></button>`).join('')}</div></section>` : ''}
     ${lastM ? `<section class="blk"><div class="sech"><h3>${t('p.last')}</h3><span class="mono muted">${when(c.last.t)}</span></div>${missionRow(lastM, ctx)}</section>` : ''}
     ${c.notes ? `<section class="blk"><p class="note">${esc(c.notes)}</p></section>` : ''}

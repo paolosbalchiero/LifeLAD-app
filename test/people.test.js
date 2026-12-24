@@ -44,7 +44,7 @@ test('la scheda: aperte, impegni, storyline, ultima volta, spesso con, legami', 
   assert.deepEqual(a.open, ['d', 'e']);
   assert.deepEqual(a.events, ['ev']);
   assert.deepEqual(a.stories, ['EP']);
-  assert.deepEqual(a.often.map(x => [x.name, x.n]), [['Lia', 2]]);
+  assert.deepEqual(a.often, [], 'due missioni ancora da fare non sono "spesso"');
   const j = personCard('lia', { missions, network }, NOW, DAY);
   assert.deepEqual(j.links, [{ key: 'bo', name: 'Bo', how: 'suona con lui' }]);
   const r = personCard('teo', { missions, network }, NOW, DAY);
@@ -94,4 +94,17 @@ test('gruppi: uno solo a testa, il più personale; famiglia per nuclei, prima il
   const g = Object.fromEntries(peopleGroups({ network: net, missions: {} }, DAY).map(x => [x.id, x.rows.map(r => r.map(p => p.name))]));
   assert.deepEqual(g.famiglia, [['Pa', 'Lea'], ['Eva', 'Ivo'], ['Max']]);
   assert.deepEqual([g.amici, g.musica, g.lavoro], [[['Mia']], [['Dj']], [['Ditta']]]);
+});
+
+test('spesso con: solo un trend vero, a giorni e non a missioni', () => {
+  const at = d => Date.parse(`2026-12-${d}T18:00:00+01:00`);
+  const done = (id, d, people) => [id, M(id, { people, status: 'done', doneAt: at(d) })];
+  const often = (rows, net = {}) => personCard('io', { missions: Object.fromEntries(rows), network: { io: { name: 'Io', ...net }, bo: { name: 'Bo' } } }, NOW, DAY).often.map(x => [x.name, x.n]);
+  const three = [done('1', '02', 'Io, Bo'), done('2', '05', 'Io, Bo'), done('3', '09', 'Io, Bo, Ugo')];
+  assert.deepEqual(often(three), [['Bo', 3]], 'Ugo una volta sola: fuori');
+  assert.deepEqual(often([done('1', '02', 'Io, Bo'), done('2', '02', 'Io, Bo'), done('3', '02', 'Io, Bo')]), [], 'tre cose lo stesso giorno sono un giorno');
+  assert.deepEqual(often(three.map(([id, m]) => [id, { ...m, dropped: true }])), [], 'quelle tolte non contano');
+  assert.deepEqual(often(three, { links: [{ who: 'Bo', how: 'fratello' }] }), [], 'già nei legami');
+  const crowd = 'Io, A, B, C, D, E';
+  assert.deepEqual(often([done('1', '02', crowd), done('2', '05', crowd), done('3', '09', crowd)]), [], 'tutti uguali: non spicca nessuno');
 });
