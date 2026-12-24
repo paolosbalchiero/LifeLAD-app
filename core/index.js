@@ -22,3 +22,4 @@ export * from './character.js';
 export * from './next.js';
 export * from './people.js';
 export * from './scoperte.js';
+export * from './sun.js';

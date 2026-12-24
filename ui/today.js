@@ -1,5 +1,5 @@
 // Home "Oggi" (docs/design.md, tavola 4, alternativa D): solo disegno, nessuna scrittura.
-import { FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep } from '../core/index.js';
+import { FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, calendarDay, minuteOfDay } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 
@@ -193,7 +193,7 @@ const bubble = (line, missions, day, sel) => {
   return '';
 };
 
-export const dayLine = (line, missions, day, sel = null) => {
+export const dayLine = (line, missions, day, sel = null, { sunOpen = false } = {}) => {
   const evs = [...line.passedEvents, ...line.events].sort((a, b) => a.start - b.start);
   const next = line.events.find(e => e.start >= line.nowMin) || null;
   const short = v => v.length > 15 ? `${v.slice(0, 14).trim()}…` : v;
@@ -203,6 +203,7 @@ export const dayLine = (line, missions, day, sel = null) => {
   const fresh = t0 => Date.now() - t0 < 90000;
   const nightEnd = line.night?.wake != null && line.night.wake > LINE_FROM ? pos(line.night.wake) : 0;
   return `<section class="dline">
+    ${sunBar(day, line.nowMin, sunOpen)}
     <div class="dbar" role="group" aria-label="${esc(t('o3.bar'))}">
       <span class="dtrk"></span>
       ${nightEnd ? `<span class="dnight" style="width:${nightEnd}%" title="${esc(t('o3.night'))}"></span>` : ''}
@@ -251,3 +252,37 @@ export const thenSection = (then, missions) => !then.length ? '' : `<section cla
     return `<div class="mrow trow fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mbar"></span><span class="mc">${badges ? `<span class="rbs">${badges}</span>` : ''}<b>${esc(m.title)}</b>${st
       ? `<span class="nstep"><button class="tick" data-act="step" data-id="${esc(m.id)}" data-i="${st.i}" aria-label="${esc(t('stepDone'))}"></button><span>${esc(st.t)}${st.min ? `<span class="mono"> · ${st.min} min</span>` : ''}</span></span>`
       : metaLine(m)}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${esc(t('startThis', { v: m.title }))}">${glyph.play}</button></div>`; }).join('')}</section>`;
+
+// Ore di luce (Pol, 24/12): una mini barra sopra quella del giorno, sulla stessa scala (6:00-1:00), gialla dall'alba
+// al tramonto; toccandola si apre la curva del sole con l'ora precisa di alba e tramonto (core/sun.js, senza rete).
+const TZ_ROME = 'Europe/Rome';
+const sunBar = (day, nowMin, open) => {
+  const st = sunTimes(day);
+  if (!st) return '';
+  const rise = minuteOfDay(st.rise, TZ_ROME), set = minuteOfDay(st.set, TZ_ROME);
+  const mid = st.rise - rise * 60000;
+  const len = set - rise;
+  const lenTxt = `${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')}′`;
+  const label = t('sunBar', { r: hm(rise), s: hm(set), l: lenTxt });
+  // Curva dalle 6 all'una, ogni 15 minuti; sopra l'orizzonte scalata sul punto più alto, sotto sul più basso.
+  const N = (LINE_TO - LINE_FROM) / 15;
+  const el = Array.from({ length: N + 1 }, (_, i) => sunElevation(mid + (LINE_FROM + i * 15) * 60000));
+  const top = Math.max(1, ...el), low = Math.max(1, -Math.min(...el));
+  const H = 64, HY = 42;
+  const y = e => HY - (e >= 0 ? e / top * (HY - 6) : e / low * (H - HY - 4));
+  const d = `M${el.map((e, i) => `${(i / N * 1000).toFixed(1)} ${y(e).toFixed(1)}`).join(' L')}`;
+  const showNow = nowMin >= LINE_FROM && nowMin <= LINE_TO;
+  const nowEl = showNow ? sunElevation(mid + nowMin * 60000) : 0;
+  return `<button class="dsun" data-act="sunToggle" aria-expanded="${open}" aria-label="${esc(label)}"><span class="dsl" style="left:${pos(rise)}%;width:${pos(set) - pos(rise)}%"></span></button>
+    <div class="dsx${open ? ' open' : ''}"><div class="dsxw"><div class="dsxi">
+      <svg viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true">
+        <defs><clipPath id="dsx-up"><rect x="0" y="0" width="1000" height="${HY}"/></clipPath><clipPath id="dsx-dn"><rect x="0" y="${HY}" width="1000" height="${H}"/></clipPath></defs>
+        <path class="dsc dn" d="${d}" clip-path="url(#dsx-dn)"/><path class="dsc" d="${d}" clip-path="url(#dsx-up)"/>
+        <line class="dsh" x1="0" x2="1000" y1="${HY}" y2="${HY}"/>
+      </svg>
+      ${showNow ? `<span class="dss${nowEl > -0.833 ? ' on' : ''}" style="left:${pos(nowMin)}%;top:${y(nowEl).toFixed(1)}px"></span>` : ''}
+      <span class="dsxl mono" style="left:${pos(rise)}%">↑ ${hm(rise)}</span>
+      <span class="dsxl mono" style="left:${pos(set)}%">↓ ${hm(set)}</span>
+      <span class="dsxd mono">${esc(lenTxt)}</span>
+    </div></div></div>`;
+};

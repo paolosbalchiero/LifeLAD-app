@@ -90,33 +90,66 @@ const linkedBlock = (missions, v) => !v.linked.length ? '' : `<section class="bl
     return `<button class="lrow fam-${FAMILY[c]}" data-act="open" data-id="${esc(o.id)}"><span class="lkbar"></span><span class="lc">${tag(c, 'tc')}<b>${esc(x.title)}</b><span class="mono muted">${esc(linkWhy(o.link))} · ${estimate(x)} min · +${o.xp} XP <span class="cb">+${o.combo} ${t('combo')}</span></span></span><span class="arrow">${glyph.back}</span></button>`;
   }).join('')}</section>`;
 
-export const sheetHtml = ({ m, v, missions, places, timer, tab }) => {
+// Scheda rifatta (grill-me del 24/12, docs/design.md): tutta colorata della famiglia, a tutto schermo;
+// testata → esagoni della storyline → fila di azioni → passi → note e contesto; Inizia e Fatta fissi in fondo.
+const storyStrip = (missions, m, v, open) => {
+  if (!v.story.name) return '';
+  const list = v.story.list, me = list.indexOf(m.id), MAX = 13;
+  const from = list.length <= MAX ? 0 : Math.max(0, Math.min(list.length - MAX, me - 6));
+  const part = list.slice(from, from + MAX);
+  const hex = id => {
+    const x = missions[id];
+    const cls = id === m.id ? 'me' : x.status === 'done' ? 'd' : '';
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg>`;
+  };
+  return `<button class="mstory" data-act="storyToggle" aria-expanded="${open}" aria-label="${esc(t('sheet.storyOpen'))}">
+    <span class="msn">${esc(v.story.name)}</span>
+    <span class="mstx">${from > 0 ? '<i>…</i>' : ''}${part.map(hex).join('')}${from + MAX < list.length ? '<i>…</i>' : ''}</span>
+    <span class="mono">${v.story.done}/${list.length}</span>${glyph.chev}</button>`;
+};
+
+const actionRow = (m, v) => {
+  const a = (act, ic, label, extra = '') => `<button class="ma" data-act="${act}" data-id="${esc(m.id)}"${extra}><span class="mac">${ic}</span><span class="mono">${esc(label)}</span></button>`;
+  if (v.done) return `<div class="macts">${a('edit', glyph.pen, t('sheet.aEdit'))}</div>`;
+  return `<div class="macts">
+    ${a('queue', v.inQueue ? glyph.check : glyph.plus, v.inQueue ? t('sheet.aQueued') : t('sheet.aQueue'), ` aria-pressed="${v.inQueue}"`)}
+    ${m.type === 'evento' ? '' : a('plan', icon('evento', 'ic'), m.plan ? dm(m.plan) : t('sheet.aDay'), m.plan ? ' aria-pressed="true"' : '')}
+    ${a('move', `<span class="mvr">${glyph.back}</span>`, t('sheet.aMove'))}
+    ${a('edit', glyph.pen, t('sheet.aEdit'))}
+    ${a('settle', glyph.close, t('sheet.aDrop'), ' data-how="drop"')}
+  </div>`;
+};
+
+const stepsBlock = (m, v, splitUrl) => {
+  const steps = m.steps || [];
+  if (!steps.length) return v.done ? '' : `<a class="msplit" href="${esc(splitUrl)}" target="_blank" rel="noopener"><span class="mac">${glyph.plus}</span><b>${t('sheet.split')}</b><span class="arrow">${glyph.back}</span></a>`;
+  return `<section class="blk"><div class="sech"><h3>${t('sheet.steps')}</h3><span class="mono">${v.stepsDone}/${steps.length}</span></div>${stepsList(m, v)}</section>`;
+};
+
+export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl }) => {
   const c = missionContact(m);
   const fam = FAMILY[c];
-  const showStory = tab === 'story' && v.story.name;
-  return `<div class="veil msheet-veil" data-act="shut"><div class="msheet" role="dialog" aria-modal="true" aria-label="${esc(m.title)}" data-act="noop">
+  const storyOpen = tab === 'story' && v.story.name;
+  return `<div class="veil msheet-veil mxv" data-act="shut"><div class="msheet msx fam-${fam}" role="dialog" aria-modal="true" aria-label="${esc(m.title)}" data-act="noop">
     <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="shut" aria-label="${t('close')}">${glyph.close}</button></div>
-    <div class="shtop fam-${fam}">
+    <header class="mxhead">
       <div class="row1">${tag(c)}<span class="mono due">${v.wanted ? `${glyph.star} ` : ''}${esc(whenLabel(m, v.day))}</span></div>
       <h2 class="stitle">${esc(m.title)}</h2>
       ${metaLine(m)}
       ${blockLine(v.blocked, v.day)}
-      ${nextStep(m, v)}
-      ${buttons(m, v, timer)}
-    </div>
-    <section class="blk">
-      ${v.story.name ? `<div class="tabs" role="tablist"><button role="tab" aria-selected="${!showStory}" class="${showStory ? '' : 'on'}" data-act="tab" data-tab="steps"><span>${t('sheet.steps')}</span><span class="mono">${v.stepsDone}/${(m.steps || []).length}</span></button><button role="tab" aria-selected="${!!showStory}" class="${showStory ? 'on' : ''}" data-act="tab" data-tab="story"><span>${t('sheet.storyTab')}</span><span class="mono">${v.story.done}/${v.story.list.length}</span></button></div>`
-        : `<div class="sech"><h3>${t('sheet.steps')}</h3><span class="mono muted">${v.stepsDone}/${(m.steps || []).length}</span></div>`}
-      ${showStory ? storyList(missions, m, v) : stepsList(m, v)}
-    </section>
+    </header>
+    ${storyStrip(missions, m, v, !!storyOpen)}
+    ${storyOpen ? `<section class="blk mstl">${storyList(missions, m, v)}</section>` : ''}
+    ${actionRow(m, v)}
+    ${stepsBlock(m, v, splitUrl)}
     ${notesBlock(m)}
     ${contextBlock(m, v, places)}
     ${linkedBlock(missions, v)}
-    <div class="sfoot">${v.done ? '<span></span>' : `<button class="pill2" data-act="queue" aria-pressed="${v.inQueue}">${v.inQueue ? glyph.check : glyph.plus}<span>${v.inQueue ? t('sheet.inQueue') : t('sheet.toQueue')}</span></button>`}${v.done || m.type === 'evento' ? '' : `<button class="pill2${m.plan ? ' on' : ''}" data-act="plan" data-id="${esc(m.id)}">${icon('evento', 'ic s13')}<span>${m.plan ? t('ag.planOn', { d: dm(m.plan) }) : t('ag.planFor')}</span></button>`}<button class="pill2" data-act="edit" data-id="${esc(m.id)}">${glyph.pen}<span>${t('plus.editTitle')}</span></button></div>
+    <div class="mfoot">${buttons(m, v, timer)}</div>
+    <div class="mfest" aria-hidden="true"><span class="mfc">${glyph.check}</span><b class="mono">+${closeXp(m)} XP</b></div>
   </div></div>`;
 };
 
-// Domanda dopo una chiusura (e riquadro "Da sistemare"): una missione precedente è ancora aperta.
 const settleWhy = (o, missions) => {
   const x = missions[o.id], by = missions[o.by];
   return o.why === 'prereq' ? t('ask.prereq', { v: by.title }) : t('ask.story', { s: x.story, d: dm((x.when || '').slice(0, 10) || x.due) });

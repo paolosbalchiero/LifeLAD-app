@@ -53,6 +53,7 @@ let paintedMinute = -1;
 let dayOpen = false;
 let openId = null;
 let sheetTab = 'steps';
+let sunOpen = false;
 let tab = 'today';
 let contactId = null;
 let query = '';
@@ -181,7 +182,7 @@ const screens = {
         <span><span id="warnSlot"></span><button class="iconbtn" data-act="settings" aria-label="${t('settings')}">${glyph.gear}</button></span></div>
       <div id="warnPop"></div>
       <div id="updSlot"></div>
-      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div><h1 id="day" data-act="dayAgenda" role="button" tabindex="0"></h1><div id="wantedSlot"></div></div><div id="lineSlot"></div></div>
+      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div class="htl"><h1 id="day" data-act="dayAgenda" role="button" tabindex="0"></h1><div id="wantedSlot"></div></div><div id="lineSlot"></div></div>
       <p class="mono small muted status" id="status"></p>
       <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : tab === 'me' ? ' me' : ' ag'}"></div>
     </section>
@@ -283,10 +284,8 @@ const paint = () => {
   $('wantedSlot').innerHTML = wantedLine(today.wanted);
   // Aperta da sola sul prossimo impegno; chiusa resta chiusa finché il prossimo impegno è lo stesso.
   { const nx = today.line.events.find(e => e.start >= today.line.nowMin); if (lineSel === null && nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true }; }
-  $('lineSlot').innerHTML = tab === 'today' ? dayLine(today.line, missions, today.day, lineSel) : '';
-  // Il tono cambia con l'ora (Oggi dinamica, 24/12): mattina, giorno, sera.
-  const hr = new Date(Date.now()).getHours();
-  document.body.dataset.tone = tab === 'today' ? (hr >= 5 && hr < 12 ? 'm' : hr >= 12 && hr < 18 ? 'd' : 'e') : 'd';
+  $('lineSlot').innerHTML = tab === 'today' ? dayLine(today.line, missions, today.day, lineSel, { sunOpen }) : '';
+  // Tono dell'ora tolto (Pol, 24/12): al suo posto l'arco delle ore di luce.
   const nowM = today.now ? missions[today.now.id] : null;
   if (tab === 'today') {
     const now = Date.now();
@@ -833,7 +832,7 @@ const paintSheet = () => {
   const v = missionView(st, openId, Date.now());
   const old = slot.querySelector('.msheet');
   const keep = old && old.dataset.id === openId ? old.scrollTop : 0;
-  slot.innerHTML = sheetHtml({ m, v, missions, places: st.places, timer: st.game.timer?.active ? st.game.timer : null, tab: sheetTab });
+  slot.innerHTML = sheetHtml({ m, v, missions, places: st.places, timer: st.game.timer?.active ? st.game.timer : null, tab: sheetTab, splitUrl: claudeUrl(t('sheet.splitQ', { v: m.title, id: m.id })) });
   const box = slot.querySelector('.msheet');
   box.dataset.id = openId;
   box.scrollTop = keep;
@@ -849,8 +848,49 @@ const openSheet = id => {
   if (wasOpen) history.replaceState({ sheet: id }, '');
   else history.pushState({ sheet: id }, '');
   paintSheet();
-  document.querySelector('.msheet')?.scrollTo(0, 0);
+  const box = document.querySelector('#sheetSlot .msheet.msx');
+  box?.scrollTo(0, 0);
+  if (box) sheetIn(box, wasOpen ? null : sheetFrom);
+  sheetFrom = null;
 };
+
+// Scheda che cresce dalla riga toccata e ci torna chiudendo (grill-me del 24/12): ritaglio animato (clip-path), niente ridisegni.
+let sheetFrom = null, sheetShutting = null;
+const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const srcOf = el => {
+  if (!el) return null;
+  const n = el.getBoundingClientRect().width < innerWidth * 0.5 ? (el.closest('.now, li, .lrow, .card, article') || el) : el;
+  const r = n.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  return { top: r.top, left: r.left, right: r.right, bottom: r.bottom, rad: parseFloat(getComputedStyle(n).borderTopLeftRadius) || 14 };
+};
+const clipOf = (box, r) => {
+  const b = box.getBoundingClientRect();
+  if (!r) { const w = b.width * 0.28, h = b.height * 0.36; return `inset(${h}px ${w}px ${h}px ${w}px round 28px)`; }
+  const c = v => Math.max(0, v);
+  return `inset(${c(r.top - b.top)}px ${c(b.right - r.right)}px ${c(b.bottom - r.bottom)}px ${c(r.left - b.left)}px round ${r.rad}px)`;
+};
+const sheetIn = (box, from) => {
+  box.classList.add('enter');
+  setTimeout(() => box.classList.remove('enter'), 600);
+  if (!motionOk() || from === null && box.dataset.swap) return;
+  if (from === null) { box.dataset.swap = ''; }
+  box.animate([{ clipPath: clipOf(box, from) }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+};
+const rowOf = id => {
+  const nowCard = current?.now?.id === id ? document.querySelector('.colnow .now') : null;
+  const els = nowCard ? [nowCard] : [...document.querySelectorAll(`#app .main [data-id="${CSS.escape(id)}"]`)];
+  for (const el of els) { const r = srcOf(el); if (r && r.bottom > 0 && r.top < innerHeight) return r; }
+  return null;
+};
+const sheetOut = (box, id) => new Promise(done => {
+  box.classList.add('leave');
+  box.style.transition = 'transform .32s cubic-bezier(.4, 0, .2, 1), border-radius .32s';
+  box.style.transform = '';
+  const a = box.animate([{ clipPath: 'inset(0px 0px 0px 0px round 0px)' }, { clipPath: clipOf(box, rowOf(id)) }], { duration: 320, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
+  a.onfinish = done;
+  setTimeout(done, 450);
+});
 
 const openPlace = (k, id) => {
   const wasOpen = !!openId || !!placeOpen;
@@ -985,6 +1025,28 @@ const openPerson = (name, key) => {
 
 const shutSheet = (fromHistory = false) => {
   if (!openId && !placeOpen) return;
+  if (sheetShutting) { if (fromHistory) sheetShutting.fromHistory = true; return; }
+  const box = document.querySelector('#sheetSlot .msheet.msx');
+  if (box && openId && motionOk()) {
+    const job = sheetShutting = { fromHistory };
+    sheetOut(box, openId).then(() => { if (sheetShutting !== job) return; sheetShutting = null; shutNow(job.fromHistory); });
+    return;
+  }
+  shutNow(fromHistory);
+};
+// Fatta dalla scheda: festa (spunta, XP, esagono pieno), poi la scheda torna alla riga e la missione si chiude.
+let festId = null;
+const festClose = (id, force) => {
+  if (festId) return;
+  festId = id;
+  const box = document.querySelector('#sheetSlot .msheet.msx');
+  const fest = box?.querySelector('.mfest');
+  if (fest) Object.assign(fest.style, { top: `${box.scrollTop}px`, height: `${box.clientHeight}px`, bottom: 'auto' });
+  box?.classList.add('fest');
+  setTimeout(() => { shutSheet(); setTimeout(() => { festId = null; doClose(id, force); }, 340); }, 820);
+};
+const shutNow = (fromHistory = false) => {
+  if (!openId && !placeOpen) return;
   openId = null;
   placeOpen = null;
   if (mapSel) { mapSel = null; paint(); }
@@ -997,7 +1059,7 @@ const DRAG_CLOSE = 110;
 root.addEventListener('touchstart', e => {
   const box = e.target.closest('.msheet');
   if (!box || e.touches.length !== 1 || matchMedia('(min-width: 900px)').matches) return;
-  if (!e.target.closest('.shgrab, .shtop') || box.scrollTop > 0) return;
+  if ((!e.target.closest('.shgrab, .shtop') && !box.classList.contains('msx')) || box.scrollTop > 0) return;
   drag = { box, y: e.touches[0].clientY, t: e.timeStamp, dy: 0, on: false };
 }, { passive: true });
 root.addEventListener('touchmove', e => {
@@ -1011,7 +1073,8 @@ root.addEventListener('touchmove', e => {
   }
   e.preventDefault();
   drag.dy = Math.max(0, dy);
-  drag.box.style.transform = `translateY(${drag.dy}px)`;
+  drag.box.style.transform = drag.box.classList.contains('msx') ? `translateY(${drag.dy}px) scale(${1 - Math.min(drag.dy, 400) / 1600})` : `translateY(${drag.dy}px)`;
+  if (drag.box.classList.contains('msx')) drag.box.style.borderRadius = `${Math.min(28, drag.dy / 4)}px`;
   drag.box.parentElement.style.backgroundColor = `rgb(0 0 0 / ${Math.max(0, .45 * (1 - drag.dy / 400))})`;
 }, { passive: false });
 const endDrag = e => {
@@ -1021,6 +1084,8 @@ const endDrag = e => {
   if (!on) return;
   const fast = dy / Math.max(1, e.timeStamp - t0) > 0.5;
   box.style.transition = 'transform .18s ease-out';
+  if ((dy > DRAG_CLOSE || (fast && dy > 30)) && box.classList.contains('msx')) { box.parentElement.style.backgroundColor = ''; shutSheet(); return; }
+  if (!box.classList.contains('msx') || !(dy > DRAG_CLOSE || (fast && dy > 30))) box.style.borderRadius = '';
   if (dy > DRAG_CLOSE || (fast && dy > 30)) {
     box.style.transform = 'translateY(100%)';
     setTimeout(() => (box.classList.contains('plus') ? closePlus() : box.classList.contains('off') ? closeOff() : box.classList.contains('idk') ? closeIdk() : shutSheet()), 170);
@@ -1401,6 +1466,7 @@ root.addEventListener('click', e => {
   else if (act === 'closeSheet') { sheet = false; render(); }
   else if (act === 'refresh') refreshAll();
   else if (act === 'replay') replayLad();
+  else if (act === 'close' && el.closest('.msheet.msx') && openId === el.dataset.id && motionOk()) festClose(el.dataset.id, !!el.dataset.force);
   else if (act === 'close') doClose(el.dataset.id, !!el.dataset.force);
   else if (act === 'settle') doSettle(el.dataset.how, el.dataset.id, el.dataset.by);
   else if (act === 'askSkip') { askQueue.shift(); paintAsk(); }
@@ -1412,6 +1478,7 @@ root.addEventListener('click', e => {
   else if (act === 'idkOpen') openIdk();
   else if (act === 'openMe') openMe();
   else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; if (!lineSel && k === 'e') lineSkip = id; paint(); }
+  else if (act === 'sunToggle') { sunOpen = !sunOpen; document.querySelector('.dsx')?.classList.toggle('open', sunOpen); el.setAttribute('aria-expanded', String(sunOpen)); }
   else if (act === 'dayAgenda') { agJumpTo = current?.day || null; goTab('agenda'); }
   else if (act === 'tileFlip') { const k = el.dataset.k; if (tileFlip.has(k)) tileFlip.delete(k); else tileFlip.add(k); el.classList.toggle('flip'); el.setAttribute('aria-pressed', String(tileFlip.has(k))); }
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
@@ -1435,8 +1502,9 @@ root.addEventListener('click', e => {
   else if (act === 'step') doStep(el.dataset.id, Number(el.dataset.i));
   else if (act === 'undo') doUndo();
   else if (act === 'moreDay') { dayOpen = true; paint(); }
-  else if (act === 'open') openSheet(el.dataset.id);
-  else if (act === 'openStory') { openSheet(el.dataset.id); sheetTab = 'story'; paintSheet(); }
+  else if (act === 'open') { if (!openId) sheetFrom = srcOf(el); openSheet(el.dataset.id); }
+  else if (act === 'openStory') { if (!openId) sheetFrom = srcOf(el); openSheet(el.dataset.id); sheetTab = 'story'; paintSheet(); }
+  else if (act === 'storyToggle') { sheetTab = sheetTab === 'story' ? 'steps' : 'story'; paintSheet(); }
   else if (act === 'nav') goTab(el.dataset.tab);
   else if (act === 'day') pickDay(el.dataset.day);
   else if (act === 'showLog') { showLog = !showLog; paint(); }
