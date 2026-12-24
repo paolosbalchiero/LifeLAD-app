@@ -175,7 +175,7 @@ const screens = {
         <span><span id="warnSlot"></span><button class="iconbtn" data-act="settings" aria-label="${t('settings')}">${glyph.gear}</button></span></div>
       <div id="warnPop"></div>
       <div id="updSlot"></div>
-      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div><h1 id="day"></h1><div id="wantedSlot"></div></div></div>
+      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div><h1 id="day"></h1><div id="wantedSlot"></div></div><div id="lineSlot"></div></div>
       <p class="mono small muted status" id="status"></p>
       <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : tab === 'me' ? ' me' : ' ag'}"></div>
     </section>
@@ -248,6 +248,7 @@ const paint = () => {
   if (backOnTrack) setTimeout(() => { showToast(t('o.backOnTrack')); replayLad(); }, 300);
   $('day').textContent = dayTitle(today.day);
   $('wantedSlot').innerHTML = wantedLine(today.wanted);
+  $('lineSlot').innerHTML = tab === 'today' ? dayLine(today.line, missions, today.day, dayOpen) : '';
   const nowM = today.now ? missions[today.now.id] : null;
   if (tab === 'today') {
     const now = Date.now();
@@ -255,7 +256,7 @@ const paint = () => {
     const days = store.all('days');
     const showCk = needsCheckin(days, today.day) || ckForce;
     if (showCk && !ck) { const tg = sleepTarget(store.all('char').me); ck = { bed: minToHm(tg.bed), wake: null, energy: null, mood: null, more: false }; }
-    $('body').innerHTML = `<div class="colnow">${showCk ? checkinCard(ck, { sleepH: sleepHours(ck.bed, ck.wake), watch: false }) : ''}${waitStrips(waits, missions, now)}${nowM ? nowCard(nowM, { day: today.day, timer: today.timer }) : idkCard(idk, missions)}${dayLine(today.line, missions, today.day, dayOpen)}</div>
+    $('body').innerHTML = `<div class="colnow">${showCk ? checkinCard(ck, { sleepH: sleepHours(ck.bed, ck.wake), watch: false }) : ''}${waitStrips(waits, missions, now)}${nowM ? nowCard(nowM, { day: today.day, timer: today.timer }) : idkCard(idk, missions)}</div>
     <div class="colday">${thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;

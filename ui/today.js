@@ -153,16 +153,22 @@ export const dayLine = (line, missions, day, open) => {
   const evs = [...line.passedEvents, ...line.events].sort((a, b) => a.start - b.start);
   if (!evs.length && !line.dues.length) return '';
   const next = line.events.find(e => e.start >= line.nowMin) || null;
-  const sum = [evs.length ? t(evs.length === 1 ? 'o2.eventsOne' : 'o2.eventsN', { n: evs.length }) : '', line.dues.length ? t(line.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: line.dues.length }) : ''].filter(Boolean).join(' · ');
+  const dues = line.dues.length ? t(line.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: line.dues.length }) : '';
+  const short = v => v.length > 15 ? `${v.slice(0, 14).trim()}…` : v;
+  const lead = next ? `${hm(next.start)} ${short(bareTitle(missions[next.id].title))} · ${inH(line.nowMin, next.start)}` : evs.length ? t(evs.length === 1 ? 'o2.eventsOne' : 'o2.eventsN', { n: evs.length }) : '';
+  const sum = [lead, dues].filter(Boolean).join(' · ');
   const rows = [
     ...evs.map(e => { const m = missions[e.id]; const c = missionContact(m); return `<div class="lnrow fam-${FAMILY[c]}${e.done ? ' done' : ''}${next?.id === e.id ? ' lnext' : ''}" data-act="open" data-id="${esc(m.id)}"><span class="mono lnt">${hm(e.start)}</span><span class="lnbar"></span><span class="lnc"><b>${esc(bareTitle(m.title))}</b>${next?.id === e.id ? `<span class="mono">${inH(line.nowMin, e.start)}</span>` : e.done ? `<span class="mono">${t('o2.done')}</span>` : ''}</span></div>`; }),
     ...line.dues.map(x => { const m = missions[x.id]; const c = missionContact(m); return `<div class="lnrow due fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mono lnt">${x.due === day ? t('o2.today') : t('o2.tomorrow')}</span><span class="lnbar o"></span><span class="lnc"><b>${esc(m.title)}</b><span class="mono">${t('o2.due')}</span></span></div>`; })
   ];
+  // Dentro la data (grill-me del 24/12): una riga sottile sotto il titolo, senza riquadro; toccandola si apre l'elenco.
   return `<section class="dline${open ? ' open' : ''}">
-    <button class="dlh" data-act="lineToggle" aria-expanded="${!!open}"><span class="mono">${t('o2.today')}</span><span class="mono muted">${esc(sum)}</span>${next ? `<span class="mono dln">${hm(next.start)} · ${esc(bareTitle(missions[next.id].title).slice(0, 26))} · ${inH(line.nowMin, next.start)}</span>` : ''}${glyph.chev}</button>
-    <div class="dtrack" aria-hidden="true"><span class="dtl"></span>${[8, 12, 16, 20, 24].map(h => `<span class="dth mono" style="left:${pos(h * 60)}%">${h}</span>`).join('')}
+    <button class="dlh" data-act="lineToggle" aria-expanded="${!!open}">
+      <span class="dtrack" aria-hidden="true"><span class="dtl"></span>${[8, 12, 16, 20, 24].map(h => `<span class="dth mono" style="left:${pos(h * 60)}%">${h}</span>`).join('')}
       ${evs.map(e => `<span class="dte fam-${FAMILY[missionContact(missions[e.id])]}${e.done ? ' done' : ''}" style="left:${pos(e.start)}%;width:${Math.max(1.5, pos(e.end) - pos(e.start))}%"></span>`).join('')}
-      ${line.nowMin >= LINE_FROM && line.nowMin <= LINE_TO ? `<span class="dtn" style="left:${pos(line.nowMin)}%"></span>` : ''}</div>
+      ${line.nowMin >= LINE_FROM && line.nowMin <= LINE_TO ? `<span class="dtn" style="left:${pos(line.nowMin)}%"></span>` : ''}</span>
+      <span class="dls"><span class="mono">${esc(sum)}</span>${glyph.chev}</span>
+    </button>
     <div class="dlrows"><div class="dlri">${rows.join('')}</div></div>
   </section>`;
 };

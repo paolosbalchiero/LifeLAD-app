@@ -25,10 +25,10 @@ export const dropLine = () => `<div class="dropl"><span class="mono">${t('o.drop
 // Piccole cose: 6 del momento della giornata, "Tutte" per le altre; tetto in XP.
 export const habitsSection = (h, { all = false, popped = null } = {}) => {
   const shown = all ? h.list : h.list.slice(0, 6);
-  return `<section class="habs"><div class="sech"><h3>${t('o.habits')}</h3><span class="mono muted">${t('o.habitsXp', { a: h.xp, b: h.cap })}</span></div>
-    <div class="hcap" aria-hidden="true"><i style="width:${Math.min(100, Math.round(100 * h.xp / h.cap))}%"></i></div>
-    <div class="hchips">${shown.map(x => { const c = OLD_TO_LAD[x.contact] || x.contact; return `<button class="hc fam-${FAMILY[c]}${x.done ? ' on' : ''}${popped === x.id ? ' hpop' : ''}" data-act="habit" data-h="${x.id}"${x.done ? ' disabled aria-pressed="true"' : ''}>${icon(c, 'ic')}<span>${esc(x.t)}</span><b class="mono">${x.done ? '✓' : `+${x.xp}`}</b></button>`; }).join('')}</div>
-    ${all ? '' : `<button class="more" data-act="habAll">${t('o.allN', { n: h.list.length })}</button>`}</section>`;
+  // Compatte (grill-me del 24/12): due per riga, "Tutte" in alto a destra, i punti accanto alla barra.
+  return `<section class="habs"><div class="sech"><h3>${t('o.habits')}</h3>${all ? '' : `<button class="lnk" data-act="habAll">${t('o.allN', { n: h.list.length })}</button>`}</div>
+    <div class="hcapw"><div class="hcap" aria-hidden="true"><i style="width:${Math.min(100, Math.round(100 * h.xp / h.cap))}%"></i></div><span class="mono muted">${t('o.habitsXp', { a: h.xp, b: h.cap })}</span></div>
+    <div class="hchips">${shown.map(x => { const c = OLD_TO_LAD[x.contact] || x.contact; return `<button class="hc fam-${FAMILY[c]}${x.done ? ' on' : ''}${popped === x.id ? ' hpop' : ''}" data-act="habit" data-h="${x.id}"${x.done ? ' disabled aria-pressed="true"' : ''}>${icon(c, 'ic')}<span class="hct">${esc(x.t)}</span><b class="mono">${x.done ? '✓' : `+${x.xp}`}</b></button>`; }).join('')}</div></section>`;
 };
 
 const bars = n => `<svg class="bat" viewBox="0 0 30 20" aria-hidden="true"><rect x="1" y="2" width="24" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><rect x="26" y="7" width="3" height="6" rx="1" fill="currentColor"/>${[0, 1, 2].map(i => `<rect x="${4 + i * 7}" y="5" width="5" height="10" rx="1.5" fill="currentColor" opacity="${i < n ? 1 : 0.18}"/>`).join('')}</svg>`;
