@@ -7,14 +7,14 @@ import { esc, HEX } from './today.js';
 // ---------- meteo ----------
 const METEO_URL = 'https://api.open-meteo.com/v1/forecast?latitude=45.46&longitude=9.19&current=temperature_2m,weather_code&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min&timezone=Europe%2FRome&forecast_days=1';
 const METEO_KEY = 'lifelad.meteo';
-const METEO_MAX_AGE = 3 * 3600e3;
+const METEO_MAX_AGE = 3600e3;
 const METEO_STALE = 6 * 3600e3; // oltre, il meteo salvato non vale più come "adesso"
 export const meteoFresh = (m, nowMs = Date.now()) => m && Number.isFinite(m.temp) && nowMs - m.at < METEO_STALE ? m : null;
 
 export const meteoCached = () => { try { return JSON.parse(localStorage.getItem(METEO_KEY) || 'null'); } catch { return null; } };
-export const loadMeteo = async (nowMs = Date.now()) => {
+export const loadMeteo = async (force = false, nowMs = Date.now()) => {
   const c = meteoCached();
-  if (c && nowMs - c.at < METEO_MAX_AGE) return c;
+  if (!force && c && nowMs - c.at < METEO_MAX_AGE) return c;
   const r = await fetch(METEO_URL);
   if (!r.ok) throw new Error('meteo');
   const j = await r.json();

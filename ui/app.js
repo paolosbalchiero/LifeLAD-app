@@ -129,7 +129,7 @@ const scheduleSync = () => {
   clearInterval(syncTimer);
   syncTimer = setInterval(() => { if (document.visibilityState === 'visible') store?.sync(); }, SYNC_MS);
 };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') store?.sync(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { store?.sync(); refreshMeteo(); } });
 
 const progressRow = n => `<div class="progress" aria-hidden="true">${[1, 2, 3].map(i =>
   `<svg viewBox="0 0 24 24" class="${i < n ? 'done' : i === n ? 'now' : 'todo'}"><path d="M12 2 20.7 7v10L12 22 3.3 17V7Z"/></svg>`).join('')}</div>`;
@@ -969,7 +969,7 @@ root.addEventListener('change', e => {
 // ---------- Oggi dinamica (grill-me del 24/12) ----------
 let lineSel = null, lineSkip = null, nowEnter = false, meteo = meteoCached();
 let tileOpen = null, tileStory = null, tileData = null, tileScroll = false, tileTouch = false, tileGo = false, meteoBusy = false, tilePrev = {};
-const refreshMeteo = () => loadMeteo().then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); return true; }).catch(() => false);
+const refreshMeteo = (force = false) => loadMeteo(force).then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); return true; }).catch(() => false);
 refreshMeteo();
 setInterval(() => { if (document.visibilityState === 'visible') refreshMeteo(); }, 30 * 60e3);
 const tilesHtml = today => {
@@ -1043,7 +1043,7 @@ const tapTile = k => {
     if (meteoBusy) return;
     meteoBusy = true;
     document.querySelector('.tile3[data-k=me]')?.classList.add('tload');
-    refreshMeteo().then(ok => { meteoBusy = false; paint(); if (!ok) showToast(t('tl.meteoNo')); });
+    refreshMeteo(true).then(ok => { meteoBusy = false; paint(); if (!ok) showToast(t('tl.meteoNo')); });
     return;
   }
   if (k === 'bo' && d.sleepH == null) {
@@ -1740,7 +1740,7 @@ setTimeout(swipeHint, 2500);
 
 createPull({
   canStart: target => view === 'home' && tab !== 'map' && !appBusy() && !target.closest('.mapw, .pillnav, .toast, input, textarea, select'),
-  refresh: refreshAll,
+  refresh: () => { refreshMeteo(true); return refreshAll(); }, // il meteo per conto suo: se non arriva non blocca i dati
   content: () => document.querySelector('#app .main')
 });
 

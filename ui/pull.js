@@ -1,6 +1,6 @@
-// Trascina giù per aggiornare. Il Lad compare dall'alto; tirando, la bocca sale davanti alla maschera
-// fino all'occhio destro; lasciando, passa dietro (si vede solo negli occhi), esce dal sinistro e torna
-// giù, e gira finché i dati non sono arrivati. Ripresa dall'animazione del logo sull'OLED del satellite
+// Trascina giù per aggiornare. Il Lad compare dall'alto con la bocca ferma al suo posto finché si tira (Pol, 24/12);
+// lasciando, la bocca sale fino all'occhio destro, passa dietro (si vede solo negli occhi), esce dal sinistro e
+// torna giù, e gira finché i dati non sono arrivati; poi il saltino. Ripresa dall'animazione del logo sull'OLED del satellite
 // della cucina di HomeLAD (JARVIS, esphome/cucina.yaml), riportata sulle misure del Lad.
 import { LAD } from './art.js';
 
@@ -42,7 +42,7 @@ const SVG = `<svg class="ptrlad" viewBox="-2 -2 56 56" aria-hidden="true">
 
 const MAX = 140;      // quanto si può tirare, in px
 const HOLD = 84;      // soglia per aggiornare, e dove resta il contenuto mentre aggiorna
-const SHOWN = 36;     // da qui il Lad si vede tutto: prima la pallina resta nella bocca (Pol, 24/12)
+const SHOWN = 36;     // da qui il Lad si vede tutto
 const CYCLE = 1300;   // un giro mentre aggiorna, in ms
 const resist = dy => MAX * (1 - Math.exp(-Math.max(0, dy) / 190));
 
@@ -90,7 +90,7 @@ export const createPull = ({ canStart, refresh, content }) => {
     place(HOLD, true);
     let done = null;
     Promise.resolve().then(refresh).then(r => { done = r !== false; }, () => { done = false; });
-    const t0 = performance.now() - UP_END * CYCLE; // riparte da dove l'ha lasciata il dito: nell'occhio destro
+    const t0 = performance.now(); // parte dalla bocca
     const frame = now => {
       const turns = (now - t0) / CYCLE;
       // si ferma solo a bocca a posto, dopo almeno il primo giro
@@ -122,7 +122,6 @@ export const createPull = ({ canStart, refresh, content }) => {
     if (state !== 'pulling') return;
     e.preventDefault();
     place(resist(dy - 8));
-    mouth(UP_END * Math.max(0, Math.min(1, (pull - SHOWN) / (HOLD - SHOWN))));
     const now = pull >= HOLD;
     if (now !== armed) { armed = now; el.classList.toggle('armed', armed); }
   }, { passive: false });
