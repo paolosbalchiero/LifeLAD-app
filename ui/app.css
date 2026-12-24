@@ -536,10 +536,10 @@ html.ask-open .toast { top: max(14px, env(safe-area-inset-top)); bottom: auto; }
 
 /* ---------- Mappa (tavola 8, B "Le tue strade" con "Da fare fuori") ---------- */
 .body.mp { display: flex; flex-direction: column; gap: 14px; }
-.mapw { --m-bg: #e9e9e7; --m-q: #c9c9c5; --m-g: #d5dbd2; --m-w: #c9d6dd; --m-r: #b9b9b5; --m-t: #cfcfcb; --m-c: #ffffff; --m-b: #ffffff; --m-a: #ffffff; --m-ac: #c4c4bf; --m-p: #f2f2f0; --m-l: #6b6b68; --m-trk: #FF5B14;
+.mapw { --m-bg: #e9e9e7; --m-q: #c9c9c5; --m-g: #d5dbd2; --m-w: #c9d6dd; --m-r: #b9b9b5; --m-t: #cfcfcb; --m-c: #ffffff; --m-b: #ffffff; --m-a: #ffffff; --m-ac: #c4c4bf; --m-p: #f2f2f0; --m-l: #6b6b68; --m-trk: #FF5B14; --m-h1: #ff9a63; --m-h2: #ff6a24; --m-h3: #e8430a; --m-h4: #b82a06; --m-h5: #7a1704;
   position: relative; height: min(58vh, 380px); border-radius: var(--radius-card); overflow: hidden; background: var(--m-bg); }
 @media (prefers-color-scheme: dark) {
-  .mapw { --m-bg: #121212; --m-q: #2c2c2c; --m-g: #1c221d; --m-w: #1b2429; --m-r: #3a3a3a; --m-t: #2e2e2e; --m-c: #2c2c2c; --m-b: #3a3a3a; --m-a: #4a4a4a; --m-ac: #5a5a5a; --m-p: #262626; --m-l: #8f8f8b; }
+  .mapw { --m-bg: #121212; --m-q: #2c2c2c; --m-g: #1c221d; --m-w: #1b2429; --m-r: #3a3a3a; --m-t: #2e2e2e; --m-c: #2c2c2c; --m-b: #3a3a3a; --m-a: #4a4a4a; --m-ac: #5a5a5a; --m-p: #262626; --m-l: #8f8f8b; --m-h1: #b53d0d; --m-h2: #f0560f; --m-h3: #ff8a1f; --m-h4: #ffc23d; --m-h5: #fff3c4; }
 }
 .mapw canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .mapw canvas:active { cursor: grabbing; }
@@ -554,6 +554,8 @@ html.ask-open .toast { top: max(14px, env(safe-area-inset-top)); bottom: auto; }
 .mchips::-webkit-scrollbar { display: none; }
 .mchip { flex: none; min-height: 36px; padding: 0 13px; border-radius: var(--radius-pill); background: var(--neutral); color: var(--secondary-ink); font-weight: 700; font-size: 13px; }
 .mchip.on { background: var(--ink); color: var(--background); }
+.mlit { flex: none; display: flex; gap: 2px; padding-right: 10px; margin-right: 4px; border-right: 1px solid var(--neutral); }
+.mchip.lit.on { background: #FF5B14; color: #16171A; }
 .mside { display: flex; flex-direction: column; gap: 16px; }
 .xcard { background: var(--neutral); border-radius: var(--radius-card); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .xrow { display: flex; align-items: baseline; gap: 10px; }

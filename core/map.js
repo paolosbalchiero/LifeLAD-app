@@ -63,14 +63,14 @@ export const quarterAt = (quarters, pt) => quarters.find(q => inQuarter(q, pt)) 
 
 // tracks.json (Salute di Apple, personale): { giorno: [{t, a, min, km, p:[[lat, lon]…]}] }.
 // Contano le camminate e le corse fatte per lo più a Milano.
-const WALK = ['Walking', 'Running'];
+const WALK = ['Walking', 'Running'], RIDE = ['Cycling'];
 const inMilan = ([la, lo]) => la > 45.38 && la < 45.54 && lo > 9.04 && lo < 9.29;
-export const milanWalks = tracks => {
+const milanTracks = (tracks, kinds) => {
   const out = [];
   for (const [d, list] of Object.entries(tracks || {})) {
     for (const w of list || []) {
       const p = w.p || [];
-      if (!WALK.includes(w.t) || p.length < 2 || p.filter(inMilan).length <= p.length / 2) continue;
+      if (!kinds.includes(w.t) || p.length < 2 || p.filter(inMilan).length <= p.length / 2) continue;
       const f = new Float32Array(p.length * 2);
       p.forEach(([la, lo], i) => { const q = project(lo, la); f[2 * i] = q[0]; f[2 * i + 1] = q[1]; });
       out.push({ d, a: w.a || '', km: Number(w.km) || 0, min: Number(w.min) || 0, f, b: bbox(f) });
@@ -78,6 +78,8 @@ export const milanWalks = tracks => {
   }
   return out.sort((a, b) => (a.d + a.a).localeCompare(b.d + b.a));
 };
+export const milanWalks = tracks => milanTracks(tracks, WALK);
+export const milanRides = tracks => milanTracks(tracks, RIDE);
 
 // Quartieri attraversati: un punto ogni 4 basta (i punti di Salute sono fitti).
 // `gone`: quartieri dove Pol è andato chiudendo la loro missione, prima che arrivi la camminata.

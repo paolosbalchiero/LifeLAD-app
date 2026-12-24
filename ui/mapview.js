@@ -1,5 +1,5 @@
 // Disegno della Mappa su canvas (come dashbored, che disegnava così per restare fluido sul telefono):
-// città, quartieri attraversati, percorsi a puntini, puntini toccabili. Trascina, pizzica, rotella, +/−/Casa.
+// città, quartieri attraversati, strade percorse accese (core/heat.js), puntini toccabili. Trascina, pizzica, rotella, +/−/Casa.
 const MCOL = { M1: '#d63a2f', M2: '#3a8f4c', M3: '#e0ac1e', M4: '#1f3f8f', M5: '#8b62a8' };
 const FAM_MARK = { musica: '--musica-mark', making: '--making-mark', doveri: '--doveri-mark', cura: '--cura-mark', persone: '--persone-mark' };
 const MIN_W = 0.35, MAX_W = 16;
@@ -17,6 +17,7 @@ const hexPath = (x, X, Y, R) => {
 
 export const createMapView = (wrap, { onPick, family }) => {
   const cv = wrap.querySelector('canvas');
+  const glow = document.createElement('canvas');
   let data = null;
   let v = null;
   let tween = 0;
@@ -72,7 +73,7 @@ export const createMapView = (wrap, { onPick, family }) => {
     for (const q of Q) if (vis(q.b)) for (const r of q.rings) { trace(r); x.closePath(); }
     x.strokeStyle = C.q; x.lineWidth = 1.2 * px; x.setLineDash([4 * px, 3 * px]); x.stroke(); x.setLineDash([]);
     // Metro.
-    x.globalAlpha = 0.5;
+    x.globalAlpha = data.heat ? 0.28 : 0.5;
     for (const [k, col] of Object.entries(MCOL)) line(S.m.filter(o => o.n === k), col, z < 3 ? 4 : 3);
     x.globalAlpha = 1;
     // Il quartiere scelto in "Da scoprire".
@@ -83,11 +84,22 @@ export const createMapView = (wrap, { onPick, family }) => {
       x.fillStyle = C.trk; x.globalAlpha = 0.14; x.fill(); x.globalAlpha = 1;
       x.strokeStyle = C.trk; x.lineWidth = 2.4 * px; x.stroke();
     }
-    // Percorsi a piedi, a puntini.
-    if (data.walks?.length) {
-      x.beginPath();
-      for (const w of data.walks) if (vis(w.b)) trace(w.f);
-      x.strokeStyle = C.trk; x.lineWidth = 3 * px; x.setLineDash([0, 7 * px]); x.globalAlpha = 0.9; x.stroke(); x.setLineDash([]); x.globalAlpha = 1;
+    // Strade percorse: più passaggi, più luce. L'alone si disegna pieno a parte e si posa trasparente, così non fa macchie dove le strade si toccano.
+    if (data.heat?.length) {
+      const k = z < 1.2 ? 2.2 : z < 3 ? 1.7 : z < 9 ? 1 : 0.7;
+      const levels = [1, 2, 3, 4, 5].map(lv => ({ lv, col: css(`--m-h${lv}`), on: data.heat.filter(o => o.lv === lv && vis(o.b)) })).filter(o => o.on.length);
+      const light = (c, width) => { for (const o of levels) { c.beginPath(); for (const { f } of o.on) { c.moveTo(f[0], f[1]); for (let i = 2; i < f.length; i += 2) c.lineTo(f[i], f[i + 1]); } c.strokeStyle = o.col; c.lineWidth = width(o.lv) * k * px; c.stroke(); } };
+      if (z < 6) { // da lontano l'alone non si vede e costa
+        if (glow.width !== cv.width || glow.height !== cv.height) { glow.width = cv.width; glow.height = cv.height; }
+        const gx = glow.getContext('2d');
+        gx.setTransform(1, 0, 0, 1, 0, 0);
+        gx.clearRect(0, 0, glow.width, glow.height);
+        gx.setTransform(x.getTransform());
+        gx.lineJoin = gx.lineCap = 'round';
+        light(gx, lv => 5 + lv * 1.7);
+        x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 0.24; x.drawImage(glow, 0, 0); x.restore();
+      }
+      light(x, lv => 1.7 + lv * 0.45);
     }
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     const boxes = [];
@@ -121,7 +133,7 @@ export const createMapView = (wrap, { onPick, family }) => {
     }
     // Puntini.
     const edge = C.bgp;
-    for (const p of data.pins) {
+    for (const p of [...data.pins].sort((a, b) => (b.k === 'c') - (a.k === 'c'))) {
       const [X, Y] = toS(p.xy);
       if (X < -20 || Y < -20 || X > W + 20 || Y > H + 20) continue;
       const sel = data.sel && data.sel.k === p.k && data.sel.id === p.id;
@@ -132,13 +144,9 @@ export const createMapView = (wrap, { onPick, family }) => {
         continue;
       }
       if (p.k === 'c') {
-        // Alone della scoperta da trovare: la zona, non il punto.
-        const rp = Math.max(14, p.halo * scale());
-        x.beginPath(); x.arc(X, Y, rp, 0, Math.PI * 2);
-        x.fillStyle = C.yellow; x.globalAlpha = sel ? 0.32 : 0.2; x.fill(); x.globalAlpha = 1;
-        x.lineWidth = 1.5; x.strokeStyle = C.ink; x.setLineDash([4, 3]); x.stroke(); x.setLineDash([]);
-        x.fillStyle = C.ink; x.font = '800 11px "DM Sans", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-        x.fillText('?', X, Y + 0.5); x.textAlign = 'start';
+        // Scoperta da trovare: solo una macchia gialla sulla zona, senza bordo né segni (Pol, 24/12).
+        x.beginPath(); x.arc(X, Y, Math.max(12, p.halo * scale()), 0, Math.PI * 2);
+        x.fillStyle = C.yellow; x.globalAlpha = sel ? 0.45 : 0.2; x.fill(); x.globalAlpha = 1;
         continue;
       }
       if (p.k === 'd') {

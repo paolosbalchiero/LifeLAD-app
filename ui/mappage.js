@@ -25,8 +25,9 @@ export const mapSub = ex => ex ? t('map.sub', { a: ex.touched.size, b: ex.total,
 
 export const mapChips = (show, { tracks, hasMissions }) => {
   const chip = (k, label) => `<button class="mchip${show[k] !== false ? ' on' : ''}" data-act="mf" data-k="${k}" aria-pressed="${show[k] !== false}">${esc(label)}</button>`;
+  const light = k => { const on = show.trk !== false && (show.trkKind || 'all') === k; return `<button class="mchip lit${on ? ' on' : ''}" data-act="mt" data-k="${k}" aria-pressed="${on}">${esc(t(`map.trk.${k}`))}</button>`; };
   return [
-    tracks ? chip('trk', t('map.f.trk')) : '',
+    tracks ? `<span class="mlit">${['all', 'w', 'b'].map(light).join('')}</span>` : '',
     chip('d', t('map.f.d')),
     hasMissions ? chip('m', t('map.f.m')) : '',
     ...PLACE_GROUPS.map(g => chip(g, t(`map.g.${g}`)))

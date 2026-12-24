@@ -4,7 +4,7 @@ import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDeta
 import { offHoursSection, missionsTop, missionsHead, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
 import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
-import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
+import { prepStreets, prepQuarters, milanWalks, milanRides, streetHeat, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
 import { openPicker, redraw } from './keep.js';
 import { createSheets, sheetOut, motionOk } from './sheets.js';
@@ -496,11 +496,19 @@ const loadMapBase = () => {
     .catch(() => { mapBaseState = 'fail'; const el = document.getElementById('mapLoad'); if (el) el.textContent = t('map.fail'); });
 };
 
+const readTracks = raw => ({ state: 'ready', walks: milanWalks(raw), rides: milanRides(raw) });
+// Le strade accese si calcolano una volta, quando ci sono sia la città sia i percorsi.
+const heatOf = kind => {
+  if (!mapBase || tracks.state !== 'ready') return null;
+  tracks.heat ??= streetHeat(mapBase.streets, tracks.walks, tracks.rides);
+  return tracks.heat[kind] || tracks.heat.all;
+};
+
 const loadTracks = () => {
   if (tracks.state !== 'idle' || !files) return;
   tracks = { state: 'loading', walks: null };
   files.get('programma/tracks.json')
-    .then(async blob => { tracks = blob ? { state: 'ready', walks: milanWalks(JSON.parse(await blob.text())) } : { state: 'none', walks: null }; exCache = null; paint(); })
+    .then(async blob => { tracks = blob ? readTracks(JSON.parse(await blob.text())) : { state: 'none', walks: null }; exCache = null; paint(); })
     .catch(() => { tracks = { state: 'none', walks: null }; paint(); });
 };
 
@@ -548,7 +556,7 @@ const paintMap = today => {
   const hp = home ? pins.find(p => p.home)?.xy : null;
   mapView.set({
     ...mapBase, pins, sel: mapSel, focus: mapFocus,
-    walks: showTrk ? tracks.walks : null, explored: showTrk ? ex?.touched : null
+    heat: showTrk ? heatOf(mapShow.trkKind) : null, explored: showTrk && mapShow.trkKind !== 'b' ? ex?.touched : null
   }, { cx: hp?.[0] ?? 0, cy: hp?.[1] ?? 0, w: HOME_W });
 };
 
@@ -1863,6 +1871,13 @@ root.addEventListener('click', e => {
   else if (plus && act === 'stepDel') { plus.draft.steps.splice(Number(el.dataset.i), 1); plus.stepOpen = null; paintPlus(); }
   else if (plus && act === 'plusGo') doPlusGo();
   else if (act === 'mz') { if (!mapView?.view) return; if (el.dataset.z === 'home') { const h = homeOf(store.all('places')); const xy = h && project(h.lon, h.lat); mapView.glide({ cx: xy?.[0] ?? 0, cy: xy?.[1] ?? 0, w: HOME_W }); } else mapView.zoom(el.dataset.z === 'in' ? 1 / 1.6 : 1.6); }
+  else if (act === 'mt') {
+    // La luce scelta si spegne toccandola di nuovo.
+    const k = el.dataset.k, same = mapShow.trk !== false && (mapShow.trkKind || 'all') === k;
+    mapShow = { ...mapShow, trk: !same, trkKind: k };
+    localStorage.setItem(MAPSHOW_KEY, JSON.stringify(mapShow));
+    paint();
+  }
   else if (act === 'mf') { const k = el.dataset.k; mapShow = { ...mapShow, [k]: mapShow[k] === false }; localStorage.setItem(MAPSHOW_KEY, JSON.stringify(mapShow)); paint(); }
   else if (act === 'pin') pinFromList(el.dataset.k, el.dataset.id);
   else if (act === 'mapQ') focusQuarter(el.dataset.q);
