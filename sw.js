@@ -1,7 +1,7 @@
-const VERSION = 'lifelad-v37';
+const VERSION = 'lifelad-v38';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
-  './ui/tokens.css', './ui/app.css', './ui/app.js', './ui/i18n.js', './ui/draw.js', './ui/art.js', './ui/today.js', './ui/sheet.js', './ui/missions.js', './ui/agenda.js', './ui/mappage.js', './ui/mapview.js', './ui/plus.js', './ui/oggi.js', './ui/character.js', './ui/version.js', './ui/pull.js', './ui/people.js', './ui/tiles.js',
+  './ui/tokens.css', './ui/app.css', './ui/app.js', './ui/i18n.js', './ui/draw.js', './ui/art.js', './ui/today.js', './ui/sheet.js', './ui/missions.js', './ui/agenda.js', './ui/mappage.js', './ui/mapview.js', './ui/plus.js', './ui/oggi.js', './ui/habicons.js', './ui/character.js', './ui/version.js', './ui/pull.js', './ui/people.js', './ui/tiles.js',
   './store/index.js', './store/store.js', './store/github.js', './store/jsonl.js', './store/merge.js', './store/private.js',
   './core/index.js', './core/contacts.js', './core/dates.js', './core/xp.js', './core/progress.js', './core/wanted.js', './core/mood.js',
   './core/missions.js', './core/planner.js', './core/rules.js', './core/today.js', './core/mission.js', './core/board.js', './core/agenda.js', './core/superseded.js', './core/text.js', './core/map.js', './core/phrase.js', './core/compose.js', './core/extras.js', './core/ontrack.js', './core/next.js', './core/people.js', './core/scoperte.js', './core/sun.js', './core/character.js',

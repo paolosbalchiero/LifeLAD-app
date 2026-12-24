@@ -722,6 +722,7 @@ html.plus-open, html.plus-open body { overflow: hidden; }
 .hchips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .hc { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; min-height: 48px; min-width: 0; padding: 6px 6px 6px 10px; border-radius: 16px; background: var(--neutral); font-weight: 600; font-size: 12.5px; line-height: 1.2; text-align: left; transition: background-color .2s, color .2s; }
 .hc .ic { width: 14px; height: 14px; color: var(--k); }
+.hc .hi { width: 20px; height: 20px; }
 .hct { min-width: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .hc b { background: var(--background); border-radius: var(--radius-pill); padding: 3px 6px; font-size: 11px; }
 .hc.on { background: var(--c); color: var(--o); }
