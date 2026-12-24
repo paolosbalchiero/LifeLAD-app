@@ -42,6 +42,7 @@ export const pickNow = ({ missions, game = {}, day, nowMs, plan = [], pin = null
 
 export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, days = {}, nowMs, pin = null, rules = RULES }) => {
   const day = gameDay(nowMs);
+  const lineMin = t => minuteOfDay(t) + (calendarDay(t) > day ? 1440 : 0);
   const planDayId = calendarDay(nowMs);
   const nowMin = minuteOfDay(nowMs);
   const entries = flattenLog(log);
@@ -99,7 +100,11 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
       .map(m => { const st = Number(m.when.slice(11, 13)) * 60 + Number(m.when.slice(14, 16)); return { id: m.id, kind: 'event', start: st, end: st + (Number(m.mins) || 60), done: true }; }),
     dues: Object.values(missions).filter(m => m.type !== 'evento' && !m.repeat && !isDone(m, day) && (m.due === day || m.due === tomorrow))
       .sort((a, b) => a.due.localeCompare(b.due)).map(m => ({ id: m.id, due: m.due })),
-    nowMin
+    nowMin: lineMin(nowMs),
+    // Oggi dinamica (grill-me del 24/12): sulla barra anche quello che hai fatto, il timer acceso e la notte.
+    ticks: (log?.[day]?.entries || []).filter(e => e.kind === 'mission' && e.t).map(e => ({ id: e.missionId || null, t: e.t, min: lineMin(e.t), xp: e.xp || 0, contact: e.contact, label: e.label || '' })),
+    timer: timer ? { start: lineMin(timer.start), id: timer.missionId || null } : null,
+    night: (() => { const d = days?.[day] || {}; const hm = v => /^\d{1,2}:\d{2}$/.test(v || '') ? Number(v.split(':')[0]) * 60 + Number(v.split(':')[1]) : null; const w = hm(d.wake); return w != null ? { wake: w, bed: hm(d.bed) } : null; })()
   };
   return {
     day, planDayId, nowMin, now, nowBlock, queue, items, timer, then, line, ranked,

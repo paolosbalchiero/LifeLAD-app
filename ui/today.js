@@ -146,44 +146,72 @@ export const dayTitle = day => new Date(`${day}T12:00:00`).toLocaleDateString(la
 
 const NAV = ['today', 'missions', 'agenda', 'map'];
 const READY = ['today', 'missions', 'agenda', 'map'];
-export const navItems = (cls, active = 'today') => NAV.map(k => `<button class="${cls}${k === active ? ' on' : ''}"${!READY.includes(k) ? ' disabled aria-disabled="true"' : k === active ? ' aria-current="page" data-act="nav" data-tab="' + k + '"' : ' data-act="nav" data-tab="' + k + '"'}><svg class="nh" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg><span>${t(`nav.${k}`)}</span></button>`).join('');
+// Icone della barra (Pol, 24/12): esagoni pieni con il simbolo ritagliato dentro (maschera, quindi trasparente su ogni sfondo).
+// Oggi: il sole. Missioni: un percorso di tre esagoni. Agenda: il calendario. Mappa: lo spillo.
+const NAV_CUT = {
+  today: '<circle cx="12" cy="12" r="2.9" fill="#000"/><g stroke="#000" stroke-width="1.7" stroke-linecap="round"><path d="M12 6.4v1.7M12 15.9v1.7M6.4 12h1.7M15.9 12h1.7M8 8l1.2 1.2M14.8 14.8 16 16M8 16l1.2-1.2M14.8 9.2 16 8"/></g>',
+  missions: '<g fill="#000"><path d="M8 13.1l1.9 1.1v2.2L8 17.5l-1.9-1.1v-2.2Z"/><path d="M12 10.2l1.9 1.1v2.2L12 14.6l-1.9-1.1v-2.2Z"/><path d="M16 7.3l1.9 1.1v2.2L16 11.7l-1.9-1.1V8.4Z"/></g>',
+  agenda: '<g fill="#000"><path d="M7.2 8.6a1.4 1.4 0 0 1 1.4-1.4h6.8a1.4 1.4 0 0 1 1.4 1.4v1.4H7.2Z"/><path d="M7.2 11.2h9.6v4.6a1.4 1.4 0 0 1-1.4 1.4H8.6a1.4 1.4 0 0 1-1.4-1.4Z" fill="none" stroke="#000" stroke-width="1.5"/><circle cx="10" cy="13.6" r=".95"/><circle cx="14" cy="13.6" r=".95"/></g>',
+  map: '<path d="M12 6.4a3.9 3.9 0 0 1 3.9 3.9c0 2.9-3.9 7.2-3.9 7.2s-3.9-4.3-3.9-7.2A3.9 3.9 0 0 1 12 6.4Z" fill="#000"/>'
+};
+const navIcon = (cls, k) => `<svg class="nh" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="nm-${cls}-${k}"><path d="${HEX}" fill="#fff"/>${NAV_CUT[k] || ''}</mask></defs>${k === 'map' ? `<path d="${HEX}" mask="url(#nm-${cls}-${k})"/><circle cx="12" cy="10.3" r="1.5"/>` : `<path d="${HEX}" mask="url(#nm-${cls}-${k})"/>`}</svg>`;
+export const navItems = (cls, active = 'today') => NAV.map(k => `<button class="${cls}${k === active ? ' on' : ''}"${!READY.includes(k) ? ' disabled aria-disabled="true"' : k === active ? ' aria-current="page" data-act="nav" data-tab="' + k + '"' : ' data-act="nav" data-tab="' + k + '"'}>${navIcon(cls, k)}<span>${t(`nav.${k}`)}</span></button>`).join('');
 
-// ---------- Oggi definitivo (grill-me del 22/12 sera) ----------
-const LINE_FROM = 8 * 60, LINE_TO = 24 * 60;
+// ---------- Oggi dinamica (grill-me del 24/12): la barra del giorno ----------
+// Spessa, dalle 6 all'una: la notte, gli impegni come blocchi, il timer che cresce, le tacche di quello che hai fatto,
+// il segno di adesso. Toccando un blocco o una tacca compare la nuvoletta sotto la barra; niente elenco.
+const LINE_FROM = 6 * 60, LINE_TO = 25 * 60;
 const inH = (a, b) => { const d = b - a; return d < 60 ? t('o2.inMin', { n: d }) : t('o2.inH', { n: Math.round(d / 30) / 2 }); };
 const pos = min => Math.max(0, Math.min(100, (100 * (min - LINE_FROM)) / (LINE_TO - LINE_FROM)));
+const hm24 = min => hm(((min % 1440) + 1440) % 1440);
 
-// La linea del giorno: chiusa è una linea dalle 8 alle 24 con gli impegni; toccandola si espande in righe.
-export const dayLine = (line, missions, day, open) => {
-  const evs = [...line.passedEvents, ...line.events].sort((a, b) => a.start - b.start);
-  if (!evs.length && !line.dues.length) return '';
-  const next = line.events.find(e => e.start >= line.nowMin) || null;
-  const dues = line.dues.length ? t(line.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: line.dues.length }) : '';
-  const short = v => v.length > 15 ? `${v.slice(0, 14).trim()}…` : v;
-  const lead = next ? `${hm(next.start)} ${short(bareTitle(missions[next.id].title))} · ${inH(line.nowMin, next.start)}` : evs.length ? t(evs.length === 1 ? 'o2.eventsOne' : 'o2.eventsN', { n: evs.length }) : '';
-  const sum = lead;
-  const rows = [
-    ...evs.map(e => { const m = missions[e.id]; const c = missionContact(m); return `<div class="lnrow fam-${FAMILY[c]}${e.done ? ' done' : ''}${next?.id === e.id ? ' lnext' : ''}" data-act="open" data-id="${esc(m.id)}"><span class="mono lnt">${hm(e.start)}</span><span class="lnbar"></span><span class="lnc"><b>${esc(bareTitle(m.title))}</b>${next?.id === e.id ? `<span class="mono">${inH(line.nowMin, e.start)}</span>` : e.done ? `<span class="mono">${t('o2.done')}</span>` : ''}</span></div>`; }),
-    ...line.dues.map(x => { const m = missions[x.id]; const c = missionContact(m); return `<div class="lnrow due fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mono lnt">${x.due === day ? t('o2.today') : t('o2.tomorrow')}</span><span class="lnbar o"></span><span class="lnc"><b>${esc(m.title)}</b><span class="mono">${t('o2.due')}</span></span></div>`; })
-  ];
-  // Dentro la data (grill-me del 24/12): una riga sottile sotto il titolo, senza riquadro; toccandola si apre l'elenco.
-  return `<section class="dline${open ? ' open' : ''}">
-    <button class="dlh" data-act="lineToggle" aria-expanded="${!!open}">
-      <span class="dtrack" aria-hidden="true"><span class="dtl"></span>${[8, 12, 16, 20, 24].map(h => `<span class="dth mono" style="left:${pos(h * 60)}%">${h}</span>`).join('')}
-      ${evs.map(e => `<span class="dte fam-${FAMILY[missionContact(missions[e.id])]}${e.done ? ' done' : ''}" style="left:${pos(e.start)}%;width:${Math.max(1.5, pos(e.end) - pos(e.start))}%"></span>`).join('')}
-      ${line.nowMin >= LINE_FROM && line.nowMin <= LINE_TO ? `<span class="dtn" style="left:${pos(line.nowMin)}%"></span>` : ''}</span>
-      <span class="dls">${sum ? `<span class="mono">${esc(sum)}</span>` : ''}${line.dues.length ? `<span class="rbadge rb-due" aria-label="${esc(dues)}" title="${esc(dues)}">${RB_CLOCK}<b>${line.dues.length}</b></span>` : ''}${glyph.chev}</span>
-    </button>
-    <div class="dlrows"><div class="dlri">${rows.join('')}</div></div>
-  </section>`;
+const bubble = (line, missions, day, sel) => {
+  if (!sel) return '';
+  const at = x => `style="--x:${Math.max(14, Math.min(86, x))}%"`;
+  if (sel.k === 'e') {
+    const e = [...line.passedEvents, ...line.events].find(x => x.id === sel.id); const m = e && missions[e.id];
+    if (!m) return '';
+    const state = e.done ? t('o2.done') : line.nowMin >= e.start && line.nowMin < e.end ? t('o3.now') : line.nowMin < e.start ? inH(line.nowMin, e.start) : t('o3.passed');
+    const where = m.place || '';
+    return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((e.start + e.end) / 2))} role="status"><span class="mono">${hm24(e.start)}–${hm24(e.end)} · ${esc(state)}</span><b>${esc(bareTitle(m.title))}</b>${where ? `<span class="mono">${glyph.pin}${esc(where)}</span>` : ''}<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button></div>`;
+  }
+  if (sel.k === 't') {
+    const k = line.ticks[Number(sel.id)]; const m = k?.id && missions[k.id];
+    if (!k) return '';
+    return `<div class="dbub fam-${FAMILY[missionContact(m || { contact: k.contact })] ?? 'making'}" ${at(pos(k.min))} role="status"><span class="mono">${glyph.check} ${hm24(k.min)} · +${k.xp} XP</span><b>${esc(m ? m.title : k.label)}</b>${m ? `<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button>` : ''}</div>`;
+  }
+  if (sel.k === 'tm' && line.timer) {
+    const m = line.timer.id && missions[line.timer.id];
+    return `<div class="dbub" ${at(pos(line.nowMin))} role="status"><span class="mono">${glyph.play} ${t('o3.since', { t: hm24(line.timer.start) })} · ${line.nowMin - line.timer.start} min</span><b>${esc(m ? m.title : t('o3.timer'))}</b></div>`;
+  }
+  if (sel.k === 'd') {
+    return `<div class="dbub" ${at(86)} role="status"><span class="mono">${t('o2.duesN', { n: line.dues.length })}</span>${line.dues.map(x => { const m = missions[x.id]; return `<button class="dbrow fam-${FAMILY[missionContact(m)]}" data-act="open" data-id="${esc(m.id)}"><span class="lnbar o"></span><span>${esc(m.title)}</span><span class="mono">${x.due === day ? t('o2.today') : t('o2.tomorrow')}</span></button>`; }).join('')}</div>`;
+  }
+  return '';
 };
 
-// Il motivo di una proposta (grill-me del 24/12): perché sta lì, in piccolo.
-export const reasonLabel = (why, missions) => {
-  if (!why) return '';
-  if (why.kind === 'before') { const ev = missions[why.event]; return ev?.when ? t('nx.before', { t: ev.when.slice(11, 16) }) : ''; }
-  if (why.kind === 'off') return why.day ? t('nx.off', { d: dm(why.day) }) : '';
-  return t(`nx.${why.kind}`);
+export const dayLine = (line, missions, day, sel = null) => {
+  const evs = [...line.passedEvents, ...line.events].sort((a, b) => a.start - b.start);
+  const next = line.events.find(e => e.start >= line.nowMin) || null;
+  const short = v => v.length > 15 ? `${v.slice(0, 14).trim()}…` : v;
+  const lead = next ? `${hm(next.start)} ${short(bareTitle(missions[next.id].title))} · ${inH(line.nowMin, next.start)}` : '';
+  const dues = line.dues.length ? t(line.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: line.dues.length }) : '';
+  const isSel = (k, id) => sel && sel.k === k && String(sel.id) === String(id);
+  const fresh = t0 => Date.now() - t0 < 90000;
+  const nightEnd = line.night?.wake != null && line.night.wake > LINE_FROM ? pos(line.night.wake) : 0;
+  return `<section class="dline">
+    <div class="dbar" role="group" aria-label="${esc(t('o3.bar'))}">
+      <span class="dtrk"></span>
+      ${nightEnd ? `<span class="dnight" style="width:${nightEnd}%" title="${esc(t('o3.night'))}"></span>` : ''}
+      ${evs.map(e => { const m = missions[e.id]; return `<button class="dev fam-${FAMILY[missionContact(m)]}${e.done ? ' done' : ''}${line.nowMin >= e.start && line.nowMin < e.end ? ' live' : ''}${isSel('e', e.id) ? ' sel' : ''}" style="left:${pos(e.start)}%;width:${Math.max(2.2, pos(e.end) - pos(e.start))}%" data-act="lineSel" data-k="e" data-id="${esc(e.id)}" aria-label="${esc(`${hm(e.start)} ${bareTitle(m.title)}`)}"></button>`; }).join('')}
+      ${line.timer ? `<button class="dtm${isSel('tm', 0) ? ' sel' : ''}" style="left:${pos(line.timer.start)}%;width:${Math.max(1.2, pos(line.nowMin) - pos(line.timer.start))}%" data-act="lineSel" data-k="tm" data-id="0" aria-label="${esc(t('o3.timer'))}"></button>` : ''}
+      ${line.ticks.map((k, i) => `<button class="dtk fam-${FAMILY[missionContact(missions[k.id] || { contact: k.contact })] ?? 'making'}${fresh(k.t) ? ' fresh' : ''}${isSel('t', i) ? ' sel' : ''}" style="left:${pos(k.min)}%" data-act="lineSel" data-k="t" data-id="${i}" aria-label="${esc(`${hm24(k.min)} ${k.label}`)}"></button>`).join('')}
+      ${line.nowMin >= LINE_FROM && line.nowMin <= LINE_TO ? `<span class="dnw" style="left:${pos(line.nowMin)}%"></span>` : ''}
+    </div>
+    <div class="dhrs mono" aria-hidden="true">${[6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${pos(h * 60)}%">${h}</span>`).join('')}</div>
+    ${bubble(line, missions, day, sel)}
+    ${lead || dues ? `<div class="dls">${lead ? `<span class="mono">${esc(lead)}</span>` : ''}${line.dues.length ? `<button class="rbadge rb-due" data-act="lineSel" data-k="d" data-id="0" aria-label="${esc(dues)}" title="${esc(dues)}">${RB_CLOCK}<b>${line.dues.length}</b></button>` : ''}</div>` : ''}
+  </section>`;
 };
 
 // Caselle al posto delle scritte (Pol, 24/12: infografico, iconico): perché una cosa è lì, con un'icona e poco testo.

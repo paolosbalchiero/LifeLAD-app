@@ -2,7 +2,7 @@ import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../s
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, postponeMission, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { missionsTop, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
-import { peopleIndex, personCard, peopleList, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
+import { peopleIndex, personCard, peopleList, placeStory, nearbyFind, discoverWrites, quarterProgress, storylines, weekStart } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
 import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel, scoperteSection, catalogSheetHtml } from './mappage.js';
@@ -17,6 +17,7 @@ import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, togg
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { APP_VERSION } from './version.js';
 import { createPull } from './pull.js';
+import { tilesStrip, loadMeteo, meteoCached } from './tiles.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
 import { nowCard, daySection, queueSection, contactTiles, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection } from './today.js';
@@ -279,7 +280,10 @@ const paint = () => {
   if (backOnTrack) setTimeout(() => { showToast(t('o.backOnTrack')); replayLad(); }, 300);
   $('day').textContent = dayTitle(today.day);
   $('wantedSlot').innerHTML = wantedLine(today.wanted);
-  $('lineSlot').innerHTML = tab === 'today' ? dayLine(today.line, missions, today.day, dayOpen) : '';
+  $('lineSlot').innerHTML = tab === 'today' ? dayLine(today.line, missions, today.day, lineSel) : '';
+  // Il tono cambia con l'ora (Oggi dinamica, 24/12): mattina, giorno, sera.
+  const hr = new Date(Date.now()).getHours();
+  document.querySelector('.home')?.setAttribute('data-tone', hr >= 5 && hr < 12 ? 'm' : hr >= 12 && hr < 18 ? 'd' : 'e');
   const nowM = today.now ? missions[today.now.id] : null;
   if (tab === 'today') {
     const now = Date.now();
@@ -289,7 +293,7 @@ const paint = () => {
     const showCk = (needsCheckin(days, today.day) && new Date(now).getHours() >= 8) || ckForce;
     if (showCk && !ck) { const tg = sleepTarget(store.all('char').me); ck = { bed: minToHm(tg.bed), wake: null, energy: null, mood: null, more: false }; }
     const ckHtml = !showCk ? '' : (ck.open || ckForce) ? checkinCard(ck, { sleepH: sleepHours(ck.bed, ck.wake), watch: false }) : checkinRow();
-    $('body').innerHTML = `<div class="colnow">${waitStrips(waits, missions, now)}${nowM ? nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) : idkCard(idk, missions)}${ckHtml}</div>
+    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${waitStrips(waits, missions, now)}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}${ckHtml}</div>
     <div class="colday">${thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
@@ -906,6 +910,56 @@ root.addEventListener('change', e => {
   if (inp && inp.files?.[0]) discoverWithPhoto(inp.dataset.sc, inp.files[0]);
 });
 
+// ---------- Oggi dinamica (grill-me del 24/12) ----------
+let lineSel = null, nowEnter = false, meteo = meteoCached();
+const tileFlip = new Set();
+let tilePrev = {};
+const refreshMeteo = () => loadMeteo().then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); }).catch(() => {});
+refreshMeteo();
+setInterval(() => { if (document.visibilityState === 'visible') refreshMeteo(); }, 30 * 60e3);
+const tilesHtml = today => {
+  const log = store.all('log'), days = store.all('days'), day = today.day;
+  const entries = log[day]?.entries || [];
+  const xp = entries.reduce((a, e) => a + (e.xp || 0), 0);
+  const past = Object.keys(log).filter(d => d < day).sort().slice(-14).map(d => (log[d].entries || []).reduce((a, e) => a + (e.xp || 0), 0)).filter(x => x > 0);
+  const xpAvg = past.length ? Math.round(past.reduce((a, b) => a + b, 0) / past.length) : 60;
+  const sk = streakInfo(log, day);
+  const dd = days[day] || {};
+  const sleepH = dd.sleepH != null ? Math.round(Number(dd.sleepH) * 10) / 10 : (dd.bed && dd.wake ? sleepHours(dd.bed, dd.wake) : null);
+  const st = snapshot();
+  const ws = st.weeks[weekStart(day)]?.story;
+  const wsName = ws && st.missions[ws]?.story;
+  const all = storylines(st, Date.now());
+  const sy = all.find(x => x.name === wsName) || [...all].sort((a, b) => b.last - a.last)[0] || null;
+  const d = {
+    xp, xpAvg, closed: entries.filter(e => e.kind === 'mission').length, timerMin: entries.filter(e => e.kind === 'time').reduce((a, e) => a + (e.mins || 0), 0),
+    streak: sk.current, best: sk.best, week: sk.week, meteo,
+    sleepH: sleepH != null && !Number.isNaN(sleepH) ? sleepH : null, steps: dd.steps != null ? Number(dd.steps) : null, energy: dd.energy != null ? Number(dd.energy) : null,
+    bed: dd.bed || null, wake: dd.wake || null,
+    story: sy ? { name: sy.name, done: sy.done, total: sy.total, next: sy.next ? (st.missions[sy.next]?.short || st.missions[sy.next]?.title) : '', nextId: sy.next || null, fam: FAMILY[sy.contact] } : null
+  };
+  // Un numero che cambia fa un piccolo salto (bump).
+  const vals = { xp: `${d.xp}|${d.streak}`, me: meteo?.temp, bo: d.sleepH, sy: d.story?.done };
+  const bump = new Set(Object.keys(vals).filter(k => tilePrev[k] !== undefined && tilePrev[k] !== vals[k]));
+  tilePrev = vals;
+  return tilesStrip(d, { flip: tileFlip, bump });
+};
+// La nuvoletta della barra si chiude toccando altrove.
+root.addEventListener('click', e => { if (lineSel && !e.target.closest('.dline')) { lineSel = null; paint(); } }, true);
+// Il Lad vive: ogni tanto guarda verso Adesso, la sera tardi sbadiglia, si agita se qualcosa scade o inizia tra poco.
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || tab !== 'today' || !current || celebrate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const svg = document.querySelector('#ladSlot svg.lad');
+  if (!svg) return;
+  const hr = new Date(Date.now()).getHours(), line = current.line;
+  const soon = line?.events.some(ev => ev.start - line.nowMin > 0 && ev.start - line.nowMin <= 30);
+  const anim = soon ? 'fidget' : (hr >= 23 || hr < 5) ? 'yawn' : 'peek';
+  svg.classList.remove('peek', 'yawn', 'fidget');
+  void svg.getBoundingClientRect();
+  svg.classList.add(anim);
+  setTimeout(() => svg.classList.remove(anim), 2200);
+}, 20000);
+
 // Persone: dal nome (con gli alias) o dalla chiave della scheda.
 const openPerson = (name, key) => {
   const k = key || peopleIndex(store.all('network'), store.all('missions')).resolve(name);
@@ -1064,6 +1118,16 @@ const runAction = fn => {
 };
 
 const doClose = (id, force = false) => {
+  // Oggi dinamica: chiudendo Adesso la scheda vola via e la prossima entra da sotto.
+  const card = document.querySelector('.colnow .now');
+  if (card && current?.now?.id === id && !card.classList.contains('fly') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    card.classList.add('fly');
+    setTimeout(() => { nowEnter = true; doCloseNow(id, force); setTimeout(() => { nowEnter = false; }, 600); }, 260);
+    return;
+  }
+  doCloseNow(id, force);
+};
+const doCloseNow = (id, force = false) => {
   const r = runAction(s => closeMission(s, id, Date.now(), { force }));
   if (!r) return;
   const by = store.all('missions')[id];
@@ -1221,6 +1285,8 @@ root.addEventListener('click', e => {
   else if (act === 'habAll') { habAll = true; paint(); }
   else if (act === 'idkOpen') openIdk();
   else if (act === 'openMe') openMe();
+  else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; paint(); }
+  else if (act === 'tileFlip') { const k = el.dataset.k; if (tileFlip.has(k)) tileFlip.delete(k); else tileFlip.add(k); el.classList.toggle('flip'); el.setAttribute('aria-pressed', String(tileFlip.has(k))); }
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
   else if (act === 'meBack') leaveMe();
   else if (act === 'diaryDay') { const d = el.dataset.day; tab = 'agenda'; agView = 'cal'; calDay = d; showLog = true; lateOpen = null; monthOff = (Number(d.slice(0, 4)) - Number(todayIso().slice(0, 4))) * 12 + Number(d.slice(5, 7)) - Number(todayIso().slice(5, 7)); if (history.state?.me) history.replaceState(null, ''); render(); window.scrollTo(0, 0); }
