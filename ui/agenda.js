@@ -16,9 +16,9 @@ export const dayName = (d, today) => d === today ? t('ag.today') : d === nextDay
 const hmin = n => n >= 60 ? `${Math.floor(n / 60)} h${n % 60 ? ` ${String(n % 60).padStart(2, '0')}` : ''}` : `${n} min`;
 const star = wanted => (id => wanted.has(id) ? `<span class="wst">${glyph.star}</span>` : '');
 
-const evRow = (m, time) => {
+const evRow = (m, { time, done, xp }) => {
   const c = missionContact(m);
-  return `<div class="arow ev fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mono at">${time}</span><span class="abar"></span><span class="ac">${tag(c, 'tc')}<b>${esc(bareTitle(m.title))}</b><span class="mono muted">${icon('evento', 'ic s12')} ${t('ag.fixed')}${Number(m.mins) ? ` · ${m.mins} min` : ''}</span></span></div>`;
+  return `<div class="arow ev${done ? ' evok' : ''} fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mono at">${time}</span><span class="abar"></span><span class="ac">${tag(c, 'tc')}<b>${done && !m.dropped ? `${glyph.check} ` : ''}${esc(bareTitle(m.title))}</b><span class="mono muted">${icon('evento', 'ic s12')} ${m.dropped ? t('sheet.dropped') : t('ag.fixed')}${!m.dropped && Number(m.mins) ? ` · ${m.mins} min` : ''}</span></span>${xp != null ? `<span class="mono ax">+${xp}</span>` : ''}</div>`;
 };
 const dueRow = (m, wanted) => {
   const c = missionContact(m);
@@ -44,18 +44,20 @@ const kindLabel = e => e.kind === 'mission' ? t('ag.kMission') : e.kind === 'tim
 
 const dayBlock = (d, ctx) => {
   const { missions, wanted, logDay } = ctx;
-  const head = `<div class="adh"><b>${esc(dayName(d.day, ctx.today))}</b><span class="mono muted">${dm(d.day)}</span>${d.past || d.isToday ? `<span class="axp mono">+${d.xp} XP</span>` : ''}</div>`;
-  const minsLine = Object.entries(d.mins).map(([c, n]) => `<span class="chip">${icon(c, 'ic s13')}${n}′</span>`).join('');
   const open = logDay === d.day;
+  // Gli XP del giorno aprono le voci del registro (Correggi, Annulla): niente riga in più sotto ogni giorno.
+  const xpTxt = `+${d.xp} XP`;
+  const xpBox = d.entries.length ? `<button class="axp axpb mono" data-act="logDay" data-day="${d.day}" aria-expanded="${open}" aria-label="${esc(`${xpTxt} · ${t('ag.entries', { n: d.entries.length })}`)}">${xpTxt}${glyph.chev}</button>` : `<span class="axp mono">${xpTxt}</span>`;
+  const head = `<div class="adh"><b>${esc(dayName(d.day, ctx.today))}</b><span class="mono muted">${dm(d.day)}</span>${d.past || d.isToday ? xpBox : ''}</div>`;
+  const minsLine = Object.entries(d.mins).map(([c, n]) => `<span class="chip">${icon(c, 'ic s13')}${n}′</span>`).join('');
   return `<section class="aday2${d.isToday ? ' today' : ''}${d.past ? ' past' : ''}" id="ad-${d.day}">${head}
-    ${d.events.map(e => evRow(missions[e.id], e.time)).join('')}
+    ${d.events.map(e => evRow(missions[e.id], e)).join('')}
     ${d.dues.map(id => dueRow(missions[id], wanted)).join('')}
     ${d.planned.map(x => planRow(missions[x.id], x.from)).join('')}
     ${d.late.map(id => lateRow2(missions[id])).join('')}
     ${d.closed.map(x => doneRow(missions[x.id], x)).join('')}
     ${minsLine ? `<div class="chips">${minsLine}</div>` : ''}
-    ${d.entries.length ? `<button class="alog mono" data-act="logDay" data-day="${d.day}" aria-expanded="${open}">${t('ag.entries', { n: d.entries.length })} ${glyph.chev}</button>
-      ${open ? `<div class="loglist">${d.entries.map(e => { const c = entryContact(e.contact); return `<div class="le fam-${FAMILY[c] ?? 'making'}"><span class="mono at">${hm(e.t)}</span><span class="dot"></span><span class="lt"><b>${esc(e.label || '')}</b><span class="mono muted">${esc(kindLabel(e))}</span></span><span class="mono lx">+${e.xp || 0}</span><span class="lebtn"><button class="unl" data-act="entryEdit" data-day="${d.day}" data-e="${esc(e.id)}">${t('me.fix')}</button><button class="unl" data-act="rmEntry" data-day="${d.day}" data-e="${esc(e.id)}">${t('undo')}</button></span></div>`; }).join('')}</div>` : ''}` : ''}
+    ${open ? `<div class="loglist">${d.entries.map(e => { const c = entryContact(e.contact); return `<div class="le fam-${FAMILY[c] ?? 'making'}"><span class="mono at">${hm(e.t)}</span><span class="dot"></span><span class="lt"><b>${esc(e.label || '')}</b><span class="mono muted">${esc(kindLabel(e))}</span></span><span class="mono lx">+${e.xp || 0}</span><span class="lebtn"><button class="unl" data-act="entryEdit" data-day="${d.day}" data-e="${esc(e.id)}">${t('me.fix')}</button><button class="unl" data-act="rmEntry" data-day="${d.day}" data-e="${esc(e.id)}">${t('undo')}</button></span></div>`; }).join('')}</div>` : ''}
     ${d.empty ? `<p class="mono muted aempty">${d.past ? '—' : t('ag.nothing')}</p>` : ''}
   </section>`;
 };

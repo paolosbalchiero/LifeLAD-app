@@ -1,5 +1,5 @@
 // Home "Oggi" (docs/design.md, tavola 4, alternativa D): solo disegno, nessuna scrittura.
-import { FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, calendarDay, minuteOfDay } from '../core/index.js';
+import { FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, calendarDay, minuteOfDay, nextOnLine } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 
@@ -134,7 +134,7 @@ export const queueSection = (today, missions) => {
 export const contactTiles = (contacts, title = t('contacts')) => `<section><div class="sech"><h3>${title}</h3></div><div class="tiles">${contacts.map(c =>
   `<button class="tile fam-${FAMILY[c.id]}" data-act="contact" data-c="${c.id}" aria-label="${esc(t('tileLabel', { name: t(`contact.${c.id}`), lv: c.level, n: c.open, xp: c.inLevel, need: c.toNext }))}">
     <span class="tn">${icon(c.id, 'ic s13')}${esc(t(`contact.${c.id}`))}</span>
-    <span class="mono lv">Lv ${c.level} · ${c.open}</span>
+    <span class="mono lv">Lv ${c.level}</span>
     <span class="lbar"><i style="width:${Math.round(100 * c.inLevel / c.toNext)}%"></i></span>
   </button>`).join('')}</div></section>`;
 
@@ -176,7 +176,9 @@ const bubble = (line, missions, day, sel) => {
     if (!m) return '';
     const state = e.done ? t('o2.done') : line.nowMin >= e.start && line.nowMin < e.end ? t('o3.now') : line.nowMin < e.start ? inH(line.nowMin, e.start) : t('o3.passed');
     const where = m.place || '';
-    return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((e.start + e.end) / 2))} role="status"><span class="mono">${hm24(e.start)}–${hm24(e.end)} · ${esc(state)}</span><b>${esc(bareTitle(m.title))}</b>${where ? `<span class="mono">${glyph.pin}${esc(where)}</span>` : ''}<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button></div>`;
+    // Le cose da fare dentro quell'impegno (stesse ore) stanno nella sua nuvoletta.
+    const inside = line.events.filter(x => x.id !== e.id && !x.done && x.start >= e.start && x.end <= e.end && x.end - x.start < e.end - e.start);
+    return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((e.start + e.end) / 2))} role="status"><span class="mono">${hm24(e.start)}–${hm24(e.end)} · ${esc(state)}</span><b>${esc(bareTitle(m.title))}</b>${where ? `<span class="mono">${glyph.pin}${esc(where)}</span>` : ''}${inside.map(x => `<button class="dbrow fam-${FAMILY[missionContact(missions[x.id])]}" data-act="open" data-id="${esc(x.id)}"><span class="lnbar o"></span><span>${esc(missions[x.id].title)}</span><span class="mono">${hm24(x.start)}</span></button>`).join('')}<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button></div>`;
   }
   if (sel.k === 't') {
     const k = line.ticks[Number(sel.id)]; const m = k?.id && missions[k.id];
@@ -194,10 +196,11 @@ const bubble = (line, missions, day, sel) => {
 };
 
 export const dayLine = (line, missions, day, sel = null, { sunOpen = false } = {}) => {
-  const evs = [...line.passedEvents, ...line.events].sort((a, b) => a.start - b.start);
-  const next = line.events.find(e => e.start >= line.nowMin) || null;
+  const evs = [...line.passedEvents, ...line.events].sort((a, b) => a.start - b.start || b.end - a.end);
+  const next = nextOnLine(line);
   const short = v => v.length > 15 ? `${v.slice(0, 14).trim()}…` : v;
-  const lead = next ? `${hm(next.start)} ${short(bareTitle(missions[next.id].title))} · ${inH(line.nowMin, next.start)}` : '';
+  // La riga del prossimo impegno solo a nuvoletta chiusa: aperta lo dice già lei.
+  const lead = next && !sel ? `${hm(next.start)} ${short(bareTitle(missions[next.id].title))} · ${inH(line.nowMin, next.start)}` : '';
   const dues = line.dues.length ? t(line.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: line.dues.length }) : '';
   const isSel = (k, id) => sel && sel.k === k && String(sel.id) === String(id);
   const fresh = t0 => Date.now() - t0 < 90000;

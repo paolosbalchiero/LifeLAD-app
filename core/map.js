@@ -1,6 +1,6 @@
 // Mappa (tavola 8, B "Le tue strade" con "Da fare fuori" di A): calcoli puri, senza disegno.
 // Proiezione uguale a dashbored: km da (9.19, LAT0), x verso est, y verso sud.
-import { isDone, isBlocked } from './missions.js';
+import { isDone, isBlocked, restsToday } from './missions.js';
 import { distanceKm, walkMinutes, splitNames } from './planner.js';
 import { OLD_TO_LAD, missionContact } from './rules.js';
 import { wanted } from './wanted.js';
@@ -153,7 +153,7 @@ export const mapPins = ({ places, missions, disc, catalog = [] }, day, nowMs, sh
 // Da fare fuori: missioni aperte segnate "fuori" (non gli eventi, che stanno in Agenda); prima le ricercate e le scadenze.
 export const outsideMissions = ({ missions, log }, day, nowMs) => {
   const w = new Set(wanted(missions, Object.values(log || {}).flatMap(d => d.entries || []), day).missions);
-  return Object.values(missions).filter(m => !isDone(m, day) && m.type !== 'evento' && (m.ctx || []).includes('fuori'))
+  return Object.values(missions).filter(m => !isDone(m, day) && !restsToday(m, day) && m.type !== 'evento' && (m.ctx || []).includes('fuori'))
     .map(m => ({ m, bl: isBlocked(m, missions, nowMs) }))
     .sort((a, b) => a.bl - b.bl || w.has(b.m.id) - w.has(a.m.id) || (a.m.due || '9').localeCompare(b.m.due || '9') || (a.m.createdAt || 0) - (b.m.createdAt || 0))
     .map(o => o.m.id);

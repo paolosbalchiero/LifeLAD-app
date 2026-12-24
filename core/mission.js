@@ -1,6 +1,6 @@
 // La scheda missione (docs/design.md, tavola 5 D): cosa mostrare e le azioni che non stanno in Oggi.
 import { gameDay } from './dates.js';
-import { isBlocked, isDone, unlockAt, chunkOf } from './missions.js';
+import { isBlocked, isDone, unlockAt, chunkOf, unmarkRepeat } from './missions.js';
 import { linker, RULES } from './planner.js';
 import { closeXp, estimate } from './rules.js';
 import { comboXp } from './xp.js';
@@ -77,7 +77,7 @@ export const reopenMission = (state, id, nowMs) => {
   const m = state.missions[id];
   const day = gameDay(nowMs);
   if (!m || !isDone(m, day)) return null;
-  const next = m.repeat ? { ...strip(m), lastDone: '' } : { ...strip(m), status: 'open', doneAt: null };
+  const next = m.repeat ? unmarkRepeat(strip(m)) : { ...strip(m), status: 'open', doneAt: null };
   const writes = [{ coll: 'missions', id, data: next, message: `Riaperta: ${m.title}` }];
   const closes = flattenLog(state.log || {}).filter(e => e.kind === 'mission' && e.missionId === id).sort((a, b) => b.t - a.t);
   const last = closes[0];

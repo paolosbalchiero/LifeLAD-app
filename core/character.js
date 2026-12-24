@@ -1,7 +1,7 @@
 // Personaggio e Diario (grill-me del 22/12, design.md "Personaggio e Diario"): calcoli puri e scritture.
 import { addDays, weekStart, gameDay, calendarDay, minuteOfDay } from './dates.js';
 import { flattenLog, activeDays, currentStreak, bestStreak, isActiveEntry } from './progress.js';
-import { isDone } from './missions.js';
+import { isDone, markRepeat, unmarkRepeat } from './missions.js';
 import { contactLevels, entryContact, closeXp, timerXp, LAD_CONTACTS } from './rules.js';
 import { storyOf } from './mission.js';
 
@@ -149,7 +149,7 @@ export const editEntry = (state, d, entryId, patch) => {
       if (newM) { ne.missionId = newM.id; ne.contact = newM.contact; } else delete ne.missionId;
     } else if (e.kind === 'mission' && newM) {
       const old = e.missionId && state.missions[e.missionId];
-      if (old) { prevMissions[old.id] = strip(old); writes.push({ coll: 'missions', id: old.id, data: old.repeat ? { ...strip(old), lastDone: '' } : { ...strip(old), status: 'open', doneAt: null }, message: `Riaperta: ${old.title}` }); }
+      if (old) { prevMissions[old.id] = strip(old); writes.push({ coll: 'missions', id: old.id, data: old.repeat ? unmarkRepeat(strip(old), e.t) : { ...strip(old), status: 'open', doneAt: null }, message: `Riaperta: ${old.title}` }); }
       prevMissions[newM.id] = strip(newM);
       ne.missionId = newM.id; ne.contact = newM.contact; ne.xp = closeXp(newM); ne.label = newM.title;
     }
@@ -160,7 +160,7 @@ export const editEntry = (state, d, entryId, patch) => {
     const m = state.missions[ne.missionId];
     if (m && (ne.t !== e.t || ne.missionId !== e.missionId)) {
       prevMissions[m.id] ??= strip(m);
-      writes.push({ coll: 'missions', id: m.id, data: m.repeat ? { ...strip(m), lastDone: gameDay(ne.t) } : { ...strip(m), status: 'done', doneAt: ne.t }, message: `Chiusa: ${m.title}` });
+      writes.push({ coll: 'missions', id: m.id, data: m.repeat ? markRepeat(ne.missionId === e.missionId ? unmarkRepeat(strip(m), e.t) : strip(m), ne.t) : { ...strip(m), status: 'done', doneAt: ne.t }, message: `Chiusa: ${m.title}` });
     }
   }
   const nd = gameDay(ne.t);

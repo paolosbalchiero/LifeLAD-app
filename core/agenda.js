@@ -1,7 +1,7 @@
 // La schermata Agenda rifatta (docs/design.md, grill-me del 21/12, tavola 9): selettore Agenda | Calendario.
 // Agenda: il prossimo impegno (che si espande), Saltati e scaduti, le prossime due settimane. Calendario: il mese.
 import { gameDay, addDays, weekStart, minuteOfDay, calendarDay, normalizeDay } from './dates.js';
-import { isDone } from './missions.js';
+import { isDone, unmarkRepeat } from './missions.js';
 import { flattenLog } from './progress.js';
 import { entryContact, estimate } from './rules.js';
 import { wanted } from './wanted.js';
@@ -153,7 +153,10 @@ export const agendaDays = (state, nowMs, { back = 7, ahead = 21 } = {}) => {
     const planned = past ? [] : plans.filter(m => (isToday ? m.plan <= d : m.plan === d) && !dues.includes(m.id)).map(m => ({ id: m.id, from: m.plan < d ? m.plan : null }));
     const late = past ? [...p.missed.filter(m => m.when.slice(0, 10) === d), ...p.overdue.filter(m => m.due === d)].map(m => m.id) : [];
     const entries = p.entries.filter(e => e.day === d).sort((a, b) => a.t - b.t);
-    const closed = entries.filter(e => e.kind === 'mission' && e.missionId && state.missions[e.missionId]).map(e => ({ id: e.missionId, t: e.t, xp: e.xp || 0 }));
+    // Un impegno chiuso è una riga sola (24/12): la chiusura va sull'impegno, non in una seconda riga.
+    const evIds = new Map(events.map(e => [e.id, e]));
+    const closed = entries.filter(e => e.kind === 'mission' && e.missionId && state.missions[e.missionId]).map(e => ({ id: e.missionId, t: e.t, xp: e.xp || 0 }))
+      .filter(x => { const ev = evIds.get(x.id); if (ev && ev.xp == null) { ev.xp = x.xp; return false; } return true; });
     const mins = {};
     for (const e of entries) if (e.kind === 'time') { const c = entryContact(e.contact); if (c) mins[c] = (mins[c] || 0) + (e.mins || 0); }
     days.push({ day: d, isToday, past, events, dues, planned, late, closed, mins, entries, xp: p.xpByDay[d] || 0,
@@ -199,7 +202,7 @@ export const removeEntry = (state, d, entryId) => {
   const m = e.kind === 'mission' && e.missionId && state.missions[e.missionId];
   if (m) {
     prevMissions[m.id] = strip(m);
-    writes.push({ coll: 'missions', id: m.id, data: m.repeat ? { ...strip(m), lastDone: '' } : { ...strip(m), status: 'open', doneAt: null }, message: `Riaperta: ${m.title}` });
+    writes.push({ coll: 'missions', id: m.id, data: m.repeat ? unmarkRepeat(strip(m), e.t) : { ...strip(m), status: 'open', doneAt: null }, message: `Riaperta: ${m.title}` });
   }
   const entries = doc.entries.filter(x => x.id !== entryId);
   writes.push(entries.length

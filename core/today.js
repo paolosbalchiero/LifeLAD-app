@@ -1,7 +1,7 @@
 // La schermata Oggi: cosa fare adesso, la giornata proposta e le azioni (Inizia, Ferma, Fatta, passo).
 // Solo funzioni: ricevono lo stato e restituiscono le scritture, che l'interfaccia passa allo store.
 import { calendarDay, gameDay, minuteOfDay, weekStart, addDays } from './dates.js';
-import { isBlocked, isDone, isWaitStep, isWaiting, unlockAt } from './missions.js';
+import { isBlocked, isDone, isWaitStep, isWaiting, unlockAt, markRepeat } from './missions.js';
 import { flattenLog, activeDays } from './progress.js';
 import { wanted } from './wanted.js';
 import { ladState } from './mood.js';
@@ -96,7 +96,7 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
   const tomorrow = addDays(day, 1);
   const line = {
     events: events.map(e => ({ ...e, done: isDone(missions[e.id], day) })).sort((a, b) => a.start - b.start),
-    passedEvents: Object.values(missions).filter(m => m.type === 'evento' && m.when?.slice(0, 10) === planDayId && isDone(m, day))
+    passedEvents: Object.values(missions).filter(m => m.type === 'evento' && m.when?.slice(0, 10) === planDayId && isDone(m, day) && !m.dropped)
       .map(m => { const st = Number(m.when.slice(11, 13)) * 60 + Number(m.when.slice(14, 16)); return { id: m.id, kind: 'event', start: st, end: st + (Number(m.mins) || 60), done: true }; }),
     dues: Object.values(missions).filter(m => m.type !== 'evento' && !m.repeat && !isDone(m, day) && (m.due === day || m.due === tomorrow))
       .sort((a, b) => a.due.localeCompare(b.due)).map(m => ({ id: m.id, due: m.due })),
@@ -113,6 +113,9 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
     contacts: LAD_CONTACTS.map(c => ({ id: c, ...levels[c], open: openBy[c] }))
   };
 };
+
+// Il prossimo impegno; se ne cominciano due insieme, il più lungo (la cena, non la cosa da dire a cena).
+export const nextOnLine = line => line.events.filter(e => e.start >= line.nowMin).sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start))[0] || null;
 
 // ---------- azioni ----------
 
@@ -213,7 +216,7 @@ export const closeMission = (state, id, nowMs, { rand, rules = RULES, force = fa
     added.push({ id: newId('e', nowMs + 3, rand), t: nowMs + 3, kind: 'bonus', tag: 'rush', missionId: id, contact: m.contact, xp: RUSH_XP, label: `Al volo: ${m.title}` });
     bonus += RUSH_XP;
   }
-  const next = m.repeat ? { ...strip(m), lastDone: day } : m.again ? { ...strip(m), lastRun: nowMs } : { ...strip(m), status: 'done', doneAt: nowMs };
+  const next = m.repeat ? markRepeat(strip(m), nowMs) : m.again ? { ...strip(m), lastRun: nowMs } : { ...strip(m), status: 'done', doneAt: nowMs };
   writes.push({ coll: 'missions', id, data: next, message: `Chiusa: ${m.title}` });
   if (Array.isArray(m.spawn)) {
     const lab = new Date(nowMs).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'Europe/Rome' });

@@ -49,20 +49,19 @@ const outSection = (ids, ctx, all) => !ids.length ? '' : `<section class="blk mo
 const discoverSection = (ex, qi, todo, home) => {
   const q = ex?.unexplored[qi % Math.max(1, ex.unexplored.length)];
   if (!q && !todo.length) return '';
-  return `<section class="blk mdisc"><div class="sech"><h3>${t('map.discover')}</h3></div>
+  return `<div class="mdisc">
     ${q ? `<div class="drow"><button class="dmain" data-act="mapQ" data-q="${esc(q.n)}"><span class="dx">${hexIc('qhx')}</span><span class="pc"><b>${esc(q.n)}</b><span class="mono muted">${t('map.never', { k: km1(q.km), m: q.min })}</span></span></button>${ex.unexplored.length > 1 ? `<button class="pill2" data-act="mapQnext">${t('map.another')}</button>` : ''}</div>` : ''}
-    ${todo.map(d => { const w = fromHome(home, d); return `<button class="drow dmain" data-act="pin" data-k="d" data-id="${esc(d.id)}"><span class="dx todo">?</span><span class="pc"><b>${esc(d.title)}</b><span class="mono muted">${[d.place, w ? `${km1(w.km)} · ${w.min}′` : ''].filter(Boolean).map(esc).join(' · ')}</span></span></button>`; }).join('')}</section>`;
+    ${todo.map(d => { const w = fromHome(home, d); return `<button class="drow dmain" data-act="pin" data-k="d" data-id="${esc(d.id)}"><span class="dx todo">?</span><span class="pc"><b>${esc(d.title)}</b><span class="mono muted">${[d.place, w ? `${km1(w.km)} · ${w.min}′` : ''].filter(Boolean).map(esc).join(' · ')}</span></span></button>`; }).join('')}</div>`;
 };
 
-const discCards = (done, photos) => !done.length ? '' : `<section class="blk mdone"><div class="sech"><h3>${t('map.found')}</h3><span class="mono muted">${done.length}</span></div>
-  ${done.map(d => `<button class="dcard" data-act="pin" data-k="d" data-id="${esc(d.id)}">${d.photo ? (photos[d.photo] ? `<img src="${photos[d.photo]}" alt="">` : '<span class="ph0"></span>') : `<span class="ph0 star">${glyph.star}</span>`}<span class="pc"><b>${esc(d.title || d.place)}</b><span class="mono muted">${esc(d.place || '')}</span>${d.note ? `<span class="note">${esc(d.note)}</span>` : ''}</span></button>`).join('')}</section>`;
+const discCards = (done, photos) => !done.length ? '' : `<div class="mdone">
+  ${done.map(d => `<button class="dcard" data-act="pin" data-k="d" data-id="${esc(d.id)}">${d.photo ? (photos[d.photo] ? `<img src="${photos[d.photo]}" alt="">` : '<span class="ph0"></span>') : `<span class="ph0 star">${glyph.star}</span>`}<span class="pc"><b>${esc(d.title || d.place)}</b><span class="mono muted">${esc(d.place || '')}</span></span></button>`).join('')}</div>`;
 
-export const mapSide = ({ ex, tracksState, out, ctx, outAll, qi, disc, home, photos }) => {
+export const mapSide = ({ ex, tracksState, out, ctx, outAll, qi, disc, home, photos, geo, progress }) => {
   const list = Object.values(disc || {});
   return `${exploreCard(ex, tracksState)}
   ${outSection(out, ctx, outAll)}
-  ${discoverSection(ex, qi, list.filter(d => d.todo), home)}
-  ${discCards(list.filter(d => !d.todo).sort((a, b) => (b.t || 0) - (a.t || 0)), photos)}`;
+  ${discoveries({ next: discoverSection(ex, qi, list.filter(d => d.todo), home), found: discCards(list.filter(d => !d.todo).sort((a, b) => (b.t || 0) - (a.t || 0)), photos), n: list.filter(d => !d.todo).length, geo, progress })}`;
 };
 
 // Scheda di un posto: quanto è lontano a piedi, come arrivarci, orari, cosa prendo, con chi, missioni, indicazioni.
@@ -118,12 +117,14 @@ export const pinLabel = (pin, { places, missions }) => pin.k === 'p' ? places[pi
 
 // ---------- Scoperte di Milano (grill-me del 24/12) ----------
 // Nella Mappa: accendi la posizione (resta sul telefono), poi i quartieri da completare.
-export const scoperteSection = ({ geo, progress }) => {
-  const found = progress.reduce((a, q) => a + q.found, 0), total = progress.reduce((a, q) => a + q.total, 0);
-  if (!total) return '';
-  return `<section class="blk msco"><div class="sech"><h3>${t('sc.title')}</h3><span class="mono muted">${t('sc.count', { a: found, b: total })}</span></div>
-    ${geo === 'on' ? `<p class="mono muted">${t('sc.geoOn')}</p>` : `<div class="scgeo"><p>${t('sc.geoWhy')}</p><button class="pill2 strong" data-act="geoOn">${t('sc.geoBtn')}</button></div>`}
-    <div class="scq">${progress.map(q => `<button class="scqr" data-act="mapQ" data-q="${esc(q.n)}"><span class="pc"><b>${esc(q.n)}</b><span class="mono muted">${t('sc.count', { a: q.found, b: q.total })}</span></span><span class="scbar" aria-hidden="true"><i style="width:${Math.round(100 * q.found / q.total)}%"></i></span></button>`).join('')}</div>
+// Una sezione sola (24/12): dove andare, cosa hai trovato, i quartieri da completare.
+const discoveries = ({ next, found, n, geo, progress }) => {
+  const got = progress.reduce((a, q) => a + q.found, 0), total = progress.reduce((a, q) => a + q.total, 0);
+  if (!next && !found && !total) return '';
+  return `<section class="blk msco"><div class="sech"><h3>${t('map.found')}</h3>${total ? `<span class="mono muted">${t('sc.count', { a: got, b: total })}</span>` : n ? `<span class="mono muted">${n}</span>` : ''}</div>
+    ${next}${found}
+    ${total ? `${geo === 'on' ? `<p class="mono muted">${t('sc.geoOn')}</p>` : `<div class="scgeo"><p>${t('sc.geoWhy')}</p><button class="pill2 strong" data-act="geoOn">${t('sc.geoBtn')}</button></div>`}
+    <div class="scq">${progress.map(q => `<button class="scqr" data-act="mapQ" data-q="${esc(q.n)}"><span class="pc"><b>${esc(q.n)}</b><span class="mono muted">${t('sc.count', { a: q.found, b: q.total })}</span></span><span class="scbar" aria-hidden="true"><i style="width:${Math.round(100 * q.found / q.total)}%"></i></span></button>`).join('')}</div>` : ''}
   </section>`;
 };
 

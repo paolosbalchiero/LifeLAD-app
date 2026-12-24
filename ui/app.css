@@ -1121,10 +1121,20 @@ html { scroll-padding-top: 16px; }
 .axp { margin-left: auto; font-size: 12px; font-weight: 700; background: var(--cura-container); color: var(--cura-on); padding: 2px 8px; border-radius: 999px; }
 .arow.aplan .at .ic { width: 13px; height: 13px; }
 .arow.alate2 .at { color: var(--late-ink); }
-.arow.alate2 .at .gl, .arow.done .ac .gl { width: 13px; height: 13px; }
+.arow.alate2 .at .gl, .arow.done .ac .gl, .arow.evok .ac .gl { width: 13px; height: 13px; flex: none; }
+.arow.evok { opacity: .8; }
+.arow.evok .ac b { color: var(--secondary-ink); }
 .arow .warn { color: var(--late-ink); }
 .arow.done { opacity: .8; }
 .arow .ax { font-size: 12px; color: var(--secondary-ink); padding-right: 4px; }
+.axp .chev { width: 11px; height: 11px; margin-left: 4px; }
+.axp[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.axpb { display: inline-flex; align-items: center; min-height: 32px; }
+.wkn { display: inline-flex; align-items: center; gap: 5px; }
+.wkn .hexrow { display: inline-flex; gap: 1px; }
+.wkn .hexrow svg { width: 10px; height: 10px; }
+.msco { display: flex; flex-direction: column; gap: 10px; }
+#mtop[hidden] { display: none !important; }
 .alog { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; font-size: 12px; color: var(--secondary-ink); }
 .alog .chev { width: 12px; height: 12px; }
 .alog[aria-expanded="true"] .chev { transform: rotate(180deg); }

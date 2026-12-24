@@ -1,12 +1,12 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
-import { agendaDays, planMission } from '../core/index.js';
+import { agendaDays, planMission, nextOnLine } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, postponeMission, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
-import { missionsTop, searchBox, results, contactPage } from './missions.js';
+import { missionsTop, missionsHead, searchBox, results, contactPage } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
 import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
-import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel, scoperteSection, catalogSheetHtml } from './mappage.js';
+import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel, catalogSheetHtml } from './mappage.js';
 import { createMapView } from './mapview.js';
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
@@ -288,7 +288,7 @@ const paint = () => {
   $('day').textContent = dayTitle(today.day);
   $('wantedSlot').innerHTML = wantedLine(today.wanted);
   // Aperta da sola sul prossimo impegno; chiusa resta chiusa finché il prossimo impegno è lo stesso.
-  { const nx = today.line.events.find(e => e.start >= today.line.nowMin); if (lineSel === null && nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true }; }
+  { const nx = nextOnLine(today.line); if (lineSel === null && nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true }; }
   $('lineSlot').innerHTML = tab === 'today' ? dayLine(today.line, missions, today.day, lineSel, { sunOpen }) : '';
   // Tono dell'ora tolto (Pol, 24/12): al suo posto l'arco delle ore di luce.
   const nowM = today.now ? missions[today.now.id] : null;
@@ -331,6 +331,7 @@ const paintResults = () => {
   const asked = !!(query.trim() || filters.blocked || filters.repeat || filters.done);
   const ids = asked ? findMissions(snapshot(), Date.now(), { q: query, ...filters }) : [];
   out.innerHTML = results(ids, rowCtx(current), { limit: resLimit, asked });
+  document.getElementById('mtop').hidden = asked;
 };
 
 const paintSearch = () => {
@@ -348,11 +349,12 @@ const paintMissions = today => {
   if (body.dataset.k !== key) {
     body.dataset.k = key;
     body.classList.toggle('cpage', !!contactId);
-    body.innerHTML = contactId ? '<div id="mtop"></div>' : '<div id="mtop"></div><div id="msearch"></div><div id="mres" class="blk res"></div>';
+    body.innerHTML = contactId ? '<div id="mtop"></div>' : '<div id="mhd" class="mhead"></div><div id="msearch"></div><div id="mres" class="blk res"></div><div id="mtop"></div>';
     if (!contactId) paintSearch();
   }
   const st = snapshot(), now = Date.now();
   const ctx = rowCtx(today);
+  if (!contactId) document.getElementById('mhd').innerHTML = missionsHead(missionsBoard(st, now));
   document.getElementById('mtop').innerHTML = contactId
     ? contactPage(contactBoard(st, contactId, now), ctx, { showClosed, family: FAMILY[contactId] })
     : missionsTop(missionsBoard(st, now), ctx, { stillOpen, lead: settleBox(toSettle(st), st.missions) }) + peopleSection(peopleGroups({ missions: st.missions, network: store.all('network') }, today.day), peopleList({ missions: st.missions, network: store.all('network') }, today.day), { open: pplOpen, allOpen: peopleAll });
@@ -462,8 +464,9 @@ const paintMap = today => {
   document.getElementById('mapChips').innerHTML = mapChips(mapShow, { tracks: tracks.state === 'ready', hasMissions: allPins.some(p => p.k === 'm') });
   document.getElementById('mapSide').innerHTML = mapSide({
     ex, tracksState: tracks.state, out: outsideMissions(st, today.day, now), ctx: rowCtx(today), outAll,
-    qi: mapQi, disc: st.disc, home, photos
-  }) + scoperteSection({ geo: geoState(), progress: quarterProgress(catalog, st.disc) });
+    qi: mapQi, disc: st.disc, home, photos,
+    geo: geoState(), progress: quarterProgress(catalog, st.disc)
+  });
   if (!mapBase) return;
   document.getElementById('mapLoad').hidden = true;
   const showTrk = mapShow.trk !== false;

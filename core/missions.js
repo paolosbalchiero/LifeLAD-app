@@ -1,14 +1,36 @@
-import { weekStart } from './dates.js';
+import { gameDay, weekStart } from './dates.js';
 
 export const DURATION = { free: 15, secondaria: 45, storia: 60, evento: 60 };
 export const WAIT_RX = /^(attendere|aspettare|aspetta|attendi)\b|in attesa|risposta d/i;
 
 export const isWaitStep = s => s.wait === true || (s.wait !== false && WAIT_RX.test(s.t || ''));
 
+// Ripetibili più volte a settimana (24/12): una missione sola con `times` (quante) e `runs` (ms di ogni volta fatta),
+// al posto di "1 di 3", "2 di 3"… Fatta quando le volte di questa settimana bastano.
+export const weekRuns = (m, day) => {
+  const from = weekStart(day), list = Array.isArray(m.runs) ? m.runs : [];
+  const n = list.filter(t => weekStart(gameDay(t)) === from).length;
+  return n || (m.lastDone && m.lastDone >= from ? 1 : 0); // chiusa da una versione senza `runs`
+};
+export const perWeek = m => m.repeat === 'weekly' && Number(m.times) > 1 ? Number(m.times) : 0;
+const repeatOn = (m, runs) => ({ ...m, runs, lastDone: runs.length ? gameDay(Math.max(...runs)) : '' });
+export const markRepeat = (m, t) => perWeek(m)
+  ? repeatOn(m, [...(m.runs || []).filter(x => t - x < 14 * 864e5 && x !== t), t])
+  : { ...m, lastDone: gameDay(t) };
+// Tolta una volta: quella più vicina all'ora della voce, o l'ultima.
+export const unmarkRepeat = (m, t = null) => {
+  if (!perWeek(m)) return { ...m, lastDone: '' };
+  const runs = [...(m.runs || [])].sort((a, b) => a - b);
+  if (runs.length) runs.splice(t == null ? runs.length - 1 : runs.reduce((k, x, i) => Math.abs(x - t) < Math.abs(runs[k] - t) ? i : k, 0), 1);
+  return repeatOn(m, runs);
+};
+// Già fatta oggi, ma la settimana ne chiede altre: non la si ripropone nello stesso giorno.
+export const restsToday = (m, day) => perWeek(m) > 0 && m.lastDone === day;
+
 export const isDone = (m, day) =>
   m.status === 'done' ||
   (m.repeat === 'daily' && m.lastDone === day) ||
-  (m.repeat === 'weekly' && !!m.lastDone && m.lastDone >= weekStart(day));
+  (m.repeat === 'weekly' && (perWeek(m) ? weekRuns(m, day) >= perWeek(m) : !!m.lastDone && m.lastDone >= weekStart(day)));
 
 export const unlockAt = (m, missions) => {
   if (m.unlockTs) return Number(m.unlockTs) || 0;

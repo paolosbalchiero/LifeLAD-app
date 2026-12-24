@@ -1,7 +1,7 @@
 // Le aggiunte a Oggi (grill-me del 21/12): Non so che fare, micro-abitudini, attese con Riprendi, Scarta.
 // Solo funzioni: ricevono lo stato e restituiscono le scritture, come today.js.
 import { gameDay, minuteOfDay } from './dates.js';
-import { isDone, isBlocked, isWaitStep, isWaiting } from './missions.js';
+import { isDone, restsToday, isBlocked, isWaitStep, isWaiting } from './missions.js';
 import { flattenLog } from './progress.js';
 import { estimate, missionContact } from './rules.js';
 import { wanted } from './wanted.js';
@@ -124,7 +124,7 @@ export const suggest = ({ missions, log, game }, { energy = 2, nowMs, exclude = 
   const w = new Set(wanted(missions, flattenLog(log || {}), day).missions);
   const seen = new Set(exclude);
   if (game?.timer?.active && game.timer.missionId) seen.add(game.timer.missionId);
-  const pool = Object.values(missions).filter(m => !isDone(m, day) && m.type !== 'evento' && !isBlocked(m, missions, nowMs) && !isWaiting(m) && !m.sos
+  const pool = Object.values(missions).filter(m => !isDone(m, day) && !restsToday(m, day) && m.type !== 'evento' && !isBlocked(m, missions, nowMs) && !isWaiting(m) && !m.sos
     && (Number(m.energy) || 2) <= lim.maxEnergy && estimate(m) <= lim.maxMins && fitsNow(m, nowMs) && feasibleNow(m, missions, nowMs, day));
   const score = m => (w.has(m.id) ? 3 : 0) + (m.due && m.due <= day ? 1.5 : 0) + (energy === 3 && (Number(m.energy) || 2) === 3 ? 1 : 0) + rand() * 2.5;
   const ranked = pool.filter(m => !seen.has(m.id)).map(m => ({ m, s: score(m) })).sort((a, b) => b.s - a.s);

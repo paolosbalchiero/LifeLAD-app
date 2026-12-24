@@ -5,7 +5,7 @@
 // Agganciate ad Adesso: solo per spareggiare dentro lo stesso livello. Varietà: fuori dalle urgenze al massimo
 // una missione per storyline.
 import { addDays, calendarDay, minuteOfDay } from './dates.js';
-import { isBlocked, isDone, isWaiting, isWaitStep } from './missions.js';
+import { isBlocked, isDone, isWaiting, isWaitStep, restsToday } from './missions.js';
 import { linker, splitNames, RULES } from './planner.js';
 
 export const LEVEL = { before: 1, today: 2, off: 3, tomorrow: 4, main: 5, week: 6, rest: 7 };
@@ -106,7 +106,7 @@ export const rankNext = ({ missions, day, calDay = day, nowMs, nowMin, offIds = 
   const ctx = { events: activeEvents(missions, calDay, nowMin, day), nowMin, month: Number(calDay.slice(5, 7)) - 1 };
   const out = [];
   for (const m of Object.values(missions)) {
-    if (skip.has(m.id) || m.sos || m.type === 'evento' || m.dropped || isDone(m, day) || isBlocked(m, missions, nowMs) || isWaiting(m)) continue;
+    if (skip.has(m.id) || m.sos || m.type === 'evento' || m.dropped || isDone(m, day) || restsToday(m, day) || isBlocked(m, missions, nowMs) || isWaiting(m)) continue;
     if (!feasible(needNow(m), ctx)) continue;
     let level, why;
     const due = m.repeat ? '' : m.due || '';

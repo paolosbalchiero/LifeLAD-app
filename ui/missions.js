@@ -1,5 +1,5 @@
 // Schermata Missioni (docs/design.md, tavola 6, A con "manca 1"). Solo disegno: le azioni le fa app.js.
-import { FAMILY, missionContact, estimate, closeXp, isBlocked, LAD_TO_OLD } from '../core/index.js';
+import { FAMILY, missionContact, estimate, closeXp, isBlocked, perWeek, weekRuns } from '../core/index.js';
 import { t } from './i18n.js';
 import { icon, glyph, lad } from './draw.js';
 import { esc, dm, HEX, tag, weightMark } from './today.js';
@@ -20,6 +20,7 @@ export const missionRow = (m, { day, missions, nowMs, wanted }) => {
   const steps = m.steps || [];
   const bits = [
     m.due && m.status !== 'done' ? dueText(m.due, day) : '',
+    perWeek(m) && m.status !== 'done' ? `<span class="wkn" aria-label="${esc(t('weekN', { a: weekRuns(m, day), b: perWeek(m) }))}">${hexes(perWeek(m), Math.min(perWeek(m), weekRuns(m, day)))}${t('weekN', { a: weekRuns(m, day), b: perWeek(m) })}</span>` : '',
     steps.length ? t('stepsN', { a: steps.filter(s => s.done).length, b: steps.length }) : '',
     `${estimate(m)} min`, `+${closeXp(m)} XP`
   ].filter(Boolean);
@@ -73,9 +74,8 @@ const tiles = contacts => `<div class="tiles">${contacts.map(c =>
     <span class="mono lv">${t('storiesN', { n: c.stories })}</span>
   </button>`).join('')}</div>`;
 
-export const missionsTop = (b, ctx, { stillOpen, lead = '' }) => {
-  const STILL = 6;
-  const still = stillOpen ? b.still : b.still.slice(0, STILL);
+// Titolo e numeri stanno sopra il Cerca; il resto (missionsTop) sotto, e sparisce mentre si cerca.
+export const missionsHead = b => {
   // Caselle con icona e numero (Pol, 24/12: niente scritte di riepilogo): in movimento, ferme, aperte.
   const ICO = {
     mv: glyph.play,
@@ -83,8 +83,13 @@ export const missionsTop = (b, ctx, { stillOpen, lead = '' }) => {
     op: `<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>`
   };
   const box = (k, n, label, target) => `<button class="mbox mbox-${k}" data-act="toSec" data-sec="${target}" aria-label="${esc(`${n} ${label}`)}" title="${esc(label)}">${ICO[k]}<b>${n}</b></button>`;
-  return `<div class="mhead"><h1>${t('nav.missions')}</h1><div class="mboxes">${box('mv', b.moving.length, t('moving'), 'mov')}${box('st', b.still.length, t('still'), 'stl')}${box('op', b.counts.open, t('openWord'), 'con')}</div></div>
-  ${lead}
+  return `<h1>${t('nav.missions')}</h1><div class="mboxes">${box('mv', b.moving.length, t('moving'), 'mov')}${box('st', b.still.length, t('still'), 'stl')}${box('op', b.counts.open, t('openWord'), 'con')}</div>`;
+};
+
+export const missionsTop = (b, ctx, { stillOpen, lead = '' }) => {
+  const STILL = 6;
+  const still = stillOpen ? b.still : b.still.slice(0, STILL);
+  return `${lead}
   ${b.moving.length ? `<section class="blk mov" id="sec-mov"><div class="sech"><h3>${t('moving')}</h3></div>${b.moving.map(s => storyCard(s, ctx, true)).join('')}</section>` : ''}
   ${b.still.length ? `<section class="blk stl" id="sec-stl"><div class="sech"><h3>${t('still')}</h3></div><div class="sgrid">${still.map(s => storyCard(s, ctx, false)).join('')}</div>${!stillOpen && b.still.length > STILL ? `<button class="more" data-act="moreStill">${t('moreN', { n: b.still.length - STILL })}</button>` : ''}</section>` : ''}
   <section class="blk con" id="sec-con"><div class="sech"><h3>${t('contacts')}</h3></div>${tiles(b.contacts)}</section>`;

@@ -22,7 +22,8 @@ const context = (state, nowMs) => {
 export const storylines = (state, nowMs) => {
   const cx = context(state, nowMs);
   const groups = {};
-  for (const m of Object.values(cx.missions)) if (m.story) (groups[m.story] ??= []).push(m);
+  // Le missioni tolte ("non serve più") non contano: né tra le fatte, né nel totale, né per dire che si muove.
+  for (const m of Object.values(cx.missions)) if (m.story && !m.dropped) (groups[m.story] ??= []).push(m);
   return Object.entries(groups).map(([name, list]) => {
     list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
     const open = list.filter(cx.open);
