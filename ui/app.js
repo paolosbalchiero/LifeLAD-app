@@ -6,6 +6,8 @@ import { agendaPage, moveHtml } from './agenda.js';
 import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
+import { openPicker, redraw } from './keep.js';
+import { fling, speedOf } from './fling.js';
 import { mapSkeleton, mapSub, mapChips, mapSide, placeSheetHtml, discSheetHtml, pinLabel, catalogSheetHtml } from './mappage.js';
 import { createMapView } from './mapview.js';
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
@@ -261,7 +263,7 @@ const ladHtml = (size, today) => {
 let swipe = null, paintLater = false;
 const paint = () => {
   if (view !== 'home' || !store) return;
-  if (swipe?.busy() || tileScroll || tileTouch) { paintLater = true; return; }
+  if (swipe?.busy() || tileScroll || tileTouch || openPicker()) { paintLater = true; return; }
   const st = store.status;
   const $ = id => document.getElementById(id);
   if (!$('body')) return;
@@ -532,7 +534,7 @@ const paintPlus = (full = false) => {
   else {
     const box = slot.querySelector('.msheet');
     const keep = box?.scrollTop ?? 0;
-    body.innerHTML = plusBodyHtml(plus, plusCtx());
+    redraw(body, plusBodyHtml(plus, plusCtx()));
     if (box) box.scrollTop = keep;
   }
   plus.swap = false;
@@ -595,7 +597,10 @@ const toggleRow = (sel, key, prop) => {
     el.classList.toggle('open', on);
     el.querySelector('[aria-expanded]')?.setAttribute('aria-expanded', String(on));
   });
-  if (plus[prop] !== null) setTimeout(() => document.querySelector(`${sel}.open .pinp`)?.focus({ preventScroll: true }), 230);
+  if (plus[prop] !== null) setTimeout(() => {
+    const row = document.querySelector(`${sel}.open`);
+    if (row && !row.querySelector('.pedi')?.contains(document.activeElement)) row.querySelector('.pinp')?.focus({ preventScroll: true });
+  }, 230);
 };
 
 const doPlusGo = () => {
@@ -891,10 +896,14 @@ const sheetIn = (box, from) => {
 };
 // Si chiude scorrendo giù fuori dallo schermo (Pol, 24/12): tornare nella riga non era affidabile, perché su iPhone
 // la pagina sotto può scorrere mentre la scheda è aperta.
-const sheetOut = box => new Promise(done => {
-  box.style.transition = 'transform .28s cubic-bezier(.4, 0, 1, 1)';
-  box.style.transform = 'translateY(105%)';
-  setTimeout(done, 290);
+// Continua alla velocità del dito e accelera; lo sfondo si schiarisce insieme.
+const sheetOut = (box, { from = 0, speed = 0 } = {}) => new Promise(done => {
+  const end = box.offsetHeight + 20, { ms, ease } = fling(end - from, speed);
+  box.style.transition = `transform ${ms}ms ${ease}`;
+  box.style.transform = `translateY(${end}px)`;
+  box.parentElement.style.transition = `background-color ${ms}ms linear`;
+  box.parentElement.style.backgroundColor = 'rgb(0 0 0 / 0)';
+  setTimeout(done, ms + 10);
 });
 
 const openPlace = (k, id) => {
@@ -1113,13 +1122,13 @@ const openPerson = (name, key) => {
   openPlace('u', k);
 };
 
-const shutSheet = (fromHistory = false) => {
+const shutSheet = (fromHistory = false, motion) => {
   if (!openId && !placeOpen) return;
   if (sheetShutting) { if (fromHistory) sheetShutting.fromHistory = true; return; }
   const box = document.querySelector('#sheetSlot .msheet.msx');
   if (box && openId && motionOk()) {
     const job = sheetShutting = { fromHistory };
-    sheetOut(box).then(() => { if (sheetShutting !== job) return; sheetShutting = null; shutNow(job.fromHistory); });
+    sheetOut(box, motion).then(() => { if (sheetShutting !== job) return; sheetShutting = null; shutNow(job.fromHistory); });
     return;
   }
   shutNow(fromHistory);
@@ -1153,7 +1162,7 @@ root.addEventListener('touchstart', e => {
   const box = e.target.closest('.msheet');
   if (!box || e.touches.length !== 1 || matchMedia('(min-width: 900px)').matches) return;
   if ((!e.target.closest('.shgrab, .shtop') && !box.classList.contains('msx')) || box.scrollTop > 0) return;
-  drag = { box, y: e.touches[0].clientY, t: e.timeStamp, dy: 0, on: false };
+  drag = { box, y: e.touches[0].clientY, t: e.timeStamp, dy: 0, on: false, pts: [] };
 }, { passive: true });
 root.addEventListener('touchmove', e => {
   if (!drag) return;
@@ -1166,22 +1175,22 @@ root.addEventListener('touchmove', e => {
   }
   e.preventDefault();
   drag.dy = Math.max(0, dy);
+  drag.pts = [...drag.pts.slice(-9), { y: drag.dy, t: e.timeStamp }];
   drag.box.style.transform = `translateY(${drag.dy}px)`;
   if (drag.box.classList.contains('msx')) drag.box.style.borderRadius = `${Math.min(28, drag.dy / 4)}px ${Math.min(28, drag.dy / 4)}px 0 0`;
   drag.box.parentElement.style.backgroundColor = `rgb(0 0 0 / ${Math.max(0, .45 * (1 - drag.dy / 400))})`;
 }, { passive: false });
 const endDrag = e => {
   if (!drag) return;
-  const { box, dy, on, t: t0 } = drag;
+  const { box, dy, on, t: t0, pts } = drag;
   drag = null;
   if (!on) return;
   const fast = dy / Math.max(1, e.timeStamp - t0) > 0.5;
   box.style.transition = 'transform .18s ease-out';
-  if ((dy > DRAG_CLOSE || (fast && dy > 30)) && box.classList.contains('msx')) { box.parentElement.style.backgroundColor = ''; shutSheet(); return; }
+  if ((dy > DRAG_CLOSE || (fast && dy > 30)) && box.classList.contains('msx')) { shutSheet(false, { from: dy, speed: speedOf(pts, e.timeStamp) }); return; }
   if (!box.classList.contains('msx') || !(dy > DRAG_CLOSE || (fast && dy > 30))) box.style.borderRadius = '';
   if (dy > DRAG_CLOSE || (fast && dy > 30)) {
-    box.style.transform = 'translateY(100%)';
-    setTimeout(() => (box.classList.contains('plus') ? closePlus() : box.classList.contains('off') ? closeOff() : box.classList.contains('idk') ? closeIdk() : shutSheet()), 170);
+    sheetOut(box, { from: dy, speed: speedOf(pts, e.timeStamp) }).then(() => (box.classList.contains('plus') ? closePlus() : box.classList.contains('off') ? closeOff() : box.classList.contains('idk') ? closeIdk() : shutSheet()));
   } else {
     box.style.transform = '';
     box.parentElement.style.backgroundColor = '';
@@ -1223,7 +1232,7 @@ const showToast = (text, undo = null, extra = null) => {
 };
 
 // Barra (Pol, 24/12, come l'app di Claude per iOS): solo icone; scorrendo il dito l'ovale lo segue, sopra il dito compare il nome,
-// a tutto schermo scorre l'anteprima col logo della pagina, a ogni pagina una vibrazione; alzando il dito la pagina si carica.
+// a tutto schermo scorre l'anteprima col logo della pagina; alzando il dito la pagina si carica.
 const NAV_TABS = ['today', 'missions', 'agenda', 'map'];
 let navScrub = null;
 // La barra si crea una volta sola, fuori dalla pagina: cambiando schermata cambia il contenuto, la barra resta (Pol, 24/12).
@@ -1236,7 +1245,7 @@ const ensureNav = () => {
     navBar.setAttribute('aria-label', 'LifeLAD');
     navBar.innerHTML = `<span class="nind" aria-hidden="true"></span><span class="nlab" aria-hidden="true"></span>${navItems('ni', tab)}`;
     document.body.appendChild(navBar);
-    navBar.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && !navBar.dataset.justScrubbed) { haptic(); goTab(b.dataset.tab); } delete navBar.dataset.justScrubbed; });
+    navBar.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && !navBar.dataset.justScrubbed) goTab(b.dataset.tab); delete navBar.dataset.justScrubbed; });
     navBar.addEventListener('touchstart', navStart, { passive: true });
     navBar.addEventListener('touchmove', navTouchMove, { passive: false });
     navBar.addEventListener('touchend', navEnd);
@@ -1259,14 +1268,6 @@ const placeInd = (x = null) => {
   ind.style.transform = `translateX(${left}px)`;
 };
 addEventListener('resize', () => placeInd());
-// Vibrazione: iOS non ha un'API per il web; il trucco dell'interruttore (iOS 18) la dà toccandolo. Altrove navigator.vibrate.
-const hapEl = Object.assign(document.createElement('label'), { className: 'haptic', innerHTML: '<input type="checkbox" switch tabindex="-1" aria-hidden="true">' });
-hapEl.setAttribute('aria-hidden', 'true');
-document.body.appendChild(hapEl);
-// Su iPhone Safari non dà la vibrazione alle app web: da iOS 18 l'interruttore `switch` fa un tocco aptico quando cambia.
-// Funziona solo dentro un gesto vero (tocco, rilascio del dito), non mentre il dito scorre (deduzione: Pol non lo sentiva sulla barra).
-const haptic = () => { try { hapEl.click(); } catch {} try { navigator.vibrate?.(8); } catch {} };
-const HAPTIC_ACTS = new Set(['close', 'settle', 'start', 'stop', 'step', 'habit', 'ckSave', 'undo', 'nav', 'tile', 'weekStory', 'resume']);
 // Fluido (Pol, 24/12: era la parte meno stabile): misure prese una volta all'appoggio del dito, un aggiornamento per fotogramma,
 // anteprima già pronta, solo trasformazioni (niente sfocature né ritardi).
 let navGeo = null, navRaf = 0, navX = 0;
@@ -1298,7 +1299,7 @@ const navFrame = () => {
   g.ind.style.transform = `translate3d(${left}px,0,0)`;
   g.lab.style.transform = `translate3d(${Math.max(40, Math.min(g.width - 40, rel))}px,0,0) translateX(-50%)`;
   const i = Math.max(0, Math.min(NAV_TABS.length - 1, Math.floor((rel / g.width) * NAV_TABS.length)));
-  if (i !== navScrub.i) { navScrub.i = i; g.lab.textContent = t(`nav.${NAV_TABS[i]}`); haptic(); }
+  if (i !== navScrub.i) { navScrub.i = i; g.lab.textContent = t(`nav.${NAV_TABS[i]}`); }
 };
 function navStart(e) {
   if (e.touches.length !== 1) return;
@@ -1332,7 +1333,6 @@ function navEnd(e) {
   navGeo = null;
   if (!moved) return;
   e?.preventDefault?.();
-  haptic();
   navBar.dataset.justScrubbed = '1';
   setTimeout(() => { if (navBar) delete navBar.dataset.justScrubbed; }, 400);
   const next = NAV_TABS[i];
@@ -1368,7 +1368,7 @@ const toastEnd = () => {
   if (!toastDrag) return;
   const { el, dy } = toastDrag;
   toastDrag = null;
-  if (Math.abs(dy) > TOAST_AWAY) { haptic(); el.style.transition = 'opacity .15s, transform .15s'; el.style.transform = `translate(-50%, ${dy > 0 ? 80 : -80}px)`; el.style.opacity = '0'; setTimeout(() => hideToast(el), 160); }
+  if (Math.abs(dy) > TOAST_AWAY) { el.style.transition = 'opacity .15s, transform .15s'; el.style.transform = `translate(-50%, ${dy > 0 ? 80 : -80}px)`; el.style.opacity = '0'; setTimeout(() => hideToast(el), 160); }
   else { el.style.transition = el.style.transform = el.style.opacity = ''; }
 };
 root.addEventListener('touchend', toastEnd);
@@ -1542,12 +1542,15 @@ const replayLad = () => {
   svg.classList.add(...classes);
 };
 
+// Con un selettore di data o ora in uso la pagina non si ridisegna (ui/keep.js): lo fa quando si esce dal campo.
+root.addEventListener('focusout', () => setTimeout(() => { if (paintLater && !openPicker()) { paintLater = false; paint(); } }, 300));
+root.addEventListener('click', e => { const p = openPicker(); if (p && !p.contains(e.target) && !e.target.closest('label')?.contains(p)) p.blur(); }, true);
+
 root.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   if (el.dataset.act === 'closeSheet' && e.target.closest('[data-stop]') && !e.target.closest('.iconbtn')) return;
   const act = el.dataset.act;
-  if (HAPTIC_ACTS.has(act)) haptic();
   if (act !== 'signOut') signOutArmed = false;
   if (act === 'lang') { setLang(el.dataset.lang); render(); }
   else if (act === 'begin') { view = 'step'; step = 1; error = ''; render(); }
@@ -1693,7 +1696,7 @@ root.addEventListener('click', e => {
 let updateReady = false;
 let swReg = null;
 const UPDATE_MS = 5 * 60 * 1000;
-const appBusy = () => Boolean(plusPick || plus || openId || moveId || entryOpen || placeOpen || offOpen || idk.sheet || sheet);
+const appBusy = () => Boolean(openPicker() || plusPick || plus || openId || moveId || entryOpen || placeOpen || offOpen || idk.sheet || sheet);
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
@@ -1738,7 +1741,6 @@ swipe = createSwipe({
   onIdle: () => { if (paintLater) { paintLater = false; setTimeout(paint, 260); } },
   act: (name, id, row) => {
     localStorage.setItem(SWHINT_KEY, '1');
-    haptic();
     if (name === 'close') doClose(id);
     else if (name === 'start') doStart(id);
     else if (name === 'reopen') doReopen(id);
