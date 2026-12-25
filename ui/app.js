@@ -17,7 +17,7 @@ import { trophyView, monthView, dayLog, nightsView, parseHealth, mergeHealth, ch
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
-import { waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
+import { briefCard, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
 import { streakInfo, seasonView, howAmI, needsCheckin, saveCheckin, diary, trophies, editEntry, sleepHours, sleepTarget, minToHm } from '../core/index.js';
 import { characterPage, checkinCard, entrySheet } from './character.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
@@ -34,7 +34,7 @@ import { navIcon } from './today.js';
 import { nowCard, daySection, queueSection, contactTiles, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection, motoHtml } from './today.js';
 import { createDaySwipe } from './dayswipe.js';
 import { daySummary, dayBody } from './agenda.js';
-import { dayView, dayBounds, dayLineOf, threadNext, flattenLog } from '../core/index.js';
+import { dayView, dayBounds, dayLineOf, threadNext, flattenLog, briefView } from '../core/index.js';
 
 const COLLECTIONS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
 const CONFIG_KEY = 'lifelad.config';
@@ -60,6 +60,15 @@ let syncTimer = null;
 let lastUndo = null;
 // Giorno guardato in Oggi scorrendo la barra; null = oggi.
 let viewDay = null;
+// Brief del mattino: quale elenco è aperto; tolto e prima volta visto restano su questo dispositivo.
+let briefOpen = null;
+const BRIEF_KEY = 'lifelad.brief';
+const briefMine = day => { let x = null; try { x = JSON.parse(localStorage.getItem(BRIEF_KEY)); } catch {} return x?.day === day ? x : { day }; };
+const briefNow = (state, day, nowMs) => {
+  const mine = briefMine(day), b = briefView(state, nowMs, { hidden: mine.shut ? day : null, seenAt: mine.seen });
+  if (b && !mine.seen && document.visibilityState === 'visible') localStorage.setItem(BRIEF_KEY, JSON.stringify({ ...mine, seen: nowMs }));
+  return b;
+};
 let toastTimer = null;
 let celebrate = null;
 let current = null;
@@ -322,7 +331,8 @@ const paint = () => {
     if (showCk && !ck) { const tg = sleepTarget(store.all('char').me); ck = { bed: minToHm(tg.bed), wake: null, energy: null, mood: null, more: false }; }
     const ckHtml = !showCk ? '' : (ck.open || ckForce) ? checkinCard(ck, { sleepH: sleepHours(ck.bed, ck.wake), watch: false }) : '';
     const nightTop = askNight || (showCk && !ckHtml) ? nightRow(today.day, days[today.day] || {}) : '';
-    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${nightTop}${waitStrips(waits, missions, now)}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}${ckHtml}</div>
+    const brief = briefNow({ ...snapshot(), days }, today.day, now);
+    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${nightTop}${waitStrips(waits, missions, now)}${brief ? briefCard(brief, missions, briefOpen) : ''}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}${ckHtml}</div>
     <div class="colday">${today.picks.length ? thenSection(today.must, missions, { title: t('mustDo'), day: today.day }) + thenSection(today.picks.filter(id => id !== today.now?.id).map(id => ({ id })), missions, { title: t('picked'), n: today.picks.length, hours: true }) : thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
@@ -1895,6 +1905,8 @@ root.addEventListener('click', e => {
   else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; if (!lineSel && k === 'e') lineSkip = id; paint(); }
   else if (act === 'sunToggle') { sunOpen = !sunOpen; document.querySelector('.dsx')?.classList.toggle('open', sunOpen); el.setAttribute('aria-expanded', String(sunOpen)); }
   else if (act === 'dayNow') showDay(null);
+  else if (act === 'briefTab') { briefOpen = briefOpen === el.dataset.k ? null : el.dataset.k; paint(); }
+  else if (act === 'briefShut') { const day = todayIso(); localStorage.setItem(BRIEF_KEY, JSON.stringify({ ...briefMine(day), shut: true })); paint(); }
   else if (act === 'dayAgenda') { agJumpTo = viewDay || current?.day || null; goTab('agenda'); }
   else if (act === 'tile') tapTile(el.dataset.k);
   else if (act === 'weekStory') doWeekStory(el.dataset.name);

@@ -1,10 +1,10 @@
 // Le aggiunte a Oggi (tavola 11, scelte di Pol il 22/12): attese con Riprendi, Piccole cose, Non so che fare.
 // "Non so che fare" in cima solo se non c'è niente in programma; altrimenti un bottoncino in fondo che apre un foglio.
-import { FAMILY, missionContact, estimate, closeXp, OLD_TO_LAD } from '../core/index.js';
+import { FAMILY, missionContact, estimate, closeXp, OLD_TO_LAD, bareTitle } from '../core/index.js';
 import { t } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { habitIcon } from './habicons.js';
-import { esc, tag, weightMark } from './today.js';
+import { esc, tag, weightMark, HEX } from './today.js';
 
 const mins = ms => Math.max(1, Math.ceil(ms / 60000));
 
@@ -70,3 +70,27 @@ export const offSheet = (w, missions) => `<div class="veil msheet-veil off-veil"
     <div class="offb"><button class="go" data-act="close" data-id="${esc(m.id)}" data-force="1">${glyph.check}<span>${t('done')}</span></button><button data-act="move" data-id="${esc(m.id)}">${t('ag.move')}</button><button data-act="settle" data-how="drop" data-id="${esc(m.id)}">${t('ag.drop')}</button></div></div>`; }).join('')}</div>` : `<p class="mono muted">${t('o.onTrack')}</p>`}
   <p class="mono muted ohint">${t('o.offHint')}</p>
 </div></div>`;
+
+// Il brief del mattino (Pol, 25/12, disegno A): la catena delle missioni e sotto impegni, scadenze e mail; toccando un
+// segno si apre il suo elenco.
+const CLOCK_ICO = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 7.6V12l3 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+const MAIL_ICO = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17v12h-17Z M4 6.5l8 6.5 8-6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+const brHm = min => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+export const briefCard = (b, missions, open = null) => {
+  const name = m => esc(m.short || bareTitle(m.title));
+  const fam = m => `fam-${FAMILY[missionContact(m)] ?? 'making'}`;
+  const node = x => { const m = missions[x.id]; return `<button class="brn ${fam(m)}${x.done ? ' brok' : ''}" data-act="open" data-id="${esc(x.id)}"><span class="brh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg>${x.done ? glyph.check : icon(missionContact(m), 'ic')}</span><b>${name(m)}</b><span class="mono">${estimate(m)} min</span></button>`; };
+  const chip = (k, ico, txt, label) => `<button class="brc${open === k ? ' bron' : ''}" data-act="briefTab" data-k="${k}" aria-expanded="${open === k}" aria-label="${esc(label)}">${ico}<span>${txt}</span></button>`;
+  const line = (m, ico, txt, right, attr) => `<${attr.startsWith('href') ? 'a' : 'button'} class="brl ${m ? fam(m) : ''}" ${attr}><span class="brb"></span>${ico}<b>${txt}</b>${right ? `<span class="mono">${esc(right)}</span>` : ''}</${attr.startsWith('href') ? 'a' : 'button'}>`;
+  const go = id => `data-act="open" data-id="${esc(id)}"`;
+  const EV = icon('evento', 'ic');
+  const rows = open === 'ev' ? b.events.map(e => line(missions[e.id], EV, name(missions[e.id]), brHm(e.start), go(e.id)))
+    : open === 'due' ? b.dues.map(x => line(missions[x.id], CLOCK_ICO, name(missions[x.id]), t(x.due === b.day ? 'o2.today' : 'o2.tomorrow'), go(x.id)))
+      : open === 'mail' ? b.mails.map(x => line(missions[x.id], MAIL_ICO, esc(x.who ? `${x.who}: ${x.t}` : x.t), x.at, x.id ? go(x.id) : x.u ? `href="${esc(x.u)}" target="_blank" rel="noopener"` : 'disabled')) : [];
+  const chips = [b.events.length ? chip('ev', EV, b.events.length === 1 ? brHm(b.events[0].start) : b.events.length, t(b.events.length === 1 ? 'dv.evOne' : 'dv.evN', { n: b.events.length })) : '',
+    b.dues.length ? chip('due', CLOCK_ICO, b.dues.length, t(b.dues.length === 1 ? 'dv.dueOne' : 'dv.dueN', { n: b.dues.length })) : '',
+    b.mails.length ? chip('mail', MAIL_ICO, b.mails.length, t('br.mails', { n: b.mails.length })) : ''].join('');
+  return `<section class="brief" aria-label="${esc(t('br.title'))}"><button class="ckx brx" data-act="briefShut" aria-label="${t('close')}">${glyph.close}</button>
+    ${b.chain.length ? `<div class="brchain n${b.chain.length}">${b.chain.map(node).join('')}</div>` : ''}
+    ${chips ? `<div class="brcs">${chips}</div>` : ''}${rows.length ? `<div class="brls">${rows.join('')}</div>` : ''}</section>`;
+};
