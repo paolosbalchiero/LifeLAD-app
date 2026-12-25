@@ -16,9 +16,8 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     private var waiting: String?
 
     private let light = UIImpactFeedbackGenerator(style: .light)
-    private let soft = UIImpactFeedbackGenerator(style: .soft)
+    private let medium = UIImpactFeedbackGenerator(style: .medium)
     private let rigid = UIImpactFeedbackGenerator(style: .rigid)
-    private let select = UISelectionFeedbackGenerator()
     private let done = UINotificationFeedbackGenerator()
     private let center = UNUserNotificationCenter.current()
     static let prefix = "lad."
@@ -37,14 +36,17 @@ final class Bridge: NSObject, WKScriptMessageHandler {
 
     /// Il vocabolario è in ui/native.js. Ogni generatore si riprepara dopo l'uso: nei gesti gli scatti arrivano
     /// a raffica e il motore pronto risponde subito. iOS rispetta da solo il "Feedback aptico di sistema".
+    /// Tarature sull'iPhone di Pol (25/12): "rigid" pieno seguito da "tap" leggero è il gesto giusto ("in oggi",
+    /// perfetto); lo scatto di selezione e il colpo `.soft` di iOS erano troppo deboli, quindi "tick" è un colpo
+    /// secco a 0,6 e "soft" un colpo medio a 0,7.
     private func haptic(_ s: String) {
         switch s {
-        case "tick": select.selectionChanged(); select.prepare()
+        case "tick": rigid.impactOccurred(intensity: 0.6); rigid.prepare()
         case "rigid": rigid.impactOccurred(); rigid.prepare()
-        case "soft": soft.impactOccurred()
+        case "soft": medium.impactOccurred(intensity: 0.7)
         case "done": done.notificationOccurred(.success)
         case "warn": done.notificationOccurred(.warning)
-        case "prep": select.prepare(); rigid.prepare(); light.prepare()
+        case "prep": rigid.prepare(); light.prepare()
         default: light.impactOccurred()
         }
     }

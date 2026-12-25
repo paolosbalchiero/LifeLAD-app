@@ -1466,7 +1466,7 @@ const HAPTIC = {
   close: 'done', settle: 'done', evDone: 'done', habit: 'done', ckSave: 'done',
   start: 'rigid', resume: 'rigid', stop: 'soft', discard: 'soft',
   step: 'tap', undo: 'tap', evNot: 'tap', idkOpen: 'tap',
-  lineSel: 'tick', tileFlip: 'tick', briefTab: 'tick', askTab: 'tick', sunToggle: 'tick', nav: 'tick'
+  lineSel: 'tick', tileFlip: 'tick', briefTab: 'tick', askTab: 'tick', sunToggle: 'tick', nav: 'rigid'
 };
 let tileOpen = null, tileStory = null, tileData = null, tileScroll = false, tileTouch = false, tileGo = false, meteoBusy = false, tilePrev = {};
 const refreshMeteo = (force = false) => loadMeteo(force).then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); return true; }).catch(() => false);
@@ -1689,7 +1689,7 @@ const ensureNav = () => {
     navBar.setAttribute('aria-label', 'LifeLAD');
     navBar.innerHTML = `<span class="nind" aria-hidden="true"></span><span class="nlab" aria-hidden="true"></span>${navItems('ni', tab)}`;
     document.body.appendChild(navBar);
-    navBar.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && !navBar.dataset.justScrubbed) { haptic('tick'); goTab(b.dataset.tab); } delete navBar.dataset.justScrubbed; });
+    navBar.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && !navBar.dataset.justScrubbed) { haptic('rigid'); goTab(b.dataset.tab); } delete navBar.dataset.justScrubbed; });
     navBar.addEventListener('touchstart', navStart, { passive: true });
     navBar.addEventListener('touchmove', navTouchMove, { passive: false });
     navBar.addEventListener('touchend', navEnd);
@@ -1743,8 +1743,9 @@ const navFrame = () => {
   g.ind.style.transform = `translate3d(${left}px,0,0)`;
   g.lab.style.transform = `translate3d(${Math.max(40, Math.min(g.width - 40, rel))}px,0,0) translateX(-50%)`;
   const i = Math.max(0, Math.min(NAV_TABS.length - 1, Math.floor((rel / g.width) * NAV_TABS.length)));
-  // Nel guscio la vibrazione arriva anche mentre il dito scorre: un tocco a ogni schermata attraversata.
-  if (i !== navScrub.i) { navScrub.i = i; g.lab.textContent = t(`nav.${NAV_TABS[i]}`); haptic('tick'); }
+  // Nel guscio la vibrazione arriva anche mentre il dito scorre: uno scatto secco a ogni schermata attraversata
+  // (con lo scatto di selezione non si sentiva, Pol 25/12).
+  if (i !== navScrub.i) { navScrub.i = i; g.lab.textContent = t(`nav.${NAV_TABS[i]}`); haptic('rigid'); }
 };
 function navStart(e) {
   if (e.touches.length !== 1) return;

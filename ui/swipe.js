@@ -87,9 +87,11 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
     }, still ? 0 : 150);
   };
 
-  const fire = (name, { row, id }) => {
+  // Lasciata oltre la soglia la riga fa come a destra, che per Pol è perfetta: lo scatto secco c'è già stato, qui
+  // solo un tocco leggero. Il "fatto" di iOS (un doppio colpo) resta per Fatta toccata nella casella.
+  const fire = (name, { row, id }, swiped = false) => {
     if (name === 'move') { expand(); return; }
-    haptic(name === 'close' ? 'done' : 'tap');
+    haptic(name === 'close' && !swiped ? 'done' : 'tap');
     close(['pick', 'more', 'pickin', 'unpick'].includes(name));
     act(name, id, row);
   };
@@ -114,8 +116,11 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
     if (s.side === 'left') {
       dx = Math.min(0, dx);
       if (!s.acts.full && dx < -s.span) dx = -s.span + (dx + s.span) * 0.25; // niente Fatta: elastico
-      const full = !!s.acts.full && -dx > s.w * FULL, all = -dx >= s.span;
-      if (full !== s.tray.classList.contains('sw-full')) haptic(full ? 'rigid' : 'tick');
+      // Margine sulla soglia: accesa al 60%, si spegne solo sotto il 52%. Col dito che trema lì sopra lo scatto
+      // si accendeva e spegneva di continuo (Pol, 25/12: "troppo ronzante").
+      const was = s.tray.classList.contains('sw-full');
+      const full = !!s.acts.full && -dx > s.w * (was ? FULL - 0.08 : FULL), all = -dx >= s.span;
+      if (full !== was) haptic(full ? 'rigid' : 'tick');
       else if (all !== !!s.all && !s.acts.full) haptic('tick');
       s.all = all;
       s.tray.classList.toggle('sw-full', full);
@@ -138,14 +143,14 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
     s.on = false;
     if (e.type === 'touchcancel') { close(); return; }
     if (s.side === 'right') {
-      if (s.dx >= START) fire(s.acts.right, s); else close();
+      if (s.dx >= START) fire(s.acts.right, s, true); else close();
       return;
     }
     if (s.tray.classList.contains('sw-full')) {
       const x = s;
       s.on = true; // resta occupata finché la riga non è uscita
       place(-x.w - 20, true);
-      setTimeout(() => { if (s === x) fire('close', x); }, 190);
+      setTimeout(() => { if (s === x) fire('close', x, true); }, 190);
       return;
     }
     const open = s.v < -2 || (s.v <= 2 && -s.dx > s.span * 0.45);
