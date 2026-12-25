@@ -1,6 +1,6 @@
 // Il sentiero (Pol e grill-me del 25/12/2026, docs/design.md): le schede aperte una dall'altra, in ordine, una pila per pagina.
 // Una scheda è { k, id }: m missione, u persona, p posto, d scoperta, c scoperta da trovare, k contatto, x filtro.
-export const TRAIL_TABS = ['today', 'missions', 'agenda', 'map', 'me'];
+export const TRAIL_TABS = ['today', 'missions', 'agenda', 'map'];
 export const TRAIL_MS = 30 * 60000;
 const MAX = 30;
 export const emptyTrails = () => Object.fromEntries(TRAIL_TABS.map(k => [k, []]));
@@ -24,5 +24,5 @@ export const readNav = (text, nowMs) => {
   if (n?.v !== 1 || !(nowMs - n.at >= 0 && nowMs - n.at <= TRAIL_MS) || !TRAIL_TABS.includes(n.tab)) return null;
   const trails = emptyTrails();
   for (const k of TRAIL_TABS) if (Array.isArray(n.trails?.[k])) trails[k] = n.trails[k].filter(c => c?.k && c.id);
-  return { tab: n.tab, meOf: TRAIL_TABS.includes(n.meOf) && n.meOf !== 'me' ? n.meOf : null, viewDay: n.viewDay || null, y: n.y || {}, open: n.open || {}, trails };
+  return { tab: n.tab, meOf: TRAIL_TABS.includes(n.meOf) ? n.meOf : null, viewDay: n.viewDay || null, y: n.y || {}, open: n.open || {}, trails };
 };

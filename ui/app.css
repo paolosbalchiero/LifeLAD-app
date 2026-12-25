@@ -874,11 +874,13 @@ html.idk-open, html.idk-open body { overflow: hidden; }
 
 /* ---------- Personaggio, check-in, correzioni (grill-me del 22/12) ---------- */
 .sidelad { background: none; text-align: left; }
-.body.me { display: flex; flex-direction: column; gap: 18px; }
-@media (min-width: 900px) {
-  .body.me { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: none; grid-template-rows: auto auto min-content min-content 1fr; gap: 18px 30px; align-items: start; max-width: 1180px; }
-  .body.me > * { grid-column: 2; } .body.me > .mtopbar, .body.me > .mehead { grid-column: 1 / -1; } .body.me > .trend { grid-column: 1; grid-row: 3 / 6; }
-}
+.me-veil { z-index: 8; }
+.msheet.mesheet { gap: 18px; height: calc(100dvh - 44px); }
+.me-veil section { display: flex; flex-direction: column; gap: 8px; }
+@media (min-width: 900px) { .msheet.mesheet { height: 100dvh; } }
+.ladfly { position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none; line-height: 0; will-change: transform; }
+.ladfly svg { position: absolute; left: -84px; top: -84px; will-change: transform; }
+.ladbtn, .sidelad, .melad { -webkit-tap-highlight-color: transparent; }
 .mehead { display: flex; gap: 14px; align-items: center; }
 .melad { line-height: 0; }
 .mehi { display: flex; flex-direction: column; gap: 4px; }

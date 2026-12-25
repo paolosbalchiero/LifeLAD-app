@@ -11,8 +11,7 @@ const dayLong = (d, today) => d === today ? t('ag.today') : new Date(`${d}T12:00
 const fmtH = h => h == null ? '—' : String(Math.round(h * 10) / 10).replace('.', lang() === 'it' ? ',' : '.');
 const hex = (on, cls = '') => `<svg viewBox="0 0 24 24" class="mhx${on ? ' on' : ''} ${cls}" aria-hidden="true"><path d="${HEX}"/></svg>`;
 
-const head = (me, streak, ladState) => `<div class="mtopbar"><button class="backlink" data-act="meBack">${glyph.back}${t('nav.today')}</button></div>
-  <div class="mehead"><button class="melad" data-act="replay" aria-label="Lad">${lad({ state: ladState, size: 76, label: 'Lad' })}</button>
+const head = (me, streak, ladState, family) => `<div class="mehead"><button class="melad" data-act="replay" aria-label="Lad">${lad({ state: ladState, family, size: 76, label: 'Lad' })}</button>
     <div class="mehi"><h1>${esc(me?.name || 'Pol')}</h1><button class="mono muted mestr" data-act="det" data-k="streak">${t('me.streak', { n: streak.current, b: streak.best })}</button>
     <button class="wk7" data-act="det" data-k="streak" aria-label="Streak">${streak.week.map(x => `<span class="wkd${x.active ? ' on' : ''}${x.future ? ' fut' : ''}">${hex(x.active)}<span class="mono">${wd(x.day).slice(0, 1)}</span></span>`).join('')}</button></div></div>`;
 
@@ -29,11 +28,14 @@ const levelsRow = contacts => `<section class="blk"><div class="sech"><h3>${t('m
 const trophyCard = (list, open) => `<section class="blk mtro"><button class="trr" data-act="trophies" aria-expanded="${open}"><h3>${t('me.trophies')}</h3><span class="trx" aria-hidden="true">${[...list].sort((a, b) => b.done - a.done).map(x => hex(x.done)).join('')}</span><span class="mono muted">${list.filter(x => x.done).length}/${list.length}</span>${glyph.chev}</button>
   ${open ? `<div class="trs">${list.map(x => `<button class="tro${x.done ? ' on' : ''}" data-act="det" data-k="trophy" data-id="${x.id}">${hex(x.done, 'tx')}<span><b>${esc(x.title)}</b>${x.left ? `<span class="mono muted">${esc(x.left)}</span>` : ''}</span></button>`).join('')}</div>` : ''}</section>`;
 
-export const characterPage = ({ me, streak, season, trendData, big, year, contacts, trophyList, trophyOpen, ladState }) => `${head(me, streak, ladState)}
+// Un foglio come gli altri (ui/sheets.js); `data-rise`: sale sempre dal basso, il Lad ci salta dentro (ui/ladjump.js).
+export const meSheet = ({ me, streak, season, trendData, big, year, contacts, trophyList, trophyOpen, ladState, ladFamily }) => `<div class="veil msheet-veil me-veil" data-act="meShut" data-rise><div class="msheet mesheet" role="dialog" aria-modal="true" aria-label="${esc(me?.name || 'Pol')}" data-act="noop">
+  <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="meShut" aria-label="${t('close')}">${glyph.close}</button></div>
+  ${head(me, streak, ladState, ladFamily)}
   ${trendSection(trendData, { k: big, year })}
   ${seasonCard(season)}
   ${levelsRow(contacts)}
-  ${trophyCard(trophyList, trophyOpen)}`;
+  ${trophyCard(trophyList, trophyOpen)}</div></div>`;
 
 export const entrySheet = (e, { missions, day }) => {
   const when = new Date(e.t);

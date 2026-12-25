@@ -58,7 +58,7 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
       now.add(key);
       if (open.has(key) || !box || box.matches('.msx, .plus') || !motionOk()) continue;
       const b = box.getBoundingClientRect();
-      if (source && source.top >= b.top && source.bottom <= b.bottom) grow(box, source);
+      if (source && !veil.matches('[data-rise]') && source.top >= b.top && source.bottom <= b.bottom) grow(box, source);
       else box.animate([{ transform: wide() ? 'translateY(24px)' : 'translateY(100%)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
       veil.animate([{ backgroundColor: 'rgb(0 0 0 / 0)' }, {}], { duration: 240 });
     }

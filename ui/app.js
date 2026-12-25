@@ -8,6 +8,7 @@ import { prepStreets, prepQuarters, milanWalks, milanRides, streetHeat, explorat
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
 import { openPicker, redraw } from './keep.js';
 import { createSheets, sheetOut, motionOk } from './sheets.js';
+import { ladJump, ladFlying } from './ladjump.js';
 import { mapSkeleton, mapSeg, mapLegend, transitLegend, mapButtons, exploreSheet, transitSheet, placeSheetHtml, discSheetHtml, pinLabel, catalogSheetHtml } from './mappage.js';
 import { createMapView } from './mapview.js';
 import { createMapSheet } from './mapsheet.js';
@@ -20,7 +21,7 @@ import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { briefCard, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
 import { streakInfo, seasonView, trophies, editEntry, minToHm, trend, yearTrend, creditWorkout, saveMood, skipNight, nightMissing } from '../core/index.js';
-import { characterPage, entrySheet } from './character.js';
+import { meSheet, entrySheet } from './character.js';
 import { feelRow } from './trend.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
@@ -81,6 +82,7 @@ let sheetTab = 'steps';
 // Il sentiero (core/trail.js): una pila di schede per pagina. openId, placeOpen e sheetTab sono sempre la scheda davanti.
 const NAV_KEY = 'lifelad.nav';
 let trails = emptyTrails(), pageY = {}, under = {}, meOf = null, mapAt = null;
+const meShown = () => meOf !== null && meOf === tab;
 const topCard = () => trails[tab].at(-1) || null;
 const syncTop = () => { const c = topCard(); openId = c?.k === 'm' ? c.id : null; placeOpen = c && c.k !== 'm' ? c : null; sheetTab = c?.view || 'steps'; };
 let sunOpen = false;
@@ -130,7 +132,6 @@ let offOpen = false;
 let prevStars = null;
 let fixingDay = null;
 // Personaggio, check-in, correzioni
-let prevTab = 'today';
 let feelOpen = null; // il giorno in cui hai appena segnato l'energia: resta l'umore finché l'app è aperta
 let trBig = 'sleep', trYear = false, trophyOpen = false;
 let entryOpen = null;
@@ -218,9 +219,10 @@ const screens = {
       <div id="updSlot"></div>
       <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div class="htl"><h1 id="day" data-act="dayAgenda" role="button" tabindex="0"></h1><div id="wantedSlot"></div></div><div id="lineSlot"></div></div>
       <p class="mono small muted status" id="status"></p>
-      <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : tab === 'me' ? ' me' : ' ag'}"></div>
+      <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : ' ag'}"></div>
     </section>
     <button class="plusfab" data-act="plusOpen" aria-label="${t('plus.open')}">${glyph.plus}</button>
+    <div id="meSlot"></div>
     <div id="daySlot"></div>
     <div id="pickSlot"></div>
     <div id="detSlot"></div>
@@ -257,7 +259,7 @@ const readDeep = () => {
   if (!id && !tb && !dy) return;
   if (id) deepId = id;
   if (['today', 'missions', 'agenda', 'map'].includes(tb)) setTimeout(() => goTab(tb));
-  if (tb === 'me') setTimeout(() => { if (tab !== 'me') { if (tab !== 'today') goTab('today'); openMe(); } });
+  if (tb === 'me') setTimeout(() => { if (tab !== 'today') goTab('today'); if (!meShown()) openMe(); });
   if (/^\d{4}-\d\d-\d\d$/.test(dy || '')) setTimeout(() => { if (tab !== 'agenda') goTab('agenda'); agJumpTo = dy; paint(); });
   history.replaceState(history.state, '', location.pathname + location.search);
 };
@@ -342,10 +344,10 @@ const paint = () => {
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
     tilesReady();
-  } else if (tab === 'me') paintMe(today);
-  else if (tab === 'missions') paintMissions(today);
+  } else if (tab === 'missions') paintMissions(today);
   else if (tab === 'map') paintMap(today);
   else paintAgenda(today);
+  paintMe(today);
   if (deepId && missions[deepId]) { const id = deepId; deepId = null; setTimeout(() => { trails[tab] = []; syncTop(); openSheet(id); }); }
   paintSheet();
   paintAsk();
@@ -1043,13 +1045,26 @@ const doQuarter = name => {
 };
 
 // ---------- Personaggio (grill-me del 22/12) ----------
+let meHtml = '';
 const paintMe = today => {
+  const slot = document.getElementById('meSlot');
+  if (!slot) return;
+  if (!meShown()) { slot.innerHTML = meHtml = ''; return; }
   const st = { ...snapshot(), seasons: store.all('seasons'), days: store.all('days'), char: store.all('char') };
-  document.getElementById('body').innerHTML = characterPage({
+  const html = meSheet({
     me: st.char.me, streak: streakInfo(st.log, today.day), season: seasonView(st, today.day), contacts: today.contacts,
     trendData: trend(st, today.day), big: trBig, year: trYear ? yearTrend(st, today.day, trBig) : null,
-    trophyList: trophies(st, today.day), trophyOpen, ladState: today.lad
+    trophyList: trophies(st, today.day), trophyOpen, ladState: today.lad, ladFamily: today.now ? familyOf(st.missions[today.now.id] || {}) : null
   });
+  const old = slot.querySelector('.msheet');
+  if (old && html === meHtml) return;
+  meHtml = html;
+  if (!old) { slot.innerHTML = html; return; }
+  // Il foglio resta lo stesso, cambia solo il contenuto: così non risale e non perde il punto in cui era.
+  const tmp = document.createElement('div'), y = old.scrollTop;
+  tmp.innerHTML = html;
+  old.innerHTML = tmp.querySelector('.msheet').innerHTML;
+  old.scrollTop = y;
 };
 // Cambiare pagina: quella che si lascia tiene schede, fogli e punto in cui era; quella che si apre li ritrova.
 const guard = () => { if (trails[tab].length && !history.state?.sheet) history.pushState({ sheet: 1 }, ''); };
@@ -1065,7 +1080,7 @@ const enterPage = next => {
   tab = next;
   const u = under[tab] || {};
   detail = u.detail || null; offOpen = !!u.offOpen; idk.sheet = !!u.idk;
-  if (tab === 'me') history.pushState({ me: 1 }, '');
+  if (meShown()) history.pushState({ me: 1 }, '');
   if (detail) history.pushState({ det: 1 }, '');
   if (offOpen) history.pushState({ off: 1 }, '');
   if (idk.sheet) history.pushState({ idk: 1 }, '');
@@ -1076,22 +1091,26 @@ const enterPage = next => {
   if (trails[tab].length) sheetScrollY = y;
   window.scrollTo(0, y);
 };
-const openMe = (from = null) => {
-  if (tab === 'me') { replayLad(); return; }
-  leavePage();
-  prevTab = meOf = tab;
-  trails.me = []; under.me = null; pageY.me = 0;
-  enterPage('me');
-  growPage(from);
+// Il Personaggio è un foglio sopra la pagina da cui si apre (Pol, 25/12): resta lì finché non lo si chiude,
+// anche se intanto si passa da un'altra pagina.
+const openMe = () => {
+  if (meShown()) { replayLad(); return; }
+  meOf = tab;
+  history.pushState({ me: 1 }, '');
+  paint();
 };
-const leaveMe = (fromHistory = false) => {
-  if (tab !== 'me') return;
-  const back = !fromHistory && history.state?.me;
-  trails.me = []; meOf = null;
-  tab = prevTab || 'today';
-  render();
-  window.scrollTo(0, pageY[tab] || 0);
-  if (back) { skipPop = true; history.back(); }
+// Toccando il Lad: salta al centro, il foglio sale e lui ci atterra dentro.
+const jumpMe = btn => {
+  const svg = btn.querySelector('svg.lad'), was = tab;
+  if (ladFlying()) return;
+  if (meShown() || !svg || !motionOk()) { openMe(); return; }
+  ladJump(svg, { onLand: () => { if (view !== 'home' || tab !== was || meShown()) return false; openMe(); return meShown(); }, seat: () => document.querySelector('#meSlot .melad svg.lad') });
+};
+const closeMe = (fromHistory = false) => {
+  if (!meShown()) return;
+  meOf = null;
+  paint();
+  if (!fromHistory && history.state?.me) { skipPop = true; history.back(); }
 };
 const paintEntry = () => {
   const slot = document.getElementById('daySlot');
@@ -1125,8 +1144,8 @@ const doSkipNight = () => {
 
 const goTab = next => {
   // L'icona della pagina in cui si è già chiude tutto e torna in cima.
-  if (tab === 'me' && next === prevTab) { pageY[next] = 0; leaveMe(); return; }
   if (next === tab) {
+    if (meShown()) closeMe();
     if (trails[tab].length) shutSheet();
     if (viewDay) showDay(null);
     sheetScrollY = null;
@@ -1134,7 +1153,7 @@ const goTab = next => {
     return;
   }
   leavePage();
-  if (next === meOf) { prevTab = meOf; enterPage('me'); } else enterPage(next);
+  enterPage(next);
 };
 
 const openContact = (c, from = null) => {
@@ -1502,12 +1521,6 @@ const shutNow = (fromHistory = false) => {
   // Il ritorno nella cronologia è solo suo: senza `skipPop` chiudeva anche la pagina sotto (Tu, contatto).
   if (!fromHistory && history.state?.sheet) { skipPop = true; history.back(); }
 };
-// Anche le pagine intere crescono dalla cosa toccata.
-const growPage = from => {
-  const body = document.getElementById('body');
-  if (body && from && motionOk()) body.animate([{ clipPath: clipOf(body, from) }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' });
-};
-
 // Trascina giù, X, tocco fuori, Esc, entrata: una regola sola per tutti i fogli (ui/sheets.js).
 createSheets({ root, own: motion => shutSheet(false, motion), sourceOf: srcOf, grow: (box, from) => box.animate([{ clipPath: clipOf(box, from) }, { clipPath: 'inset(0px 0px 0px 0px round 22px 22px 0px 0px)' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' }) });
 window.addEventListener('popstate', () => {
@@ -1518,7 +1531,7 @@ window.addEventListener('popstate', () => {
   else if (offOpen && !openId && !moveId) closeOff(true);
   else if (detail && !openId && !placeOpen && !moveId) closeDetail(true);
   else if (openId || placeOpen) backCard(true);
-  else if (tab === 'me') leaveMe(true);
+  else if (meShown()) closeMe(true);
 });
 let toastFn = null;
 const showToast = (text, undo = null, extra = null) => {
@@ -1862,7 +1875,7 @@ const finish = async () => {
 };
 
 const replayLad = () => {
-  const svg = document.querySelector(tab === 'me' ? '.melad svg.lad' : '#ladSlot svg.lad');
+  const svg = document.querySelector(meShown() ? '.melad svg.lad' : '#ladSlot svg.lad');
   if (!svg) return;
   const classes = [...svg.classList].filter(c => c !== 'lad');
   svg.classList.remove(...classes);
@@ -1902,7 +1915,7 @@ root.addEventListener('click', e => {
   else if (act === 'habit') doHabit(el.dataset.h);
   else if (act === 'habAll') { habAll = !habAll; paint(); }
   else if (act === 'idkOpen') openIdk();
-  else if (act === 'openMe') openMe(srcOf(el));
+  else if (act === 'openMe') jumpMe(el);
   else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; if (!lineSel && k === 'e') lineSkip = id; paint(); }
   else if (act === 'sunToggle') { sunOpen = !sunOpen; document.querySelector('.dsx')?.classList.toggle('open', sunOpen); el.setAttribute('aria-expanded', String(sunOpen)); }
   else if (act === 'dayNow') showDay(null);
@@ -1912,7 +1925,7 @@ root.addEventListener('click', e => {
   else if (act === 'tile') tapTile(el.dataset.k);
   else if (act === 'weekStory') doWeekStory(el.dataset.name);
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
-  else if (act === 'meBack') leaveMe();
+  else if (act === 'meShut') closeMe();
   else if (act === 'diaryDay') { const d = el.dataset.day; agJumpTo = d; logDay = null; trails.agenda = []; goTab('agenda'); }
   else if (act === 'ckSkip') doSkipNight();
   else if (act === 'trBig') { trBig = el.dataset.k; paint(); }
@@ -2049,7 +2062,7 @@ root.addEventListener('click', e => {
 let updateReady = false;
 let swReg = null;
 const UPDATE_MS = 5 * 60 * 1000;
-const appBusy = () => Boolean(openPicker() || plusPick || plus || openId || moveId || entryOpen || placeOpen || offOpen || detail || nightDrag || idk.sheet || sheet);
+const appBusy = () => Boolean(openPicker() || plusPick || plus || openId || moveId || entryOpen || placeOpen || offOpen || detail || nightDrag || idk.sheet || sheet || meShown() || ladFlying());
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
@@ -2163,7 +2176,7 @@ const bootNav = () => {
   pageY = n.y;
   pplOpen = n.open.pplOpen || null; stillOpen = !!n.open.stillOpen;
   tab = n.tab;
-  if (tab === 'me') { prevTab = meOf ||= 'today'; if (!history.state) history.pushState({ me: 1 }, ''); }
+  if (meShown() && !history.state) history.pushState({ me: 1 }, '');
   if (pageY.agenda != null) agFirst = false;
   syncTop();
   if (trails[tab].length) sheetScrollY = pageY[tab] || 0;
