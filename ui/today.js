@@ -140,9 +140,16 @@ export const contactTiles = (contacts, title = t('contacts')) => `<section><div 
     <span class="lbar"><i style="width:${Math.round(100 * c.inLevel / c.toNext)}%"></i></span>
   </button>`).join('')}</div></section>`;
 
-export const wantedLine = w => w.stars
-  ? `<button class="wanted wbtn" data-act="offOpen" aria-label="${esc(t('o.offN', { n: w.items.length }))}"><span class="stars" aria-hidden="true">${glyph.star.repeat(w.stars)}</span><span class="mono muted">${t('o.offN', { n: w.items.length })}</span>${glyph.chev}</button>`
-  : `<button class="wanted wcalm" data-act="nav" data-tab="agenda"><span class="mono muted">${t('o.onTrack')}</span></button>`;
+// In pari non c'è niente da leggere: lo dicono gli occhi del Lad (Pol, 25/12). Fuori posto: accanto alla data un
+// esagono col numero, giallo fino a due e rosso da tre, come i suoi occhi; toccandolo si apre l'elenco.
+// Il Lad pensa (Pol, 25/12): dalla testa sale una scia di bollicine, più lunga se le cose fuori posto sono di più. In pari niente.
+const THINK = [[5, 28, 3.2], [14, 17, 5], [28, 9, 7.4], [45, 10, 5.6], [59, 7, 4.2]];
+const thinkDot = ([x, y, r], i) => `<path style="--i:${i}" d="M${x} ${y - r}l${(r * .866).toFixed(2)} ${r / 2}v${r}l${(-r * .866).toFixed(2)} ${r / 2}l${(-r * .866).toFixed(2)} ${-r / 2}v${-r}Z"/>`;
+export const wantedLine = w => {
+  if (!w.stars) return '';
+  const p = THINK.slice(0, Math.min(w.stars + 2, THINK.length)), width = Math.ceil(p.at(-1)[0] + p.at(-1)[2] + 1);
+  return `<button class="thk${w.stars > 2 ? ' hot' : ''}" data-act="offOpen" aria-label="${esc(t('o.offN', { n: w.items.length }))}"><svg width="${Math.max(width, 37)}" height="34" viewBox="0 0 ${Math.max(width, 37)} 34" aria-hidden="true">${p.map(thinkDot).join('')}</svg></button>`;
+};
 
 export const dayTitle = day => new Date(`${day}T12:00:00`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'long', day: 'numeric' }).replace(/^\w/, c => c.toUpperCase());
 

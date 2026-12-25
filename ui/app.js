@@ -20,9 +20,9 @@ import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft,
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { briefCard, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
-import { streakInfo, seasonView, trophies, editEntry, minToHm, trend, yearTrend, creditWorkout, saveMood, skipNight, nightMissing } from '../core/index.js';
+import { streakInfo, seasonView, trophies, editEntry, minToHm, trend, yearTrend, monthTrend, creditWorkout, saveMood, skipNight, nightMissing } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
-import { feelRow } from './trend.js';
+import { feelRow, measureSheet, wipSheet } from './trend.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { APP_VERSION } from './version.js';
@@ -133,7 +133,7 @@ let prevStars = null;
 let fixingDay = null;
 // Personaggio, check-in, correzioni
 let feelOpen = null; // il giorno in cui hai appena segnato l'energia: resta l'umore finché l'app è aperta
-let trBig = 'sleep', trYear = false, trophyOpen = false;
+let meCard = null, trYear = false, trSel = null, wipOpen = false, trophyOpen = false; // meCard: la misura aperta a tutto schermo
 let entryOpen = null;
 let popped = null;
 let idk = { sheet: false, energy: 0, ids: [], seen: [], left: 0, sos: [], moves: [] };
@@ -211,18 +211,20 @@ const screens = {
   </section>`,
 
   home: () => `<div class="home">
-    <aside class="side"><button id="sideLad" class="sidelad" data-act="openMe" aria-label="Lad"></button><button class="sideplus" data-act="plusOpen">${glyph.plus}<span>${t('plus.open')}</span></button><nav class="sidenav" aria-label="LifeLAD">${navItems('si', tab)}</nav><span class="mono small muted sidefoot" id="sideData"></span></aside>
+    <aside class="side"><button id="sideLad" class="sidelad" data-act="openMe" aria-label="Lad"></button><div id="sideThink"></div><button class="sideplus" data-act="plusOpen">${glyph.plus}<span>${t('plus.open')}</span></button><nav class="sidenav" aria-label="LifeLAD">${navItems('si', tab)}</nav><span class="mono small muted sidefoot" id="sideData"></span></aside>
     <section class="main">
       <div class="top"><span class="mono small muted" id="dataAt"></span>
         <span><span id="warnSlot"></span><button class="iconbtn" data-act="settings" aria-label="${t('settings')}">${glyph.gear}</button></span></div>
       <div id="warnPop"></div>
       <div id="updSlot"></div>
-      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div class="htl"><h1 id="day" data-act="dayAgenda" role="button" tabindex="0"></h1><div id="wantedSlot"></div></div><div id="lineSlot"></div></div>
+      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div class="htl"><h1 id="day" data-act="dayAgenda" role="button" tabindex="0"></h1><div id="wantedSlot"></div><div id="thinkSlot"></div></div><div id="lineSlot"></div></div>
       <p class="mono small muted status" id="status"></p>
       <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : ' ag'}"></div>
     </section>
     <button class="plusfab" data-act="plusOpen" aria-label="${t('plus.open')}">${glyph.plus}</button>
     <div id="meSlot"></div>
+    <div id="mcSlot"></div>
+    <div id="wipSlot"></div>
     <div id="daySlot"></div>
     <div id="pickSlot"></div>
     <div id="detSlot"></div>
@@ -284,6 +286,16 @@ const paintPick = () => {
   </div></div>`;
 };
 
+// Le bollicine salgono quando compaiono, poi restano ferme (si ridisegnano solo se cambiano); tornando in pari scoppiano.
+const setThought = (id, html, burst) => {
+  const slot = document.getElementById(id);
+  if (slot.thought === html) return;
+  slot.thought = html;
+  if (html || !burst || !slot.firstElementChild) { slot.innerHTML = html; return; }
+  slot.firstElementChild.classList.add('burst');
+  setTimeout(() => { if (!slot.thought) slot.innerHTML = ''; }, 600);
+};
+
 const ladHtml = (size, today) => {
   const fam = celebrate ? celebrate.family : today?.now ? familyOf(store.all('missions')[today.now.id] || {}) : null;
   const state = today?.lad ?? 'pronto';
@@ -323,7 +335,10 @@ const paint = () => {
   prevStars = today.wanted.stars;
   if (backOnTrack) setTimeout(() => { showToast(t('o.backOnTrack')); replayLad(); }, 300);
   $('day').textContent = dayTitle(dayV?.day ?? today.day);
-  $('wantedSlot').innerHTML = dayV ? daySummary(dayV) : wantedLine(today.wanted);
+  $('wantedSlot').innerHTML = dayV ? daySummary(dayV) : '';
+  const thought = wantedLine(today.wanted);
+  setThought('thinkSlot', dayV ? '' : thought, backOnTrack);
+  setThought('sideThink', thought, backOnTrack);
   // Aperta da sola sul prossimo impegno; chiusa resta chiusa finché il prossimo impegno è lo stesso.
   if (!dayV) { const nx = nextOnLine(today.line); if (lineSel === null && nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true }; }
   $('lineSlot').innerHTML = tab === 'today' ? dayLine(dayV?.line ?? today.line, missions, dayV?.day ?? today.day, lineSel, { sunOpen }) : '';
@@ -355,7 +370,7 @@ const paint = () => {
   paintOff(today);
   paintEntry();
   paintDetail();
-  const small = ladHtml(64, today);
+  const small = ladHtml(78, today);
   if (small.key !== shownLad) {
     $('ladSlot').innerHTML = small.html;
     $('sideLad').innerHTML = ladHtml(56, today).html;
@@ -1046,14 +1061,26 @@ const doQuarter = name => {
 
 // ---------- Personaggio (grill-me del 22/12) ----------
 let meHtml = '';
+const paintMeCard = (st, day, x) => {
+  const slot = document.getElementById('mcSlot'), html = meCard ? measureSheet(meCard, x, { year: trYear ? yearTrend(st, day, meCard) : null, months: trYear ? monthTrend(st, day, meCard) : [], sel: trSel }) : '';
+  const old = slot.querySelector('.msheet');
+  if (!old || !html) slot.innerHTML = html;
+  else { const tmp = document.createElement('div'), y = old.scrollTop; tmp.innerHTML = html; old.innerHTML = tmp.querySelector('.msheet').innerHTML; old.scrollTop = y; }
+  const w = document.getElementById('wipSlot');
+  if (wipOpen !== !!w.firstChild) w.innerHTML = wipOpen ? wipSheet() : '';
+};
+const openMeCard = k => { meCard = k; trSel = null; history.pushState({ mc: 1 }, ''); paint(); };
+const closeMeCard = (fromHistory = false) => { meCard = trSel = null; paint(); if (!fromHistory && history.state?.mc) { skipPop = true; history.back(); } };
 const paintMe = today => {
   const slot = document.getElementById('meSlot');
   if (!slot) return;
-  if (!meShown()) { slot.innerHTML = meHtml = ''; return; }
+  if (!meShown()) { slot.innerHTML = meHtml = document.getElementById('mcSlot').innerHTML = ''; return; }
   const st = { ...snapshot(), seasons: store.all('seasons'), days: store.all('days'), char: store.all('char') };
+  const trendData = trend(st, today.day);
+  paintMeCard(st, today.day, trendData);
   const html = meSheet({
     me: st.char.me, streak: streakInfo(st.log, today.day), season: seasonView(st, today.day), contacts: today.contacts,
-    trendData: trend(st, today.day), big: trBig, year: trYear ? yearTrend(st, today.day, trBig) : null,
+    trendData,
     trophyList: trophies(st, today.day), trophyOpen, ladState: today.lad, ladFamily: today.now ? familyOf(st.missions[today.now.id] || {}) : null
   });
   const old = slot.querySelector('.msheet');
@@ -1061,10 +1088,10 @@ const paintMe = today => {
   meHtml = html;
   if (!old) { slot.innerHTML = html; return; }
   // Il foglio resta lo stesso, cambia solo il contenuto: così non risale e non perde il punto in cui era.
-  const tmp = document.createElement('div'), y = old.scrollTop;
+  const tmp = document.createElement('div'), y = old.querySelector('.mescroll').scrollTop;
   tmp.innerHTML = html;
   old.innerHTML = tmp.querySelector('.msheet').innerHTML;
-  old.scrollTop = y;
+  old.querySelector('.mescroll').scrollTop = y;
 };
 // Cambiare pagina: quella che si lascia tiene schede, fogli e punto in cui era; quella che si apre li ritrova.
 const guard = () => { if (trails[tab].length && !history.state?.sheet) history.pushState({ sheet: 1 }, ''); };
@@ -1080,7 +1107,7 @@ const enterPage = next => {
   tab = next;
   const u = under[tab] || {};
   detail = u.detail || null; offOpen = !!u.offOpen; idk.sheet = !!u.idk;
-  if (meShown()) history.pushState({ me: 1 }, '');
+  if (meShown()) { history.pushState({ me: 1 }, ''); if (meCard) history.pushState({ mc: 1 }, ''); }
   if (detail) history.pushState({ det: 1 }, '');
   if (offOpen) history.pushState({ off: 1 }, '');
   if (idk.sheet) history.pushState({ idk: 1 }, '');
@@ -1099,17 +1126,19 @@ const openMe = () => {
   history.pushState({ me: 1 }, '');
   paint();
 };
-// Toccando il Lad: salta al centro, il foglio sale e lui ci atterra dentro.
+// Toccando il Lad: balzetto, afferra il bordo del foglio e se lo tira giù.
 const jumpMe = btn => {
-  const svg = btn.querySelector('svg.lad'), was = tab;
+  const svg = btn.querySelector('svg.lad');
   if (ladFlying()) return;
-  if (meShown() || !svg || !motionOk()) { openMe(); return; }
-  ladJump(svg, { onLand: () => { if (view !== 'home' || tab !== was || meShown()) return false; openMe(); return meShown(); }, seat: () => document.querySelector('#meSlot .melad svg.lad') });
+  // Sullo schermo largo passerebbe sopra la pagina: lì il foglio scende da solo.
+  if (meShown() || !svg || !motionOk() || matchMedia('(min-width: 900px)').matches) { openMe(); return; }
+  ladJump(svg, { open: openMe, seat: () => document.querySelector('#meSlot .melad svg.lad') });
 };
 const closeMe = (fromHistory = false) => {
   if (!meShown()) return;
-  meOf = null;
+  meOf = meCard = null; wipOpen = false;
   paint();
+  replayLad();
   if (!fromHistory && history.state?.me) { skipPop = true; history.back(); }
 };
 const paintEntry = () => {
@@ -1522,7 +1551,7 @@ const shutNow = (fromHistory = false) => {
   if (!fromHistory && history.state?.sheet) { skipPop = true; history.back(); }
 };
 // Trascina giù, X, tocco fuori, Esc, entrata: una regola sola per tutti i fogli (ui/sheets.js).
-createSheets({ root, own: motion => shutSheet(false, motion), sourceOf: srcOf, grow: (box, from) => box.animate([{ clipPath: clipOf(box, from) }, { clipPath: 'inset(0px 0px 0px 0px round 22px 22px 0px 0px)' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' }) });
+createSheets({ root, own: motion => shutSheet(false, motion), sourceOf: srcOf, grow: (box, from) => box.animate([{ clipPath: clipOf(box, from) }, { clipPath: `inset(0px 0px 0px 0px round ${box.matches('.mcard') ? '0px' : '22px 22px 0px 0px'})` }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' }) });
 window.addEventListener('popstate', () => {
   if (skipPop) { skipPop = false; return; }
   if (plus) closePlus(true);
@@ -1531,6 +1560,8 @@ window.addEventListener('popstate', () => {
   else if (offOpen && !openId && !moveId) closeOff(true);
   else if (detail && !openId && !placeOpen && !moveId) closeDetail(true);
   else if (openId || placeOpen) backCard(true);
+  else if (meShown() && wipOpen) { wipOpen = false; paint(); }
+  else if (meShown() && meCard) closeMeCard(true);
   else if (meShown()) closeMe(true);
 });
 let toastFn = null;
@@ -1928,8 +1959,12 @@ root.addEventListener('click', e => {
   else if (act === 'meShut') closeMe();
   else if (act === 'diaryDay') { const d = el.dataset.day; agJumpTo = d; logDay = null; trails.agenda = []; goTab('agenda'); }
   else if (act === 'ckSkip') doSkipNight();
-  else if (act === 'trBig') { trBig = el.dataset.k; paint(); }
-  else if (act === 'trSpan') { trYear = el.dataset.v === '1'; paint(); }
+  else if (act === 'trOpen') openMeCard(el.dataset.k);
+  else if (act === 'trShut') closeMeCard();
+  else if (act === 'trDay') { trSel = trSel === el.dataset.day ? null : el.dataset.day; paint(); }
+  else if (act === 'trSpan') { trYear = el.dataset.v === '1'; trSel = null; paint(); }
+  else if (act === 'wipOpen') { wipOpen = true; history.pushState({ wip: 1 }, ''); paint(); }
+  else if (act === 'wipShut') { wipOpen = false; paint(); if (history.state?.wip) { skipPop = true; history.back(); } }
   else if (act === 'trophies') { trophyOpen = !trophyOpen; paint(); }
   else if (act === 'moodSet') runDay(s => saveMood(s, el.dataset.day, Number(el.dataset.m)));
   else if (act === 'entryEdit') { entryOpen = { day: el.dataset.day, id: el.dataset.e }; history.pushState({ entry: 1 }, ''); paintEntry(); }
@@ -2159,6 +2194,7 @@ addEventListener('keydown', e => {
 // Il punto in cui si era resta sul telefono: iOS può chiudere l'app mentre si è in Mappe, e tornando si ritrova tutto.
 // Dopo 30 minuti fuori si riparte da Oggi, pulita, a meno che non si stia scrivendo qualcosa.
 const freshNav = () => {
+  meCard = trSel = null; wipOpen = false;
   trails = emptyTrails(); pageY = {}; under = {}; meOf = null; mapAt = null; mapSel = null; viewDay = null; sheetScrollY = null;
   detail = null; offOpen = false; idk.sheet = false; query = ''; filters = {}; agFirst = true; pplOpen = null; stillOpen = false; tab = 'today';
   syncTop();

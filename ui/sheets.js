@@ -1,6 +1,8 @@
 // Regola unica dei fogli (Pol, 24/12/2026): tutto quello che sale dal basso entra, si trascina e si chiude allo stesso modo.
 // Un foglio è il primo figlio di un `.veil`; il `data-act` del velo è la sua chiusura. Chi segue questa forma ha tutto
 // senza scrivere altro: barretta, trascina giù, uscita accelerata, Esc, entrata dalla cosa toccata.
+// Un velo con `data-top` ha il foglio appeso in alto (Personaggio): stesse regole al contrario, si ributta su. Lì scorre
+// `.mescroll`, e si può spingere dalla maniglia `.mebar` o quando il contenuto è arrivato in fondo.
 // Dentro un foglio, chi usa il dito per altro (una barra, una rotella) porta `data-nodrag`.
 import { fling, speedOf } from './fling.js';
 
@@ -9,11 +11,13 @@ const HOLD = 'input, select, textarea, [data-nodrag]';
 const wide = () => matchMedia('(min-width: 900px)').matches;
 export const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const dirOf = box => (box.parentElement.matches('[data-top]') ? -1 : 1);
+
 // Esce continuando alla velocità del dito e accelerando; lo sfondo si schiarisce insieme.
 export const sheetOut = (box, { from = 0, speed = 0 } = {}) => new Promise(done => {
   const end = box.offsetHeight + 20, { ms, ease } = fling(end - from, speed);
   box.style.transition = `transform ${ms}ms ${ease}`;
-  box.style.transform = `translateY(${end}px)`;
+  box.style.transform = `translateY(${end * dirOf(box)}px)`;
   box.parentElement.style.transition = `background-color ${ms}ms linear`;
   box.parentElement.style.backgroundColor = 'rgb(0 0 0 / 0)';
   setTimeout(done, ms + 10);
@@ -58,7 +62,9 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
       now.add(key);
       if (open.has(key) || !box || box.matches('.msx, .plus') || !motionOk()) continue;
       const b = box.getBoundingClientRect();
-      if (source && !veil.matches('[data-rise]') && source.top >= b.top && source.bottom <= b.bottom) grow(box, source);
+      if (veil.dataset.fly) continue;
+      if (veil.matches('[data-top]')) box.animate([{ transform: 'translateY(-100%)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+      else if (source && source.top >= b.top && source.bottom <= b.bottom) grow(box, source);
       else box.animate([{ transform: wide() ? 'translateY(24px)' : 'translateY(100%)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
       veil.animate([{ backgroundColor: 'rgb(0 0 0 / 0)' }, {}], { duration: 240 });
     }
@@ -69,12 +75,13 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
   root.addEventListener('touchstart', e => {
     const veil = e.target.closest('.veil'), box = veil?.firstElementChild;
     if (!box || !box.contains(e.target) || e.touches.length !== 1 || wide() || leaving) return;
-    if (e.target.closest(HOLD) || box.scrollTop > 0) return;
-    drag = { veil, box, y: e.touches[0].clientY, x: e.touches[0].clientX, t: e.timeStamp, dy: 0, on: false, pts: [] };
+    const dir = dirOf(box), sc = box.querySelector('.mescroll');
+    if (e.target.closest(HOLD) || (dir > 0 ? box.scrollTop > 0 : !e.target.closest('.mebar') && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 1)) return;
+    drag = { veil, box, dir, y: e.touches[0].clientY, x: e.touches[0].clientX, t: e.timeStamp, dy: 0, on: false, pts: [] };
   }, { passive: true });
   root.addEventListener('touchmove', e => {
     if (!drag) return;
-    const dy = e.touches[0].clientY - drag.y, dx = e.touches[0].clientX - drag.x;
+    const dy = (e.touches[0].clientY - drag.y) * drag.dir, dx = e.touches[0].clientX - drag.x;
     if (!drag.on) {
       if (dy < -4 || Math.abs(dx) > Math.max(10, dy)) { drag = null; return; }
       if (dy < 8) return;
@@ -84,7 +91,7 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
     e.preventDefault();
     drag.dy = Math.max(0, dy);
     drag.pts = [...drag.pts.slice(-9), { y: drag.dy, t: e.timeStamp }];
-    drag.box.style.transform = `translateY(${drag.dy}px)`;
+    drag.box.style.transform = `translateY(${drag.dy * drag.dir}px)`;
     if (drag.box.matches('.msx')) drag.box.style.borderRadius = `${Math.min(28, drag.dy / 4)}px ${Math.min(28, drag.dy / 4)}px 0 0`;
     drag.veil.style.backgroundColor = `rgb(0 0 0 / ${Math.max(0, .45 * (1 - drag.dy / 400))})`;
   }, { passive: false });

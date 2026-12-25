@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseHealth, mergeHealth, workoutKind, workoutCounts, creditWorkout, trend, yearTrend, usualBed, trainedDays, agendaDays, addDays } from '../core/index.js';
+import { parseHealth, mergeHealth, workoutKind, workoutCounts, creditWorkout, trend, yearTrend, monthTrend, usualBed, trainedDays, agendaDays, addDays } from '../core/index.js';
 
 const DAY = '2026-01-07'; // mercoledì
 const NOW = Date.parse('2026-01-07T20:00:00+01:00');
@@ -70,4 +70,12 @@ test('Agenda: i segni del giorno solo nei passati e oggi; la chiusura del Watch 
   assert.deepEqual(d.workouts.map(w => w.k), ['walk']);
   assert.equal(d.empty, false);
   assert.equal(agendaDays(done, NOW).days.find(x => x.day === '2026-01-08').body, null);
+});
+test("storico dell'anno: un mese per riga, dal più recente, senza i mesi vuoti", () => {
+  const days = { '2026-01-05': { sleepH: 8, bed: '01:00', wake: '09:00' }, '2026-01-06': { sleepH: 6, bed: '02:00', wake: '08:00', steps: 4000, restHR: 60 }, '2025-11-10': { sleepH: 5 }, '2025-01-10': { sleepH: 9 } };
+  const m = monthTrend(base({ days }), DAY, 'sleep');
+  assert.deepEqual(m.map(x => [x.ym, x.n, x.v]), [['2026-01', 2, 7], ['2025-11', 1, 5]]);
+  assert.deepEqual(monthTrend(base({ days }), DAY, 'body'), [{ ym: '2026-01', n: 1, v: 4000, bed: null, mood: null, hr: 60 }]);
+  const w = base({ days: { '2026-01-06': { workouts: [{ at: '18:00', k: 'run', min: 40 }] }, '2026-01-05': { workouts: [{ at: '10:00', k: 'walk', min: 40 }] } } });
+  assert.deepEqual(monthTrend(w, DAY, 'train'), [{ ym: '2026-01', n: 1, v: 1, kinds: [{ k: 'run', n: 1 }] }]);
 });

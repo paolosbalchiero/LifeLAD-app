@@ -21,6 +21,7 @@ const span = (days, to, n) => Array.from({ length: n }, (_, i) => bodyDay(days, 
 export const usualBed = rows => { const m = median(rows.map(r => r.bed ? (hmToMin(r.bed) + 720) % 1440 : null)); return m == null ? null : minToHm(m + 720); };
 
 const KEY = { sleep: 'sleepH', energy: 'energy', body: 'steps' };
+const SECOND = { energy: 'mood', body: 'hr' };
 const compare = (now, was) => {
   const a = mean(now), b = mean(was);
   if (has(now).length < ENOUGH || has(was).length < ENOUGH || !b) return null;
@@ -62,10 +63,22 @@ export const yearTrend = (state, day, k) => {
   const weeks = Array.from({ length: YEAR_WEEKS }, (_, i) => {
     const from = addDays(ws, 7 * (i - YEAR_WEEKS + 1)), ds = Array.from({ length: 7 }, (_, j) => addDays(from, j)).filter(d => d <= day);
     if (set) { const n = ds.filter(d => set.has(d)).length; return { from, n, v: n }; }
-    const v = has(ds.map(d => bodyDay(state.days, d)[KEY[k]]));
-    return { from, n: v.length, v: mean(v) };
+    const rs = ds.map(d => bodyDay(state.days, d)), v = has(rs.map(r => r[KEY[k]]));
+    return { from, n: v.length, v: mean(v), s: mean(rs.map(r => r[SECOND[k]])) };
   });
   const from = weeks[0].from;
   const rows = Object.keys(state.days || {}).filter(d => d >= from && d <= day).map(d => bodyDay(state.days, d));
   return { weeks, n: set ? weeks.reduce((a, w) => a + w.n, 0) : has(rows.map(r => r[KEY[k]])).length, avg: set ? null : mean(rows.map(r => r[KEY[k]])), bed: k === 'sleep' ? usualBed(rows) : null, mood: k === 'energy' ? mean(rows.map(r => r.mood)) : null, hr: k === 'body' ? mean(rows.map(r => r.hr)) : null, kinds: set ? kindsIn(state.days, from, day) : [] };
+};
+
+// Lo storico dell'anno: un mese per riga, dal più recente; i mesi vuoti non ci sono.
+export const monthTrend = (state, day, k) => {
+  const set = k === 'train' ? trainedDays(state) : null, out = [];
+  for (let i = 0, ym = day.slice(0, 7); i < 12; i++, ym = addDays(`${ym}-01`, -1).slice(0, 7)) {
+    const ds = Object.keys(state.days || {}).filter(d => d.startsWith(ym) && d <= day);
+    if (set) { const n = [...set].filter(d => d.startsWith(ym) && d <= day).length; if (n) out.push({ ym, n, v: n, kinds: kindsIn(state.days, `${ym}-01`, `${ym}-31`) }); continue; }
+    const rs = ds.map(d => bodyDay(state.days, d)), v = has(rs.map(r => r[KEY[k]]));
+    if (v.length) out.push({ ym, n: v.length, v: mean(v), bed: k === 'sleep' ? usualBed(rs) : null, mood: k === 'energy' ? mean(rs.map(r => r.mood)) : null, hr: k === 'body' ? mean(rs.map(r => r.hr)) : null });
+  }
+  return out;
 };
