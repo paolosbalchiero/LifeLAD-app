@@ -1,7 +1,7 @@
 // "A motore acceso" e giorni scorsi dalla barra di Oggi (Pol, 25/12/2026).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { threadNext, closeMission, dayView, dayBounds, dayLineOf } from '../core/index.js';
+import { startTimer, stopTimer, toggleStep, threadNext, closeMission, dayView, dayBounds, dayLineOf } from '../core/index.js';
 
 const at = (hm, d = '2026-12-21') => Date.parse(`${d}T${hm}:00+01:00`);
 const M = (id, x = {}) => ({ id, title: id, contact: 'studio', type: 'secondaria', mins: 20, energy: 2, status: 'open', ...x });
@@ -27,10 +27,10 @@ test('what the closed one unlocked comes first; ignored ones do not come back', 
   assert.equal(next(list, '10:30').id, 'c');
   assert.equal(next(list, '10:30', { skip: ['c'] }).id, 'b');
 });
-test('the combo bonus is promised only when it can be reached', () => {
+test('the combo bonus is promised to linked ones, long ones too', () => {
   const s = { story: 'Castello' };
   assert.equal(next([M('a', s), M('b', s)], '10:30').combo, 10);
-  assert.equal(next([M('a', s), M('b', { ...s, mins: 30 })], '10:30').combo, 0, 'dura quanto la finestra');
+  assert.equal(next([M('a', s), M('b', { ...s, mins: 30 })], '10:30').combo, 10, 'conta quando inizia');
   assert.equal(next([M('a'), M('b')], '10:30').combo, 0, 'stessa famiglia, nessun legame');
 });
 test('it fits before the next appointment, waits during one, and stays quiet with a timer on', () => {
@@ -73,4 +73,30 @@ test('a next day shows appointments, plans and deadlines; the range has an end',
   assert.deepEqual([v.rel, v.events.map(e => e.id), v.planned.map(x => x.id), v.dues], [1, ['fair'], ['plan'], ['due']]);
   assert.equal(dayLineOf(state, '2026-12-21', at('10:30')).timer.id, 'due', 'il timer sta su oggi');
   assert.deepEqual(dayBounds(state, at('10:30')), { from: '2026-12-20', to: '2027-02-19' });
+});
+
+const run = (list, acts) => {
+  const st = { missions: Object.fromEntries(list.map(m => [m.id, m])), log: {}, game: {}, places: {} };
+  let r;
+  for (const [f, id, hm, i] of acts) {
+    r = f === stopTimer ? f(st, at(hm)) : f === toggleStep ? f(st, id, i, at(hm)) : f(st, id, at(hm));
+    for (const w of r.writes) (st[w.coll] ??= {})[w.id] = { id: w.id, ...w.data };
+  }
+  return r.summary.combo;
+};
+const S = { story: 'Castello', mins: 60 };
+test('combo: started within 30 minutes of the previous one, however long it takes', () => {
+  const l = () => [M('a', S), M('b', S), M('c', S)];
+  assert.equal(run(l(), [[closeMission, 'a', '10:00'], [startTimer, 'b', '10:29'], [closeMission, 'b', '12:00']]), 2);
+  assert.equal(run(l(), [[closeMission, 'a', '10:00'], [startTimer, 'b', '10:31'], [closeMission, 'b', '11:10']]), 0, 'iniziata tardi');
+  assert.equal(run(l(), [[closeMission, 'a', '10:00'], [closeMission, 'b', '10:25']]), 2, 'senza timer vale la chiusura');
+  assert.equal(run(l(), [[closeMission, 'a', '10:00'], [closeMission, 'b', '10:40']]), 0);
+  assert.equal(run(l(), [[startTimer, 'b', '09:00'], [closeMission, 'a', '10:00'], [closeMission, 'b', '11:00']]), 0, 'cominciata prima della chiusura');
+});
+test('combo: paused and resumed, started with a step, and a series of long ones', () => {
+  assert.equal(run([M('a', S), M('b', S)], [[closeMission, 'a', '10:00'], [startTimer, 'b', '10:10'], [stopTimer, null, '10:40'], [closeMission, 'b', '13:00']]), 2);
+  assert.equal(run([M('a', S), M('b', { ...S, steps: [{ t: 'Aprire il castello' }] })], [[closeMission, 'a', '10:00'], [toggleStep, 'b', '10:05', 0], [closeMission, 'b', '11:00']]), 2);
+  // La terza è legata solo alla prima: la serie la tiene anche con chiusure lontane più di mezz'ora.
+  assert.equal(run([M('a', { ...S, people: 'Peach' }), M('b', S), M('c', { mins: 60, people: 'Peach' })],
+    [[closeMission, 'a', '10:00'], [startTimer, 'b', '10:05'], [closeMission, 'b', '11:05'], [startTimer, 'c', '11:10'], [closeMission, 'c', '12:10']]), 3);
 });

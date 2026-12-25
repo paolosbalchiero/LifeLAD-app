@@ -1,7 +1,7 @@
 // "A motore acceso" (Pol, 25/12/2026): chiusa una missione, una sola proposta sullo stesso filo, da iniziare subito.
 import { buildToday, comboPosition } from './today.js';
 import { linker, RULES } from './planner.js';
-import { comboXp, COMBO_WINDOW_MIN } from './xp.js';
+import { comboXp } from './xp.js';
 import { URGENT_MAX, needNow } from './next.js';
 import { FAMILY, missionContact, estimate, closeXp } from './rules.js';
 
@@ -23,7 +23,7 @@ export const threadNext = (state, closedId, nowMs, { skip = [], rules = RULES } 
     .filter(x => x.freed || x.s > 0)
     .sort((a, b) => b.freed - a.freed || b.real - a.real || (b.r.level <= URGENT_MAX) - (a.r.level <= URGENT_MAX) || b.s - a.s || a.i - b.i)[0];
   if (!best) return null;
-  // Il bonus si promette solo se la stima ci sta nella finestra della combo (regole §13).
+  // Il bonus vale se si inizia entro 30 minuti (regole §13): partendo dalla proposta è preso.
   const pos = comboPosition(state, best.m, nowMs + 1000, rules);
-  return { id: best.m.id, mins: estimate(best.m), xp: closeXp(best.m), combo: pos >= 2 && estimate(best.m) < COMBO_WINDOW_MIN ? comboXp(pos) : 0 };
+  return { id: best.m.id, mins: estimate(best.m), xp: closeXp(best.m), combo: comboXp(pos) };
 };

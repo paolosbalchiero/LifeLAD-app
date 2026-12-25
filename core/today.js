@@ -200,13 +200,28 @@ export const startTimer = (state, id, nowMs, rand) => {
   return result({ writes, added, day, prevTimer: tm ? strip(tm) : { active: false }, summary: { kind: 'start' } });
 };
 
-// Combo (regole §13): chiusa entro 30 minuti dalla chiusura precedente e legata a una delle missioni della serie.
+// Quando è cominciata una missione dopo un certo momento: timer acceso, tempo già segnato o primo passo. null se non si sa.
+const startedAfter = (state, id, since, nowMs) => {
+  const tm = state.game?.timer;
+  const starts = flattenLog(state.log).filter(e => e.missionId === id && e.t < nowMs && (e.kind === 'time' || (e.kind === 'bonus' && e.tag === 'start')))
+    .map(e => e.t - (e.kind === 'time' ? (e.mins || 0) * MIN : 0));
+  if (tm?.active && tm.missionId === id) starts.push(tm.start);
+  const after = starts.filter(t => t >= since && t <= nowMs);
+  return after.length ? Math.min(...after) : null;
+};
+
+// Combo (regole §13): iniziata entro 30 minuti dalla chiusura precedente (Pol, 25/12), o chiusa entro 30 minuti se non si sa
+// quando è cominciata, e legata a una delle missioni della serie.
 export const comboPosition = (state, m, nowMs, rules) => {
   const closes = flattenLog(state.log).filter(e => e.kind === 'mission' && e.t < nowMs).sort((a, b) => b.t - a.t);
-  if (!closes.length || nowMs - closes[0].t > COMBO_WINDOW_MIN * MIN || closes[0].missionId === m.id) return 1;
+  if (!closes.length || closes[0].missionId === m.id) return 1;
+  const last = closes[0].t;
+  if (nowMs - last > COMBO_WINDOW_MIN * MIN) {
+    const start = startedAfter(state, m.id, last, nowMs);
+    if (start == null || start - last > COMBO_WINDOW_MIN * MIN) return 1;
+  }
   const run = [closes[0]];
   for (let i = 1; i < closes.length && (run[run.length - 1].combo || 1) >= 2; i++) {
-    if (run[run.length - 1].t - closes[i].t > COMBO_WINDOW_MIN * MIN) break;
     run.push(closes[i]);
   }
   const { links } = linker({ rules, places: state.places || {} });
