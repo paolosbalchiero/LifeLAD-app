@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trophyView, monthView, dayLog, dailyStories, buildToday, quarterMission, quarterDone, newQuarterMission, togglePick, undoWrites, combRows } from '../core/index.js';
+import { trophyView, monthView, dayLog, buildToday, quarterMission, quarterDone, newQuarterMission, togglePick, undoWrites, combRows } from '../core/index.js';
 
 const at = (d, h = '12:00') => Date.parse(`${d}T${h}:00+01:00`);
 const D = '2026-01-20', NOW = at(D);
@@ -32,17 +32,6 @@ test('mese: quanto hai fatto, giorni uniti, futuro', () => {
   assert.equal(m.pad, 3, '1 gennaio 2026 è giovedì');
   assert.ok(c(21).future && !m.next && !m.prev);
   assert.equal(dayLog(logOf([[day(5), 'a', 20], [day(5), 'b', 5]]), day(5)).xp, 25);
-});
-test('una missione al giorno per la storyline con una fine; toccata, per oggi basta', () => {
-  const seasons = { s: { id: 's', start: '2026-01-01', end: '2026-01-31', goals: [{ title: 'EP chiuso', missionId: 'fine' }, { title: 'Sonno stabile', story: 'Sonno' }] } };
-  const missions = { fine: M('fine', { story: 'EP', prereqId: 'a' }), a: M('a', { story: 'EP', type: 'free' }), b: M('b', { story: 'EP', type: 'free' }), z: M('z') };
-  assert.deepEqual(dailyStories({ seasons, missions, log: {} }, D), ['EP']);
-  const t1 = buildToday({ missions, log: {}, seasons, nowMs: NOW });
-  assert.equal(missions[t1.now.id].story, 'EP');
-  assert.equal(t1.now.why.kind, 'daily');
-  assert.equal(t1.ranked.filter(r => r.why?.kind === 'daily').length, 1);
-  const log = logOf([[D, 'a']]);
-  assert.deepEqual(dailyStories({ seasons, missions, log }, D), []);
 });
 test('pescate: il dovuto resta visibile e davanti, le altre sono quelle scelte da Pol', () => {
   const missions = { due: M('due', { due: D }), presto: M('presto', { due: day(22) }), p: M('p', { type: 'free' }), z: M('z'), q: M('q', { type: 'free' }) };

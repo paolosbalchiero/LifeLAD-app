@@ -22,7 +22,7 @@ const state = { missions: docs('missions'), log: docs('log'), game: docs('game')
 const today = buildToday({ ...state, nowMs });
 const { missions } = state;
 
-const WHY = { queue: 'coda di Claude', before: 'prima di un impegno', today: 'scade oggi', off: 'fuori posto', tomorrow: 'scade domani', main: 'la principale', week: 'storyline della settimana' };
+const WHY = { queue: 'coda di Claude', before: 'prima di un impegno', today: 'scade oggi', off: 'fuori posto', tomorrow: 'scade domani', main: 'la principale', follow: 'storyline seguita' };
 const item = (id, why = null) => {
   const m = missions[id];
   if (!m) return null;

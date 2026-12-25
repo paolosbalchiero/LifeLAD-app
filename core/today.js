@@ -1,6 +1,6 @@
 // La schermata Oggi: cosa fare adesso, la giornata proposta e le azioni (Inizia, Ferma, Fatta, passo).
 // Solo funzioni: ricevono lo stato e restituiscono le scritture, che l'interfaccia passa allo store.
-import { calendarDay, gameDay, minuteOfDay, weekStart, addDays } from './dates.js';
+import { calendarDay, gameDay, minuteOfDay, addDays } from './dates.js';
 import { isBlocked, isDone, isWaitStep, isWaiting, unlockAt, markRepeat } from './missions.js';
 import { flattenLog, activeDays } from './progress.js';
 import { wanted } from './wanted.js';
@@ -9,7 +9,8 @@ import { planDay, linker, RULES } from './planner.js';
 import { closeXp, timerXp, contactLevels, missionContact, START_XP, RUSH_XP, RUSH_WINDOW_MIN, LAD_CONTACTS } from './rules.js';
 import { comboXp, COMBO_WINDOW_MIN } from './xp.js';
 import { offTrack } from './ontrack.js';
-import { rankNext, pickThen, reachable, dailyStories, mustDo, LEVEL } from './next.js';
+import { storyPickOf } from './follow.js';
+import { rankNext, pickThen, reachable, mustDo, LEVEL } from './next.js';
 import { isLater } from './phase.js';
 
 const MIN = 60000;
@@ -38,7 +39,7 @@ export const pickNow = ({ missions, game = {}, day, nowMs, plan = [], pin = null
   if (q) return { id: q, source: 'queue' };
   // Prima il dovuto, poi le pescate di oggi (scorri a destra), poi il resto della gerarchia.
   const picks = game.picks?.day === day ? game.picks.ids || [] : [];
-  const p = !(ranked?.[0]?.level <= LEVEL.daily) && picks.find(id => usable(missions[id], missions, day, nowMs));
+  const p = !(ranked?.[0]?.level <= LEVEL.tomorrow) && picks.find(id => usable(missions[id], missions, day, nowMs));
   if (p) return { id: p, source: 'pick' };
   if (ranked) return ranked[0] ? { id: ranked[0].id, source: 'next', level: ranked[0].level, why: ranked[0].why } : null;
   const first = plan.filter(i => i.kind === 'main' && i.id).sort((a, b) => a.start - b.start)[0];
@@ -80,9 +81,12 @@ export const dayLineOf = ({ missions, log, days, game }, day, nowMs) => {
   };
 };
 
-export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, days = {}, seasons = {}, nowMs, pin = null, rules = RULES }) => {
+export const buildToday = ({ missions, log, game: game0 = {}, places = {}, days = {}, nowMs, pin = null, rules = RULES }) => {
   const day = gameDay(nowMs);
   const planDayId = calendarDay(nowMs);
+  // La missione della giornata (la prima pescata di una storyline seguita) sta in cima alle pescate.
+  const names = game0.follow?.stories || [], star = storyPickOf({ missions, game: game0 }, names, day);
+  const game = star ? { ...game0, picks: { ...game0.picks, ids: [star, ...game0.picks.ids.filter(id => id !== star)] } } : game0;
   const nowMin = minuteOfDay(nowMs);
   const entries = flattenLog(log);
   const w = wanted(missions, entries, day);
@@ -93,7 +97,6 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
     missions, day: planDayId, nowMin, nowMs,
     wantedIds: w.missions,
     mainId: game.plan?.day === day ? game.plan.missionId || '' : '',
-    weekStoryId: weeks[weekStart(day)]?.story || '',
     timer: timer && timer.missionId ? { startMin: minuteOfDay(timer.start), missionId: timer.missionId } : null,
     places, home: home ? { lat: Number(home.lat), lon: Number(home.lon) } : null,
     hintsDone: game.hints?.day === day ? game.hints.done || [] : [],
@@ -105,12 +108,12 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
   const ranked = rankNext({
     missions, day, calDay: planDayId, nowMs, nowMin, offIds: off.missions,
     mainId: game.plan?.day === day ? game.plan.missionId || '' : '',
-    weekStoryId: weeks[weekStart(day)]?.story || '',
+    followed: names,
     energy: Number(days[day]?.energy) || null,
-    exclude: timer?.missionId ? [timer.missionId] : [],
-    dailyStories: dailyStories({ seasons, missions, log }, day)
+    exclude: timer?.missionId ? [timer.missionId] : []
   });
   const now = pickNow({ missions, game, day, nowMs, plan, pin, ranked });
+  if (now?.source === 'pick' && now.id === star) now.why = { kind: 'follow', story: missions[star].story };
   const queue = game.queue?.day === day
     ? (game.queue.ids || []).filter(id => id !== now?.id && usable(missions[id], missions, day, nowMs))
     : [];
@@ -140,7 +143,7 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
     ...mustDo({ ranked, missions, day, skip: [...taken, ...queue] }).map(r => ({ ...r, kind: 'main', link: null }))];
   const line = dayLineOf({ missions, log, days, game }, day, nowMs);
   return {
-    day, planDayId, nowMin, now, nowBlock, queue, items, timer, then, must, picks, line, ranked,
+    day, planDayId, nowMin, now, nowBlock, queue, items, timer, then, must, picks, star, line, ranked,
     wanted: off, urgent: w, activeToday,
     lad: ladState({ activeToday, stars: off.stars }),
     contacts: LAD_CONTACTS.map(c => ({ id: c, ...levels[c], open: openBy[c] }))

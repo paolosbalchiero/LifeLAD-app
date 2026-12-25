@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buildToday, dayLineOf, gameDay, addDays, weekStart, nextStep, estimate, missionContact, bareTitle, isDone, isBlocked, isWaiting, parseHealth, mergeHealth, sleepHours, LAD_CONTACTS } from '../core/index.js';
+import { buildToday, dayLineOf, gameDay, addDays, followed, nextStep, estimate, missionContact, bareTitle, isDone, isBlocked, isWaiting, parseHealth, mergeHealth, sleepHours, LAD_CONTACTS } from '../core/index.js';
 import { parseJsonl, serializeJsonl, applyOp } from '../store/jsonl.js';
 
 const HOURS = ['08:15', '11:00', '15:00', '18:00', '21:00'];
@@ -48,7 +48,7 @@ export const situation = (state, nowMs) => {
     events: { today: line.events.map(ev), tomorrow: next.events.map(ev) },
     dues: line.dues.map(x => ({ id: x.id, title: missions[x.id].title, due: x.due })),
     off: today.wanted.missions.map(id => ({ id, title: missions[id].title })),
-    weekStory: missions[state.weeks?.[weekStart(day)]?.story]?.story || null,
+    followed: followed(state, nowMs).map(s => s.name), storyPick: today.star,
     candidates: candidates(state, nowMs).slice(0, 30).map(r => { const m = missions[r.id]; return { id: r.id, title: m.title, contact: missionContact(m), story: m.story || null, mins: estimate(m), energy: m.energy ?? null, due: m.due || null, why: r.why?.kind || null, from: r.from, step: nextStep(m)?.t || null, people: m.people || null }; }),
     calendar: Object.values(missions).filter(m => m.type === 'evento' && m.when >= day).map(m => ({ id: m.id, gcal: gcalOf(m), title: m.title, when: m.when, mins: m.mins || 0, done: isDone(m, day) })),
     open: Object.values(missions).filter(m => m.status === 'open' && !m.dropped).map(m => ({ id: m.id, title: m.title, people: m.people || null }))

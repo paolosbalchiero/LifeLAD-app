@@ -10,7 +10,7 @@ const M = (id, extra = {}) => ({ id, title: id.toUpperCase(), contact: 'studio',
 const rank = (missions, hm = '11:00', o = {}) => rankNext({ missions, day: DAY, nowMs: at(hm), nowMin: min(hm), ...o });
 const ids = r => r.map(x => x.id);
 
-test('prima il tempo: impegno, oggi, fuori posto, domani, principale, settimana, peso', () => {
+test('prima il tempo: impegno, oggi, fuori posto, domani, principale, seguite, peso', () => {
   const missions = {
     big: M('big', { type: 'storia' }),
     small: M('small', { type: 'free', mins: 15, energy: 1 }),
@@ -23,10 +23,10 @@ test('prima il tempo: impegno, oggi, fuori posto, domani, principale, settimana,
     prep: M('prep', { type: 'free' }),
     ev: M('ev', { type: 'evento', when: `${DAY}T15:00`, prereqId: 'prep' })
   };
-  const r = rank(missions, '11:00', { offIds: ['late'], mainId: 'main', weekStoryId: 'wk' });
-  assert.deepEqual(ids(r).slice(0, 6), ['prep', 'today', 'late', 'tom', 'main', 'wk']);
+  const r = rank(missions, '11:00', { offIds: ['late'], mainId: 'main', followed: ['EP'] });
+  assert.deepEqual(ids(r).slice(0, 6), ['prep', 'today', 'late', 'tom', 'main', 'week']);
   assert.deepEqual(r.slice(0, 7).map(x => x.level), [1, 2, 3, 4, 5, 6, 6]);
-  assert.equal(r.find(x => x.id === 'week').level, LEVEL.week, 'tutta la storyline della settimana');
+  assert.equal(r.find(x => x.id === 'week').level, LEVEL.follow, 'tutta la storyline seguita');
   assert.deepEqual(ids(r).slice(-2), ['big', 'small'], 'il peso decide solo alla fine');
   assert.equal(r[0].why.event, 'ev');
 });

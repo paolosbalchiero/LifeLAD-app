@@ -116,25 +116,47 @@ const monthRows = (k, months) => {
   const max = k === 'sleep' ? 12 : k === 'energy' ? 5 : Math.max(1, ...months.map(m => m.v));
   return months.map(m => `<div class="hrow"><span class="mono hday">${monthName(m.ym).slice(0, 3)}</span>${bar(0, Math.min(1, m.v / max))}<b>${k === 'body' ? kilo(m.v) : one(m.v)}${k === 'sleep' ? '<small>h</small>' : ''}</b><span class="mono hs">${k === 'sleep' ? m.bed || '' : k === 'energy' ? (m.mood == null ? '' : face(m.mood)) : k === 'body' ? (m.hr == null ? '' : `${Math.round(m.hr)} ♥`) : ''}</span></div>`);
 };
-export const measureSheet = (k, x, { year = null, months = [], sel = null } = {}) => {
+// ---------- 24 ore: il quadrante per quello che ha un orario, il segno del giorno per il resto ----------
+const spot = (m, r) => { const a = m / 1440 * 2 * Math.PI; return [163 + r * Math.sin(a), 122 - r * Math.cos(a)]; };
+const arc = (from, mins, cls = '') => { const n = Math.max(6, Math.min(1439, mins)), [x0, y0] = spot(from, 100), [x1, y1] = spot(from + n, 100); return `<path class="arc ${cls}" d="M${x0.toFixed(1)} ${y0.toFixed(1)}A100 100 0 ${n > 720 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}"/>`; };
+const dial = (arcs, mid) => `<svg class="dial" viewBox="0 0 326 244"><circle class="ring" cx="163" cy="122" r="100"/>${[0, 6, 12, 18].map(h => { const [a, b] = spot(h * 60, 74); return `<text x="${a.toFixed(1)}" y="${(b + 4).toFixed(1)}" text-anchor="middle">${h}</text>`; }).join('')}${arcs}${mid.map((s, i) => `<text class="mid" x="163" y="${(122 + 8 + (i - (mid.length - 1) / 2) * 26).toFixed(0)}" text-anchor="middle">${s}</text>`).join('')}</svg>`;
+const workMin = r => r.workouts.filter(workoutCounts).reduce((a, w) => a + w.min, 0);
+const endOf = (at, min) => { const m = (hmToMin(at) + min) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`; };
+const dayView24 = (k, x, r) => {
+  if (!r) return dial('', []);
+  if (k === 'sleep') { const a = hmToMin(r.bed), b = hmToMin(r.wake); return a == null || b == null ? dial('', []) : dial(arc(a, (b - a + 1440) % 1440), [r.bed, r.wake]); }
+  if (k === 'train') { const l = r.workouts.filter(workoutCounts); return dial(l.map(w => arc(hmToMin(w.at), w.min)).join(''), l.length === 1 ? [l[0].at, endOf(l[0].at, l[0].min)] : []); }
+  if (k === 'energy') return `<div class="d5">${[1, 2, 3, 4, 5].map(n => `<svg viewBox="0 0 24 24" class="${r.energy >= n ? '' : 'em'}" aria-hidden="true"><path d="${HEX}"/></svg>`).join('')}</div>${r.mood == null ? '' : `<div class="dmood">${face(r.mood)}</div>`}`;
+  const top = Math.max(r.steps, x.body.avg || 0, 1);
+  return `<div class="dcmp"><div><span class="mono">${dayShort(r.day)}</span>${bar(0, r.steps / top)}<b>${kilo(r.steps)}</b></div>${x.body.avg ? `<div class="low"><span class="mono">28${t('tr.d')}</span>${bar(0, x.body.avg / top)}<b>${kilo(x.body.avg)}</b></div>` : ''}</div>
+    ${r.hr != null || r.kcal != null ? `<div class="dextra">${r.hr != null ? `<span><b>${Math.round(r.hr)}</b><i class="mono">${t('tr.hr')}</i></span>` : ''}${r.kcal != null ? `<span><b>${Math.round(r.kcal)}</b><i class="mono">kcal</i></span>` : ''}</div>` : ''}`;
+};
+// Le altre misure di quel giorno: toccandone una si passa a quella. Quello che manca non compare.
+const others = (k, r) => !r ? '' : `<div class="trts dayts">${MEASURES.filter(m => m !== k).map(m => {
+  const v = m === 'train' ? workMin(r) || null : val[m](r);
+  return v == null ? '' : `<button class="trt fam-${FAM[m]}" data-act="trSwap" data-k="${m}" data-day="${r.day}"><span>${bodyIcon(m)}${m === 'train' ? t('tr.trainShort') : name(m)}</span><strong>${m === 'train' ? `${v}<small>′</small>` : `${number(m, v)}<small>${UNIT[m]}</small>`}</strong></button>`;
+}).join('')}</div>`;
+const dayNav = d => !d.row ? '' : `<span class="dnav mono"><button data-act="trDayGo" data-day="${d.prev || ''}"${d.prev ? '' : ' disabled'} aria-label="←">${glyph.back}</button><b>${dayShort(d.row.day)}</b><button class="nx" data-act="trDayGo" data-day="${d.next || ''}"${d.next ? '' : ' disabled'} aria-label="→">${glyph.back}</button></span>`;
+
+export const measureSheet = (k, x, { year = null, months = [], sel = null, one24 = null } = {}) => {
   picked = sel;
   const tr = k === 'train', y = year, w = y && sel ? y.weeks.find(q => q.from === sel) : null, r = !y && sel ? x.rows.find(q => q.day === sel) : null;
-  const v = r ? val[k](r) : w ? (tr ? w.n : w.v) : tr ? (y ? y.n : x.train.n) : (y ?? x[k]).avg;
-  const num = tr ? v : number(k, v), unit = tr ? (!y && x.train.goal ? `/${x.train.goal}` : '') : v == null ? '' : UNIT[k];
+  const h = one24, v = h ? (h.row ? (tr ? workMin(h.row) : val[k](h.row)) : null) : r ? val[k](r) : w ? (tr ? w.n : w.v) : tr ? (y ? y.n : x.train.n) : (y ?? x[k]).avg;
+  const num = tr ? v ?? '—' : number(k, v), unit = h && tr ? (v == null ? '' : '′') : tr ? (!y && x.train.goal ? `/${x.train.goal}` : '') : v == null ? '' : UNIT[k];
   const info = r ? `${cap(long(r.day))}${k === 'sleep' && r.bed ? `<br>${r.bed}–${r.wake}` : k === 'body' ? `${r.hr != null ? `<br>${t('tr.hr')} ${Math.round(r.hr)}` : ''}${r.kcal != null ? `<br>${Math.round(r.kcal)} kcal` : ''}` : ''}` : w ? cap(long(w.from)) : side(k, x, y);
-  const seg = [[0, `28 ${t('tr.d')}`], [1, t('tr.year')]].map(([q, l]) => `<button class="mono${!!y === !!q ? ' on' : ''}" data-act="trSpan" data-v="${q}" aria-pressed="${!!y === !!q}">${l}</button>`).join('');
-  const second = tr || k === 'sleep' ? null : y ? y.weeks.map(q => q.s) : x.rows.map(q => k === 'energy' ? q.mood : q.hr);
+  const mode = h ? 'h' : y ? 'y' : 'd', seg = [['h', '24h'], ['d', `28${t('tr.d')}`], ['y', `1${t('tr.y')}`]].map(([q, l]) => `<button class="mono${mode === q ? ' on' : ''}" data-act="trSpan" data-v="${q}" aria-pressed="${mode === q}">${l}</button>`).join('');
+  const second = h || tr || k === 'sleep' ? null : y ? y.weeks.map(q => q.s) : x.rows.map(q => k === 'energy' ? q.mood : q.hr);
   const seen = (second || []).filter(q => q != null), lo = Math.min(...seen), hi = Math.max(...seen);
   const under = seen.length > 1 ? `<div class="trsub"><b>${k === 'energy' ? `${face(x.energy.mood ?? 3)}${cap(t('me.mood'))}` : cap(t('tr.hr'))}</b><span class="mono">${k === 'energy' ? one((y ?? x.energy).mood) : `${Math.round(lo)}–${Math.round(hi)}`}</span></div>${k === 'energy' ? strip(second, 1, 5) : strip(second, lo - 2, hi + 2)}` : '';
-  const chart = chartOf(k, x, y), list = y ? monthRows(k, months) : dayRows(k, x);
+  const chart = h ? dayView24(k, x, h.row) : chartOf(k, x, y), list = h ? [] : y ? monthRows(k, months) : dayRows(k, x);
   picked = null;
   return `<div class="veil msheet-veil mc-veil" data-act="trShut"><div class="msheet mcard fam-${FAM[k]}" role="dialog" aria-modal="true" aria-label="${name(k)}" data-act="noop">
     <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="trShut" aria-label="${t('close')}">${glyph.close}</button></div>
     <div class="trh"><b>${bodyIcon(k)}${name(k)}</b><span class="trseg">${seg}</span></div>
-    <div class="trn"><strong>${num}<small>${unit}</small></strong>${y || tr || sel ? '' : vsMark(k, x[k].vs)}<span class="mono">${info}</span></div>
+    <div class="trn"><strong>${num}<small>${unit}</small></strong>${y || tr || sel || h ? '' : vsMark(k, x[k].vs)}${h ? dayNav(h) : `<span class="mono">${info}</span>`}</div>
     ${chart}${under}
     ${tr ? `<button class="tgo" data-act="wipOpen">${bodyIcon('train')}<span>${t('tr.openTrain')}</span>${CHEV}</button>` : ''}
-    <div class="hist">${list.join('')}</div></div></div>`;
+    ${h ? others(k, h.row) : `<div class="hist">${list.join('')}</div>`}</div></div>`;
 };
 // Collegamento tra le app: ancora da fare.
 export const wipSheet = () => `<div class="veil ask-veil wip-veil" data-act="wipShut"><div class="ask wip" role="dialog" aria-modal="true" aria-label="Work in progress" data-act="noop">

@@ -242,8 +242,7 @@ export const reasonBadge = (why, missions, m = null, day = null) => {
   if (k === 'before') { const ev = missions[why.event]; return ev?.when ? badge('ev', icon('evento', 'ic'), ev.when.slice(11, 16), t('nx.before', { t: ev.when.slice(11, 16) })) : ''; }
   if (k === 'plan') return badge('plan', icon('evento', 'ic'), why.from ? t('rb.planFrom', { d: dm(why.from) }) : t('rb.plan'), t('nx.plan'));
   if (k === 'main') return badge('main', RB_HEX, t('rb.main'), t('nx.main'));
-  if (k === 'daily') return badge('week', RB_HEX, `${why.story} · ${t('rb.daily')}`, `${why.story} · ${t('rb.daily')}`);
-  if (k === 'week') return badge('week', RB_HEX, t('rb.week'), t('nx.week'));
+  if (k === 'follow' && !(m?.due && !m.repeat)) return badge('week', RB_HEX, why.story, `${t('nx.follow')}: ${why.story}`);
   if (k === 'queue') return badge('q', glyph.pen, t('rb.queue'), t('nx.queue'));
   // Senza motivo (timer, toccata): la data della missione, se c'è.
   if (m && day) {

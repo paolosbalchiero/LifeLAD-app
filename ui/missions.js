@@ -2,6 +2,7 @@
 import { FAMILY, missionContact, estimate, closeXp, isBlocked, perWeek, weekRuns } from '../core/index.js';
 import { t } from './i18n.js';
 import { icon, glyph, lad } from './draw.js';
+import { followBtn } from './tiles.js';
 import { esc, dm, HEX, tag, weightMark } from './today.js';
 
 const star = glyph.star;
@@ -54,7 +55,7 @@ const storyCard = (s, { day, missions, nowMs, network }, big) => {
   const left = s.left ? `<span class="left">${s.left === 1 ? t('missingOne') : t('missingN', { n: s.left })}</span>` : '';
   return `<div class="scard fam-${FAMILY[s.contact]}${big ? '' : ' mini'}"${next ? ` data-act="openStory" data-id="${esc(next.id)}"` : ''} role="button" tabindex="0" aria-label="${esc(s.name)}">
     <div class="srow1">${tag(s.contact, 'tc')}<span class="mono">${s.wanted ? `<span class="wst">${star}</span>${s.wanted} · ` : ''}${dueText(s.due, day, big)}</span></div>
-    <div class="sname"><b>${esc(s.name)}</b><span class="mono">${s.done}/${s.total}</span></div>
+    <div class="sname"><b>${esc(s.name)}</b><span class="mono">${s.done}/${s.total}</span>${followBtn(s.name, !!s.followed)}</div>
     ${big ? (() => {
       const p = storyPath(s, { missions, nowMs });
       const b0 = p.blocked[0];

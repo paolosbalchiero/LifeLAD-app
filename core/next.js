@@ -1,6 +1,6 @@
 // Cosa consigliare dopo (grill-me con Pol del 24/12/2026, docs/design.md "Oggi: spazi e cosa consigliare").
 // Gerarchia, prima il tempo: 1 da chiudere prima di un impegno di oggi → 2 scadenze di oggi → 3 fuori posto →
-// 4 scadenze di domani → 5 principale scelta la sera → 6 storyline della settimana → 7 peso.
+// 4 scadenze di domani → 5 principale scelta la sera → 6 storyline seguite → 7 peso.
 // Energia: dai livelli 6 e 7 escono le missioni troppo pesanti (energia bassa nel check-in, oppure dopo le 22).
 // Agganciate ad Adesso: solo per spareggiare dentro lo stesso livello. Varietà: fuori dalle urgenze al massimo
 // una missione per storyline.
@@ -10,8 +10,7 @@ import { missionContact } from './rules.js';
 import { linker, splitNames, RULES } from './planner.js';
 import { PHASES, isLater } from './phase.js';
 
-// `daily` (Pol, 24/12): una missione al giorno per ogni storyline con una data di fine (gli obiettivi della Stagione).
-export const LEVEL = { before: 1, today: 2, off: 3, tomorrow: 4, daily: 4.5, main: 5, week: 6, rest: 7 };
+export const LEVEL = { before: 1, today: 2, off: 3, tomorrow: 4, main: 5, follow: 6, rest: 7 };
 export const URGENT_MAX = LEVEL.tomorrow;
 export const LATE_MIN = 22 * 60;
 export const DAY_START_MIN = 5 * 60;
@@ -127,11 +126,10 @@ export const nextStep = m => {
 };
 
 // Tutte le candidate col loro livello e il motivo, già in ordine (senza agganci, che dipendono da Adesso).
-export const rankNext = ({ missions, day, calDay = day, nowMs, nowMin, offIds = [], mainId = '', weekStoryId = '', energy = null, exclude = [], dailyStories = [] }) => {
+export const rankNext = ({ missions, day, calDay = day, nowMs, nowMin, offIds = [], mainId = '', followed = [], energy = null, exclude = [] }) => {
   const tomorrow = addDays(day, 1);
   const off = new Set(offIds);
   const skip = new Set(exclude);
-  const weekStory = weekStoryId ? missions[weekStoryId]?.story || '' : '';
   // Impegni di oggi non ancora iniziati: il loro prerequisito e le missioni della storyline che scadono entro oggi.
   const before = new Map();
   for (const ev of Object.values(missions)) {
@@ -158,33 +156,19 @@ export const rankNext = ({ missions, day, calDay = day, nowMs, nowMin, offIds = 
     else if (off.has(m.id)) { level = LEVEL.off; why = { kind: 'off', day: due }; }
     else if (due === tomorrow) { level = LEVEL.tomorrow; why = { kind: 'tomorrow' }; }
     else if (m.id === mainId) { level = LEVEL.main; why = { kind: 'main' }; }
-    else if (weekStoryId && (m.id === weekStoryId || (weekStory && m.story === weekStory))) { level = LEVEL.week; why = { kind: 'week' }; }
+    else if (m.story && followed.includes(m.story)) { level = LEVEL.follow; why = { kind: 'follow', story: m.story }; }
     else { level = LEVEL.rest; why = null; }
-    if (level >= LEVEL.week && energyOf(m) > cap) continue;
-    out.push({ id: m.id, level, why, solo: !!m.need && !feasible(m.need, ctx), sub: level === LEVEL.rest ? -(WEIGHT[m.type] || 1) : level === LEVEL.week && m.id === weekStoryId ? -1 : 0, due: due || '9999', fit: fitsHour(m, nowMin) ? 0 : 1 });
+    if (level >= LEVEL.follow && energyOf(m) > cap) continue;
+    out.push({ id: m.id, level, why, solo: !!m.need && !feasible(m.need, ctx), sub: level === LEVEL.rest ? -(WEIGHT[m.type] || 1) : 0, due: due || '9999', fit: fitsHour(m, nowMin) ? 0 : 1 });
   }
   out.sort((a, b) => a.level - b.level || a.sub - b.sub || a.due.localeCompare(b.due) || a.fit - b.fit);
-  for (const story of dailyStories) {
-    if (out.some(r => r.level <= URGENT_MAX && missions[r.id].story === story)) continue;
-    const r = out.find(x => missions[x.id].story === story);
-    if (r) Object.assign(r, { level: LEVEL.daily, why: { kind: 'daily', story }, sub: 0 });
-  }
-  out.sort((a, b) => a.level - b.level);
   return out.map(({ id, level, why, sub, solo }) => ({ id, level, why, sub, solo }));
 };
 
-// Le storyline degli obiettivi aperti della Stagione che oggi non hai ancora toccato (il sonno si conta a notti).
-export const dailyStories = ({ seasons, missions, log }, day) => {
-  const s = Object.values(seasons || {}).find(x => x.start <= day && day <= x.end);
-  const touched = new Set((log?.[day]?.entries || []).map(e => missions[e.missionId]?.story).filter(Boolean));
-  return [...new Set((s?.goals || []).filter(g => !g.done && !/sonno/i.test(g.title) && missions[g.missionId]?.status !== 'done')
-    .map(g => g.story || missions[g.missionId]?.story).filter(Boolean))].filter(x => !touched.has(x));
-};
-
-// Il dovuto di oggi: quello che scade entro dopodomani e la missione del giorno delle storyline con una fine.
+// Il dovuto di oggi: quello che scade entro dopodomani. La missione della giornata la sceglie Pol (core/follow.js).
 export const mustDo = ({ ranked, missions, day, skip = [] }) => {
   const soon = addDays(day, 2);
-  return ranked.filter(r => !skip.includes(r.id) && (r.level <= LEVEL.daily || (!missions[r.id].repeat && missions[r.id].due && missions[r.id].due <= soon)));
+  return ranked.filter(r => !skip.includes(r.id) && (r.level <= LEVEL.tomorrow || (!missions[r.id].repeat && missions[r.id].due && missions[r.id].due <= soon)));
 };
 
 // Poi: dopo la coda di Claude, le prime della gerarchia; dentro lo stesso livello vince chi è agganciata ad Adesso.

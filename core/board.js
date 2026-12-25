@@ -1,5 +1,5 @@
 // La schermata Missioni (docs/design.md, tavola 6, A con "manca 1"): storyline, contatti, ricerca.
-import { gameDay, weekStart } from './dates.js';
+import { gameDay } from './dates.js';
 import { isBlocked, isDone } from './missions.js';
 import { wanted } from './wanted.js';
 import { flattenLog } from './progress.js';
@@ -34,7 +34,7 @@ export const storylines = (state, nowMs) => {
     // Il prossimo passo segue lo stesso ordine della strada: il primo che si può fare.
     const next = open.find(m => !cx.blocked(m)) ?? open[0] ?? null;
     return {
-      name, contact, contacts: [...new Set(open.map(missionContact).filter(Boolean))], ids: list.map(m => m.id), total: list.length, done, open: open.length,
+      name, followed: (state.game?.follow?.stories || []).includes(name), contact, contacts: [...new Set(open.map(missionContact).filter(Boolean))], ids: list.map(m => m.id), total: list.length, done, open: open.length,
       last: Math.max(0, ...list.map(m => Number(m.doneAt) || 0)),
       next: next?.id ?? null,
       due: open.map(whenOf).filter(Boolean).sort()[0]?.slice(0, 10) || '',
@@ -44,21 +44,12 @@ export const storylines = (state, nowMs) => {
   }).filter(s => s.open);
 };
 
-// Tessera della storyline in Oggi (grill-me del 24/12): prima quella della settimana, poi quelle in movimento, poi le altre.
+// Tessera della storyline in Oggi (grill-me del 24/12): prima quelle seguite (core/follow.js), poi quelle in movimento, poi le altre.
 export const STORY_PICKS = 6;
 export const storyPicks = (state, nowMs) => {
-  const b = missionsBoard(state, nowMs), all = [...b.moving, ...b.still];
-  const week = state.missions?.[state.weeks?.[weekStart(b.day)]?.story]?.story || '';
-  const first = all.filter(s => s.name === week);
-  return { week: first[0]?.name || null, list: [...first, ...all.filter(s => s.name !== week)].slice(0, STORY_PICKS) };
-};
-
-// La storyline della settimana si salva come missione (weeks/{lunedì}.story): la prossima da fare. name null = nessuna.
-export const chooseWeekStory = (state, name, nowMs) => {
-  const s = name ? storylines(state, nowMs).find(x => x.name === name) : null;
-  if (name && !s?.next) return null;
-  const id = weekStart(gameDay(nowMs)), { id: _i, version: _v, updatedAt: _u, ...prev } = state.weeks?.[id] || {};
-  return { writes: [{ coll: 'weeks', id, op: 'set', data: { ...prev, story: s ? s.next : '' }, message: s ? `Storyline della settimana: ${name}` : 'Storyline della settimana tolta' }] };
+  const b = missionsBoard(state, nowMs), all = [...b.moving, ...b.still], names = state.game?.follow?.stories || [];
+  const first = names.map(n => all.find(s => s.name === n)).filter(Boolean);
+  return { follow: first.map(s => s.name), list: [...first, ...all.filter(s => !names.includes(s.name))].slice(0, STORY_PICKS) };
 };
 
 export const missionsBoard = (state, nowMs) => {

@@ -338,7 +338,7 @@ html.sheet-open, html.sheet-open body, html:has(.veil), html:has(.veil) body { o
 .wst { display: inline-flex; margin-right: 3px; }
 .wst .star { width: 9px; height: 9px; }
 .sname { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.sname b { font-size: 17px; font-weight: 800; line-height: 1.2; }
+.sname .tweekb { margin: -12px -8px -12px 0; } .sname b { flex: 1; } .sname b { font-size: 17px; font-weight: 800; line-height: 1.2; }
 .sprog { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .left { font-family: var(--font-mono); font-size: 11px; font-weight: 500; background: var(--o); color: var(--c); border-radius: var(--radius-tag); padding: 2px 7px; white-space: nowrap; }
 .snext { text-align: left; display: flex; flex-direction: column; gap: 1px; background: color-mix(in srgb, var(--background) 55%, transparent); border-radius: var(--radius-small); padding: 8px 10px; margin-top: 2px; min-height: var(--min-touch-target); }
@@ -902,6 +902,13 @@ html.idk-open, html.idk-open body { overflow: hidden; }
 .msheet.mcard { max-height: none; height: 100dvh; border-radius: 0; background: var(--c); color: var(--o); padding: calc(env(safe-area-inset-top) + 8px) 18px max(28px, env(safe-area-inset-bottom)); gap: 14px; }
 .mc-veil .grab { background: color-mix(in srgb, var(--o) 35%, transparent); } .mc-veil .x { color: var(--o); }
 .mc-veil .trh > b { font-size: 20px; } .mc-veil .trh .gl { width: 24px; height: 24px; }
+.dial { width: 100%; display: block; } .dial .ring { fill: none; stroke: color-mix(in srgb, var(--o) 12%, transparent); stroke-width: 26; }
+.dial .arc { fill: none; stroke: var(--k); stroke-width: 26; stroke-linecap: round; } .dial text { font: 500 13px var(--font-mono, monospace); fill: currentColor; opacity: .7; } .dial .mid { font-size: 21px; opacity: 1; }
+.d5 { display: flex; gap: 6px; padding: 26px 0 10px; } .d5 svg { flex: 1; min-width: 0; fill: var(--k); } .d5 .em { fill: color-mix(in srgb, var(--o) 14%, transparent); }
+.dmood { display: flex; justify-content: center; padding-bottom: 20px; } .dmood .fc { width: 92px; height: 92px; }
+.dcmp { display: grid; gap: 14px; padding: 26px 0 10px; } .dcmp > div { display: grid; grid-template-columns: 58px 1fr 52px; align-items: center; gap: 10px; font-size: 13px; } .dcmp .hbar { height: 30px; } .dcmp b { font-size: 17px; font-weight: 800; text-align: right; } .dcmp .low { opacity: .6; }
+.dextra { display: flex; gap: 28px; padding: 14px 0; } .dextra span { display: grid; } .dextra b { font-size: 30px; font-weight: 900; line-height: 1.1; } .dextra i { font-style: normal; font-size: 12px; opacity: .8; }
+.dnav { margin-left: auto; display: flex; align-items: center; } .dnav b { font-weight: 500; font-size: 14px; white-space: nowrap; } .dnav button { width: 40px; height: 44px; display: grid; place-items: center; color: inherit; } .dnav button:disabled { opacity: .25; } .dnav .nx svg { transform: scaleX(-1); }
 .mc-veil .trn strong { font-size: 64px; } .mc-veil .trseg button { min-height: 38px; }
 .trbig { text-align: left; width: 100%; } .trgo svg { width: 18px; height: 18px; display: block; transform: rotate(-90deg); }
 .trt strong { display: flex; align-items: baseline; } .trt strong .fc { width: 20px; height: 20px; margin-left: auto; align-self: center; }
@@ -1524,6 +1531,14 @@ html { scroll-padding-top: 16px; }
 .brok .brh { color: var(--k); } .brok .brh > svg:first-child { fill: color-mix(in srgb, var(--k) 24%, var(--neutral)); } .brok b { color: var(--secondary-ink); }
 .brn b { font-size: 13.5px; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .brn .mono { font-size: 12px; color: var(--secondary-ink); }
+/* Missione di oggi: storyline seguite, poi le loro missioni. */
+.skb { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding: 14px 4px 0; } .skb h3 { font-size: 15px; font-weight: 800; }
+.sks { display: grid; grid-template-columns: repeat(3, 1fr); } .sks.n2 { grid-template-columns: 1fr 1fr; padding: 0 16%; } .sks.n1 { grid-template-columns: 1fr; }
+.skn { display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; min-width: 0; color: inherit; } .skn b { font-size: 13.5px; line-height: 1.2; }
+.skh { width: 70px; height: 70px; display: grid; place-items: center; } .skh > * { grid-area: 1 / 1; } .skh svg { width: 70px; height: 70px; fill: color-mix(in srgb, var(--k) 22%, var(--neutral)); stroke: var(--k); stroke-width: 1.6; stroke-linejoin: round; } .skh i { font-style: normal; font-size: 14px; }
+.skn.skon .skh svg { fill: var(--k); } .skn.skon .skh i { color: #fff; }
+.skp { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--k) 20%, transparent); flex: none; } .brl .skp svg { width: 14px; height: 14px; }
+.skb.sksm { border-top: 0; padding: 0; } .skb.sksm .sks, .skb.sksm .sks.n1, .skb.sksm .sks.n2 { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; } .skb.sksm .brc { background: var(--neutral); } .skb.sksm .brc svg { fill: var(--k); } .skb.sksm .brc.skon { background: var(--ink); color: var(--background); }
 .brcs { display: flex; gap: 8px; padding: 0 4px; flex-wrap: wrap; }
 .brc { display: inline-flex; align-items: center; gap: 6px; min-height: var(--min-touch-target); padding: 0 14px; border-radius: var(--radius-pill); background: var(--background); font-size: 14px; font-weight: 700; }
 .brc svg { width: 16px; height: 16px; }

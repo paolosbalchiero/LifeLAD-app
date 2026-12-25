@@ -59,14 +59,16 @@ const hours = h => `${h.toLocaleString(loc())}h`;
 const time = ms => new Date(ms).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 const pct = f => `<span class="mono">${f}</span>`;
 
-// Pagine della tessera storyline: quella vuota (se nessuna è scelta per la settimana), poi le storyline.
-export const storyPages = d => d.week ? d.stories : [null, ...d.stories];
+// Pagine della tessera storyline: quella vuota (se non ne segui nessuna), poi le storyline.
+export const storyPages = d => d.follow.length ? d.stories : [null, ...d.stories];
 
 const face = (ico, num) => `${ico}<b>${num}</b>`;
 const storyFace = (s, i) => s
   ? `<span class="tpg fam-${s.fam}">${face(hexFill(frac(s.done, s.total), `tsf${i}`), `${s.done}/${s.total}`)}</span>`
   : `<span class="tpg tnone">${HEX_EMPTY}</span>`;
 
+// Segui: l'esagono si riempie; vale nella tessera e nelle carte di Missioni.
+export const followBtn = (name, on) => `<button class="tweekb${on ? ' chosen' : ''}" data-act="follow" data-name="${esc(name)}" aria-pressed="${on}" aria-label="${esc(`${t('tl.follow')}: ${name}`)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/>${CHECK}</svg></button>`;
 const PANEL = {
   xp: d => `<span class="tph"><b>${d.xp} XP</b><button class="tfl" data-act="det" data-k="streak"><span class="mono">${t('tl.best', { n: d.best })}</span>${FLAME}<b>${d.streak}</b></button></span>
     <button class="tweek" data-act="det" data-k="streak" aria-label="Streak">${d.weekDays.map(w => `<svg viewBox="0 0 24 24" class="${w.active ? 'on' : w.future ? 'fu' : ''}"><path d="${HEX}"/></svg>`).join('')}</button>
@@ -77,8 +79,8 @@ const PANEL = {
   bo: d => `<span class="tph"><b>${hours(d.sleepH)}</b>${d.energy != null ? dots(d.energy) : ''}</span>
     <span class="tpr">${d.bed && d.wake ? pct(`${d.bed} → ${d.wake}`) : ''}${d.energy != null ? pct(t('tl.energy', { n: d.energy })) : ''}${d.steps != null ? pct(t('tl.steps', { n: d.steps.toLocaleString(loc()) })) : ''}</span>`,
   sy: d => {
-    const s = d.stories.find(x => x.name === d.storyName), on = s.name === d.week;
-    return `<span class="tph"><b>${esc(s.name)}</b><button class="tweekb${on ? ' chosen' : ''}" data-act="weekStory" data-name="${esc(s.name)}" aria-pressed="${on}" aria-label="${esc(t('tl.weekStory'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/>${CHECK}</svg></button></span>
+    const s = d.stories.find(x => x.name === d.storyName), on = d.follow.includes(s.name);
+    return `<span class="tph"><b>${esc(s.name)}</b>${followBtn(s.name, on)}</span>
     ${hexes(s.done, s.total)}
     ${s.nextId ? `<button class="tnext" data-act="open" data-id="${esc(s.nextId)}"><span aria-hidden="true">→</span><span>${esc(s.next)}</span></button>` : ''}`;
   }

@@ -57,6 +57,13 @@ export const trend = (state, day) => {
   };
 };
 
+// Le 24 ore di una misura: il giorno chiesto se ha il dato, altrimenti l'ultimo che ce l'ha; prima e dopo saltano i vuoti.
+export const dayTrend = (x, k, day = null) => {
+  const full = r => (k === 'train' ? r.workouts.some(workoutCounts) : r[KEY[k]] != null || (k === 'energy' && r.mood != null));
+  const list = x.rows.filter(full), r = list.find(q => q.day === day) || list.at(-1) || null, i = list.indexOf(r);
+  return { row: r, prev: list[i - 1]?.day ?? null, next: r ? list[i + 1]?.day ?? null : null };
+};
+
 export const YEAR_WEEKS = 52;
 export const yearTrend = (state, day, k) => {
   const ws = weekStart(day), set = k === 'train' ? trainedDays(state) : null;

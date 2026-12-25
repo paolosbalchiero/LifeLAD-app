@@ -19,8 +19,8 @@ import { trophyView, monthView, dayLog, nightsView, parseHealth, mergeHealth, ch
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
-import { briefCard, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
-import { streakInfo, seasonView, trophies, editEntry, minToHm, trend, yearTrend, monthTrend, creditWorkout, saveMood, skipNight, nightMissing } from '../core/index.js';
+import { briefCard, askBox, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
+import { streakInfo, seasonView, trophies, editEntry, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
@@ -30,14 +30,14 @@ import { createPull } from './pull.js';
 import { createSwipe } from './swipe.js';
 import { swipeActions } from '../core/index.js';
 import { tilesStrip, tilePanel, storyPages, loadMeteo, meteoCached, meteoFresh } from './tiles.js';
-import { storyPicks, chooseWeekStory } from '../core/index.js';
+import { storyPicks } from '../core/index.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
 import { navIcon } from './today.js';
 import { nowCard, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection, motoHtml } from './today.js';
 import { createDaySwipe } from './dayswipe.js';
 import { daySummary, dayBody } from './agenda.js';
-import { dayView, dayBounds, dayLineOf, threadNext, flattenLog, briefView } from '../core/index.js';
+import { storyAsk, toggleFollow, dayView, dayBounds, dayLineOf, threadNext, flattenLog, briefView } from '../core/index.js';
 
 const COLLECTIONS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
 const CONFIG_KEY = 'lifelad.config';
@@ -64,7 +64,7 @@ let lastUndo = null;
 // Giorno guardato in Oggi scorrendo la barra; null = oggi.
 let viewDay = null;
 // Brief del mattino: quale elenco è aperto; tolto e prima volta visto restano su questo dispositivo.
-let briefOpen = null;
+let briefOpen = null, askStory = null; // askStory: la storyline aperta in "Missione di oggi" ('' = chiusa)
 const BRIEF_KEY = 'lifelad.brief';
 const briefMine = day => { let x = null; try { x = JSON.parse(localStorage.getItem(BRIEF_KEY)); } catch {} return x?.day === day ? x : { day }; };
 const briefNow = (state, day, nowMs) => {
@@ -133,7 +133,7 @@ let prevStars = null;
 let fixingDay = null;
 // Personaggio, check-in, correzioni
 let feelOpen = null; // il giorno in cui hai appena segnato l'energia: resta l'umore finché l'app è aperta
-let meCard = null, trYear = false, trSel = null, wipOpen = false, trophyOpen = false; // meCard: la misura aperta a tutto schermo
+let meCard = null, trMode = 'd', trSel = null, wipOpen = false, trophyOpen = false; // meCard: la misura aperta a tutto schermo
 let entryOpen = null;
 let popped = null;
 let idk = { sheet: false, energy: 0, ids: [], seen: [], left: 0, sos: [], moves: [] };
@@ -354,8 +354,9 @@ const paint = () => {
     const feel = mine.energy == null || (mine.mood == null && feelOpen === today.day) ? feelRow(today.day, mine) : '';
     const nightTop = feel + (mine.watch || (nightMissing(mine) && new Date(now).getHours() >= 8) ? nightRow(today.day, mine) : '');
     const brief = briefNow({ ...snapshot(), days }, today.day, now);
-    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${nightTop}${waitStrips(waits, missions, now)}${brief ? briefCard(brief, missions, briefOpen) : ''}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}</div>
-    <div class="colday">${today.picks.length ? thenSection(today.must, missions, { title: t('mustDo'), day: today.day }) + thenSection(today.picks.filter(id => id !== today.now?.id).map(id => ({ id })), missions, { title: t('picked'), n: today.picks.length, hours: true }) : thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
+    const ask = storyAsk(snapshot(), now);
+    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${nightTop}${waitStrips(waits, missions, now)}${brief ? briefCard(brief, missions, briefOpen, ask ? askBox(ask, missions, askStory) : '') : ask ? askBox(ask, missions, askStory ?? '', true) : ''}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}</div>
+    <div class="colday">${today.picks.length ? thenSection(today.must, missions, { title: t('mustDo'), day: today.day }) + thenSection(today.picks.filter(id => id !== today.now?.id).map(id => ({ id, why: id === today.star ? { kind: 'follow', story: missions[id].story } : null })), missions, { title: t('picked'), n: today.picks.length, hours: true }) : thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
     tilesReady();
@@ -1062,7 +1063,7 @@ const doQuarter = name => {
 // ---------- Personaggio (grill-me del 22/12) ----------
 let meHtml = '';
 const paintMeCard = (st, day, x) => {
-  const slot = document.getElementById('mcSlot'), html = meCard ? measureSheet(meCard, x, { year: trYear ? yearTrend(st, day, meCard) : null, months: trYear ? monthTrend(st, day, meCard) : [], sel: trSel }) : '';
+  const slot = document.getElementById('mcSlot'), html = meCard ? measureSheet(meCard, x, { year: trMode === 'y' ? yearTrend(st, day, meCard) : null, months: trMode === 'y' ? monthTrend(st, day, meCard) : [], sel: trMode === 'h' ? null : trSel, one24: trMode === 'h' ? dayTrend(x, meCard, trSel) : null }) : '';
   const old = slot.querySelector('.msheet');
   if (!old || !html) slot.innerHTML = html;
   else { const tmp = document.createElement('div'), y = old.scrollTop; tmp.innerHTML = html; old.innerHTML = tmp.querySelector('.msheet').innerHTML; old.scrollTop = y; }
@@ -1412,15 +1413,15 @@ const tilesHtml = today => {
   const sleepH = dd.sleepH != null ? Math.round(Number(dd.sleepH) * 10) / 10 : (dd.bed && dd.wake ? sleepHours(dd.bed, dd.wake) : null);
   const st = snapshot(), picks = storyPicks(st, Date.now());
   const stories = picks.list.map(s => ({ name: s.name, done: s.done, total: s.total, next: s.next ? (st.missions[s.next]?.short || st.missions[s.next]?.title) : '', nextId: s.next || null, fam: FAMILY[s.contact] || 'musica' }));
-  // La storyline che stai guardando resta finché esiste; altrimenti quella della settimana (o la tessera vuota).
-  if (!stories.some(s => s.name === tileStory)) tileStory = picks.week;
+  // La storyline che stai guardando resta finché esiste; altrimenti la prima che segui (o la tessera vuota).
+  if (!stories.some(s => s.name === tileStory)) tileStory = picks.follow[0] || null;
   if (tileOpen === 'sy' && !tileStory) tileOpen = null;
   const d = {
     xp, xpAvg, closed: entries.filter(e => e.kind === 'mission').length, timerMin: entries.filter(e => e.kind === 'time').reduce((a, e) => a + (e.mins || 0), 0),
     streak: sk.current, best: sk.best, weekDays: sk.week, meteo: meteoFresh(meteo),
     sleepH: sleepH != null && !Number.isNaN(sleepH) ? sleepH : null, steps: dd.steps != null ? Number(dd.steps) : null, energy: dd.energy != null ? Number(dd.energy) : null,
     day, bed: dd.bed || null, wake: dd.wake || null,
-    stories, week: picks.week, storyName: tileStory
+    stories, follow: picks.follow, storyName: tileStory
   };
   // Un numero che cambia fa un piccolo salto (bump).
   const vals = { xp: `${d.xp}|${d.streak}`, me: d.meteo?.temp, bo: d.sleepH, sy: `${tileStory}|${stories.find(s => s.name === tileStory)?.done}` };
@@ -1489,12 +1490,12 @@ const tapTile = k => {
   tileOpen = tileOpen === k ? null : k;
   paintTilePanel();
 };
-const doWeekStory = name => {
-  const off = tileData?.week === name, before = tileData?.week || null;
-  const r = runAction(s => chooseWeekStory(s, off ? null : name, Date.now()));
+const doFollow = name => {
+  const r = runAction(s => toggleFollow(s, name, Date.now()));
   if (!r) return;
+  if (r.full) { showToast(t('tl.followFull')); return; }
   paint();
-  showToast(off ? t('tl.weekOff') : t('tl.weekSet', { v: name }), null, { label: t('undo'), fn: () => { runAction(s => chooseWeekStory(s, before, Date.now())); paint(); } });
+  showToast(t(r.followed ? 'tl.followOn' : 'tl.followOff', { v: name }), null, { label: t('undo'), fn: () => { runAction(s => toggleFollow(s, name, Date.now())); paint(); } });
 };
 // La nuvoletta della barra si chiude toccando altrove.
 root.addEventListener('click', e => { if (lineSel && !e.target.closest('.dline')) { if (lineSel.k === 'e') lineSkip = lineSel.id; lineSel = null; paint(); } }, true);
@@ -1954,7 +1955,9 @@ root.addEventListener('click', e => {
   else if (act === 'briefShut') { const day = todayIso(); localStorage.setItem(BRIEF_KEY, JSON.stringify({ ...briefMine(day), shut: true })); paint(); }
   else if (act === 'dayAgenda') { agJumpTo = viewDay || current?.day || null; trails.agenda = []; goTab('agenda'); }
   else if (act === 'tile') tapTile(el.dataset.k);
-  else if (act === 'weekStory') doWeekStory(el.dataset.name);
+  else if (act === 'follow') doFollow(el.dataset.name);
+  else if (act === 'askTab') { askStory = el.dataset.s; paint(); }
+  else if (act === 'askPick') { askStory = null; doPick(el.dataset.id); }
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
   else if (act === 'meShut') closeMe();
   else if (act === 'diaryDay') { const d = el.dataset.day; agJumpTo = d; logDay = null; trails.agenda = []; goTab('agenda'); }
@@ -1962,7 +1965,9 @@ root.addEventListener('click', e => {
   else if (act === 'trOpen') openMeCard(el.dataset.k);
   else if (act === 'trShut') closeMeCard();
   else if (act === 'trDay') { trSel = trSel === el.dataset.day ? null : el.dataset.day; paint(); }
-  else if (act === 'trSpan') { trYear = el.dataset.v === '1'; trSel = null; paint(); }
+  else if (act === 'trSpan') { if (trMode === 'y' || el.dataset.v === 'y') trSel = null; trMode = el.dataset.v; paint(); }
+  else if (act === 'trDayGo') { trSel = el.dataset.day || trSel; paint(); }
+  else if (act === 'trSwap') { meCard = el.dataset.k; trSel = el.dataset.day; paint(); }
   else if (act === 'wipOpen') { wipOpen = true; history.pushState({ wip: 1 }, ''); paint(); }
   else if (act === 'wipShut') { wipOpen = false; paint(); if (history.state?.wip) { skipPop = true; history.back(); } }
   else if (act === 'trophies') { trophyOpen = !trophyOpen; paint(); }

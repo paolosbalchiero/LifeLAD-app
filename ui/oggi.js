@@ -76,7 +76,18 @@ export const offSheet = (w, missions) => `<div class="veil msheet-veil off-veil"
 const CLOCK_ICO = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 7.6V12l3 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const MAIL_ICO = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17v12h-17Z M4 6.5l8 6.5 8-6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 const brHm = min => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
-export const briefCard = (b, missions, open = null) => {
+// La missione della giornata: tocchi la storyline, poi scegli tra quelle che oggi si possono fare. Nel brief con gli
+// esagoni grandi; tolto il brief resta una riga piccola finché non scegli.
+const ASK_ROWS = 5;
+export const askBox = (ask, missions, open = null, small = false) => {
+  const s = ask.length === 1 && open !== '' ? ask[0] : ask.find(x => x.name === open);
+  const fam = x => `fam-${FAMILY[x.contact] ?? 'making'}`;
+  const hex = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg>`;
+  const heads = ask.map(x => `<button class="${small ? 'brc' : 'skn'} ${fam(x)}${s === x ? ' skon' : ''}" data-act="askTab" data-s="${esc(s === x ? '' : x.name)}" aria-expanded="${s === x}">${small ? `${hex}<span>${esc(x.name)}</span>` : `<span class="skh">${hex}<i class="mono">${x.done}/${x.total}</i></span><b>${esc(x.name)}</b>`}</button>`).join('');
+  const rows = s ? s.ids.slice(0, ASK_ROWS).map(id => { const m = missions[id]; return `<button class="brl fam-${FAMILY[missionContact(m)] ?? 'making'}" data-act="askPick" data-id="${esc(id)}"><span class="brb"></span><b>${esc(m.short || bareTitle(m.title))}</b><span class="mono">${estimate(m)} min</span><span class="skp">${glyph.plus}</span></button>`; }).join('') : '';
+  return `<div class="skb${small ? ' sksm' : ''}" role="group" aria-label="${esc(t('br.ask'))}"><h3>${t('br.ask')}</h3><div class="sks n${ask.length}">${heads}</div>${rows ? `<div class="brls">${rows}</div>` : ''}</div>`;
+};
+export const briefCard = (b, missions, open = null, ask = '') => {
   const name = m => esc(m.short || bareTitle(m.title));
   const fam = m => `fam-${FAMILY[missionContact(m)] ?? 'making'}`;
   const node = x => { const m = missions[x.id]; return `<button class="brn ${fam(m)}${x.done ? ' brok' : ''}" data-act="open" data-id="${esc(x.id)}"><span class="brh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg>${x.done ? glyph.check : icon(missionContact(m), 'ic')}</span><b>${name(m)}</b><span class="mono">${estimate(m)} min</span></button>`; };
@@ -92,5 +103,5 @@ export const briefCard = (b, missions, open = null) => {
     b.mails.length ? chip('mail', MAIL_ICO, b.mails.length, t('br.mails', { n: b.mails.length })) : ''].join('');
   return `<section class="brief" aria-label="${esc(t('br.title'))}"><button class="ckx brx" data-act="briefShut" aria-label="${t('close')}">${glyph.close}</button>
     ${b.chain.length ? `<div class="brchain n${b.chain.length}">${b.chain.map(node).join('')}</div>` : ''}
-    ${chips ? `<div class="brcs">${chips}</div>` : ''}${rows.length ? `<div class="brls">${rows.join('')}</div>` : ''}</section>`;
+    ${chips ? `<div class="brcs">${chips}</div>` : ''}${rows.length ? `<div class="brls">${rows.join('')}</div>` : ''}${ask}</section>`;
 };
