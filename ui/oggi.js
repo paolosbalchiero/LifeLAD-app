@@ -79,11 +79,12 @@ const brHm = min => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${Str
 // La missione della giornata: tocchi la storyline, poi scegli tra quelle che oggi si possono fare. Nel brief con gli
 // esagoni grandi; tolto il brief resta una riga piccola finché non scegli.
 const ASK_ROWS = 5;
-export const askBox = (ask, missions, open = null, small = false) => {
+export const askBox = (ask, missions, open = null, small = false, short = {}) => {
   const s = ask.length === 1 && open !== '' ? ask[0] : ask.find(x => x.name === open);
   const fam = x => `fam-${FAMILY[x.contact] ?? 'making'}`;
   const hex = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg>`;
-  const heads = ask.map(x => `<button class="${small ? 'brc' : 'skn'} ${fam(x)}${s === x ? ' skon' : ''}" data-act="askTab" data-s="${esc(s === x ? '' : x.name)}" aria-expanded="${s === x}">${small ? `${hex}<span>${esc(x.name)}</span>` : `<span class="skh">${hex}<i class="mono">${x.done}/${x.total}</i></span><b>${esc(x.name)}</b>`}</button>`).join('');
+  // In Oggi (small) la stessa cosa del brief, in una riga sola: esagono col conteggio e nome corto (game/names).
+  const heads = ask.map(x => `<button class="skn ${fam(x)}${s === x ? ' skon' : ''}" data-act="askTab" data-s="${esc(s === x ? '' : x.name)}" aria-expanded="${s === x}"><span class="skh">${hex}<i class="mono">${x.done}/${x.total}</i></span><b>${esc(small ? short[x.name] || x.name : x.name)}</b></button>`).join('');
   const rows = s ? s.ids.slice(0, ASK_ROWS).map(id => { const m = missions[id]; return `<button class="brl fam-${FAMILY[missionContact(m)] ?? 'making'}" data-act="askPick" data-id="${esc(id)}"><span class="brb"></span><b>${esc(m.short || bareTitle(m.title))}</b><span class="mono">${estimate(m)} min</span><span class="skp">${glyph.plus}</span></button>`; }).join('') : '';
   return `<div class="skb${small ? ' sksm' : ''}" role="group" aria-label="${esc(t('br.ask'))}"><h3>${t('br.ask')}</h3><div class="sks n${ask.length}">${heads}</div>${rows ? `<div class="brls">${rows}</div>` : ''}</div>`;
 };

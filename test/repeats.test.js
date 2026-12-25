@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isDone, weekRuns, closeMission, reopenMission, storylines, agendaDays, rankNext, removeEntry, nextOnLine } from '../core/index.js';
+import { isDone, weekRuns, closeMission, reopenMission, storylines, agendaDays, rankNext, removeEntry, nextOnLine, endedOnLine } from '../core/index.js';
 
 const at = (d, h = 18) => Date.parse(`2026-12-${d}T${h}:00:00+01:00`);
 const base = { contact: 'salute', type: 'secondaria', mins: 60, status: 'open' };
@@ -58,4 +58,16 @@ test('agenda: un impegno chiuso è una riga sola, con i suoi XP', () => {
 test('due impegni alla stessa ora: davanti il più lungo', () => {
   const events = [{ id: 'corto', start: 1170, end: 1180 }, { id: 'lungo', start: 1170, end: 1320 }];
   assert.equal(nextOnLine({ events, nowMin: 900 }).id, 'lungo');
+});
+
+// Impegno finito e non segnato (Pol, 25/12): all'apertura l'app chiede "l'hai fatto?".
+test('impegno finito e non segnato: chiede quello più recente, e non più dopo un No', () => {
+  const events = [{ id: 'pranzo', start: 780, end: 840 }, { id: 'caffe', start: 600, end: 630 }, { id: 'chitarra', start: 1110, end: 1170 }];
+  const line = { rel: 0, events, nowMin: 880 };
+  assert.equal(endedOnLine(line).id, 'pranzo');
+  assert.equal(endedOnLine(line, ['pranzo']).id, 'caffe');
+  assert.equal(endedOnLine(line, ['pranzo', 'caffe']), null);
+  // Un altro giorno non chiede niente, e un impegno non ancora finito nemmeno.
+  assert.equal(endedOnLine({ rel: -1, events, nowMin: 1740 }), null);
+  assert.equal(endedOnLine({ rel: 0, events: [events[2]], nowMin: 880 }), null);
 });

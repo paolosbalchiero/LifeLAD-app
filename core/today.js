@@ -153,6 +153,13 @@ export const buildToday = ({ missions, log, game: game0 = {}, places = {}, days 
 // Il prossimo impegno; se ne cominciano due insieme, il più lungo (la cena, non la cosa da dire a cena).
 export const nextOnLine = line => line.events.filter(e => e.start >= line.nowMin).sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start))[0] || null;
 
+// L'impegno di oggi già finito e non segnato: all'apertura l'app chiede "l'hai fatto?" invece di aspettare la stella
+// (Pol, 25/12: "così almeno non devo ricordarmi io di andare a segnare le cose"). Il più recente per primo;
+// `skip` sono quelli a cui hai già risposto "non adesso", che restano fuori posto (regole §10).
+export const endedOnLine = (line, skip = []) => line.rel
+  ? null
+  : line.events.filter(e => e.end <= line.nowMin && !skip.includes(e.id)).sort((a, b) => b.end - a.end || b.start - a.start)[0] || null;
+
 // ---------- azioni ----------
 
 const appendLog = (state, day, added) => {

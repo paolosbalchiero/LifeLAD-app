@@ -1,5 +1,5 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
-import { orderStory, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine } from '../core/index.js';
+import { orderStory, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { searchBox, results, contactPage, listSheetHtml } from './missions.js';
 import { missionsHero, missionsStick, missionsPage, placeRoads, forgetRoads, playNews } from './roads.js';
@@ -68,6 +68,10 @@ let viewDay = null;
 // Brief del mattino: quale elenco è aperto; tolto e prima volta visto restano su questo dispositivo.
 let briefOpen = null, askStory = null; // askStory: la storyline aperta in "Missione di oggi" ('' = chiusa)
 const BRIEF_KEY = 'lifelad.brief';
+// "Non adesso" sugli impegni finiti: solo su questo dispositivo e solo per oggi, l'impegno resta fuori posto (regole §10).
+const ASKED_KEY = 'lifelad.askedEv';
+const askedNo = day => { let x = null; try { x = JSON.parse(localStorage.getItem(ASKED_KEY)); } catch {} return x?.day === day ? x.no || [] : []; };
+const askedAdd = (day, id) => localStorage.setItem(ASKED_KEY, JSON.stringify({ day, no: [...new Set([...askedNo(day), id])] }));
 const briefMine = day => { let x = null; try { x = JSON.parse(localStorage.getItem(BRIEF_KEY)); } catch {} return x?.day === day ? x : { day }; };
 const briefNow = (state, day, nowMs) => {
   const mine = briefMine(day), b = briefView(state, nowMs, { hidden: mine.shut ? day : null, seenAt: mine.seen });
@@ -343,7 +347,13 @@ const paint = () => {
   setThought('thinkSlot', dayV ? '' : thought, backOnTrack);
   setThought('sideThink', thought, backOnTrack);
   // Aperta da sola sul prossimo impegno; chiusa resta chiusa finché il prossimo impegno è lo stesso.
-  if (!dayV) { const nx = nextOnLine(today.line); if (lineSel === null && nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true }; }
+  // Aperta da sola: prima l'impegno finito e non segnato ("l'hai fatto?", Pol 25/12), poi il prossimo impegno.
+  // Chiusa resta chiusa finché è lo stesso; con "No" l'impegno non lo chiede più oggi (resta fuori posto).
+  if (!dayV && lineSel === null) {
+    const over = endedOnLine(today.line, askedNo(today.day));
+    const nx = over && over.id !== lineSkip ? over : nextOnLine(today.line);
+    if (nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true };
+  }
   $('lineSlot').innerHTML = tab === 'today' ? dayLine(dayV?.line ?? today.line, missions, dayV?.day ?? today.day, lineSel, { sunOpen }) : '';
   // Tono dell'ora tolto (Pol, 24/12): al suo posto l'arco delle ore di luce.
   const nowM = today.now ? missions[today.now.id] : null;
@@ -358,7 +368,7 @@ const paint = () => {
     const nightTop = feel + (mine.watch || (nightMissing(mine) && new Date(now).getHours() >= 8) ? nightRow(today.day, mine) : '');
     const brief = briefNow({ ...snapshot(), days }, today.day, now);
     const ask = storyAsk(snapshot(), now);
-    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${nightTop}${waitStrips(waits, missions, now)}${brief ? briefCard(brief, missions, briefOpen, ask ? askBox(ask, missions, askStory) : '') : ask ? askBox(ask, missions, askStory ?? '', true) : ''}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}</div>
+    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${nightTop}${waitStrips(waits, missions, now)}${brief ? briefCard(brief, missions, briefOpen, ask ? askBox(ask, missions, askStory) : '') : ask ? askBox(ask, missions, askStory ?? '', true, store.all('game').names?.stories ?? {}) : ''}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}</div>
     <div class="colday">${today.picks.length ? thenSection(today.must, missions, { title: t('mustDo'), day: today.day }) + thenSection(today.picks.filter(id => id !== today.now?.id).map(id => ({ id, why: id === today.star ? { kind: 'follow', story: missions[id].story } : null })), missions, { title: t('picked'), n: today.picks.length, hours: true }) : thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
@@ -1992,6 +2002,8 @@ root.addEventListener('click', e => {
   else if (act === 'habAll') { habAll = !habAll; paint(); }
   else if (act === 'idkOpen') openIdk();
   else if (act === 'openMe') jumpMe(el);
+  else if (act === 'evDone') { const id = el.dataset.id; lineSel = null; lineSkip = id; doClose(id); }
+  else if (act === 'evNot') { const id = el.dataset.id; askedAdd(current?.day || todayIso(), id); lineSel = null; lineSkip = id; paint(); }
   else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; if (!lineSel && k === 'e') lineSkip = id; paint(); }
   else if (act === 'sunToggle') { sunOpen = !sunOpen; document.querySelector('.dsx')?.classList.toggle('open', sunOpen); el.setAttribute('aria-expanded', String(sunOpen)); }
   else if (act === 'dayNow') showDay(null);

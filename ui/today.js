@@ -1,5 +1,5 @@
 // Home "Oggi" (docs/design.md, tavola 4, alternativa D): solo disegno, nessuna scrittura.
-import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, calendarDay, minuteOfDay, nextOnLine } from '../core/index.js';
+import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, calendarDay, minuteOfDay, nextOnLine, isBlocked } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 
@@ -183,11 +183,16 @@ const bubble = (line, missions, day, sel) => {
   if (sel.k === 'e') {
     const e = [...line.passedEvents, ...line.events].find(x => x.id === sel.id); const m = e && missions[e.id];
     if (!m) return '';
-    const state = e.done ? t('o2.done') : line.nowMin >= e.start && line.nowMin < e.end ? t('o3.now') : line.nowMin < e.start ? inH(line.nowMin, e.start) : t('o3.passed');
+    // Finito e non segnato: la nuvoletta chiede "l'hai fatto?" (Pol, 25/12), così non devi ricordartene tu.
+    const over = !line.rel && !e.done && line.nowMin >= e.end && !isBlocked(m, missions, Date.now());
+    const state = e.done ? t('o2.done') : over ? t('o3.didIt') : line.nowMin >= e.start && line.nowMin < e.end ? t('o3.now') : line.nowMin < e.start ? inH(line.nowMin, e.start) : t('o3.passed');
     const where = m.place || '';
     // Le cose da fare dentro quell'impegno (stesse ore) stanno nella sua nuvoletta.
     const inside = line.events.filter(x => x.id !== e.id && !x.done && x.start >= e.start && x.end <= e.end && x.end - x.start < e.end - e.start);
-    return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((e.start + e.end) / 2))} role="status"><span class="mono">${hm24(e.start)}–${hm24(e.end)}${line.rel > 0 ? '' : ` · ${esc(state)}`}</span><b data-act="open" data-id="${esc(m.id)}">${esc(bareTitle(m.title))}</b>${where ? `<span class="mono">${glyph.pin}${esc(where)}</span>` : ''}${inside.map(x => `<button class="dbrow fam-${FAMILY[missionContact(missions[x.id])]}" data-act="open" data-id="${esc(x.id)}"><span class="lnbar o"></span><span>${esc(missions[x.id].title)}</span><span class="mono">${hm24(x.start)}</span></button>`).join('')}<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button></div>`;
+    const acts = over
+      ? `<div class="dbans"><button class="dbo yes" data-act="evDone" data-id="${esc(m.id)}">${glyph.check}${t('o3.didYes')}</button><button class="dbo" data-act="evNot" data-id="${esc(m.id)}">${t('o3.didNo')}</button></div>`
+      : `<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button>`;
+    return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((e.start + e.end) / 2))} role="status"><span class="mono">${hm24(e.start)}–${hm24(e.end)}${line.rel > 0 ? '' : ` · ${esc(state)}`}</span><b data-act="open" data-id="${esc(m.id)}">${esc(bareTitle(m.title))}</b>${where ? `<span class="mono">${glyph.pin}${esc(where)}</span>` : ''}${inside.map(x => `<button class="dbrow fam-${FAMILY[missionContact(missions[x.id])]}" data-act="open" data-id="${esc(x.id)}"><span class="lnbar o"></span><span>${esc(missions[x.id].title)}</span><span class="mono">${hm24(x.start)}</span></button>`).join('')}${acts}</div>`;
   }
   if (sel.k === 't') {
     const k = line.ticks[Number(sel.id)]; const m = k?.id && missions[k.id];
