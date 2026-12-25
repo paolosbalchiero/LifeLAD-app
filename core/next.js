@@ -86,7 +86,7 @@ export const reachable = (m, nowMin) => {
   const when = needNow(m)?.when;
   return !['people', 'office'].includes(when) || inWindow(nowMin, ...windowOf(when));
 };
-// Fuori orario: quelle che si potrebbero fare, ma non a quest'ora. Hanno una sezione loro in Missioni, che c'è solo se serve.
+// Fuori orario: quelle che si potrebbero fare, ma non a quest'ora. In Missioni hanno il loro filtro nella lente, che c'è solo se serve.
 export const offHours = (m, nowMs) => {
   if (!m || m.type === 'evento') return false;
   const need = needNow(m);

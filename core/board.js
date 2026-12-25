@@ -20,7 +20,8 @@ const context = (state, nowMs) => {
   return { day, missions, w, blocked, priority, open: m => !isDone(m, day) };
 };
 
-export const storylines = (state, nowMs) => {
+// Tutte, anche quelle finite (senza più niente da fare).
+export const allStorylines = (state, nowMs) => {
   const cx = context(state, nowMs);
   const groups = {};
   // Le missioni tolte ("non serve più") non contano: né tra le fatte, né nel totale, né per dire che si muove.
@@ -41,8 +42,9 @@ export const storylines = (state, nowMs) => {
       wanted: open.filter(m => cx.w.has(m.id)).length,
       left: done && open.length <= NEAR_END ? open.length : 0
     };
-  }).filter(s => s.open);
+  });
 };
+export const storylines = (state, nowMs) => allStorylines(state, nowMs).filter(s => s.open);
 
 // Tessera della storyline in Oggi (grill-me del 24/12): prima quelle seguite (core/follow.js), poi quelle in movimento, poi le altre.
 export const STORY_PICKS = 6;

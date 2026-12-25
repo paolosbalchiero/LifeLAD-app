@@ -1,7 +1,9 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
 import { orderStory, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
-import { offHoursSection, missionsTop, missionsHead, searchBox, results, contactPage, listSheetHtml } from './missions.js';
+import { searchBox, results, contactPage, listSheetHtml } from './missions.js';
+import { missionsHero, missionsStick, missionsPage, placeRoads, forgetRoads, playNews } from './roads.js';
+import { roadsBoard, roadsNews, roadsSeen } from '../core/index.js';
 import { agendaPage, moveHtml } from './agenda.js';
 import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, milanRides, streetHeat, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
@@ -90,7 +92,8 @@ let tab = 'today';
 let query = '';
 let filters = {};
 let resLimit = 30;
-let stillOpen = false;
+let stillOpen = false; // le storyline mai partite, dietro il + dell'alveare
+let roadOpen = null, lensOpen = false, looseAll = new Set(); // Missioni: pannello aperto, ricerca, colonne intere
 let showClosed = false;
 let openStories = new Set();
 let monthOff = 0;
@@ -381,11 +384,13 @@ const paint = () => {
 
 const rowCtx = today => ({ day: today.day, missions: store.all('missions'), nowMs: Date.now(), wanted: new Set(today.wanted.missions), openStories, network: store.all('network') });
 
+const offNow = () => offHoursList(store.all('missions'), current.day, Date.now());
 const paintResults = () => {
   const out = document.getElementById('mres');
   if (!out || !current) return;
-  const asked = !!(query.trim() || filters.blocked || filters.repeat || filters.done || filters.ctx);
-  const ids = asked ? findMissions(snapshot(), Date.now(), { q: query, ...filters }) : [];
+  const asked = lensOpen && !!(query.trim() || filters.blocked || filters.repeat || filters.done || filters.ctx || filters.off);
+  let ids = asked ? filters.off && !query.trim() && !filters.blocked && !filters.repeat && !filters.done && !filters.ctx ? offNow() : findMissions(snapshot(), Date.now(), { q: query, ...filters }) : [];
+  if (asked && filters.off) { const off = new Set(offNow()); ids = ids.filter(id => off.has(id)); }
   out.innerHTML = results(ids, rowCtx(current), { limit: resLimit, asked });
   document.getElementById('mtop').hidden = asked;
 };
@@ -393,24 +398,58 @@ const paintResults = () => {
 const paintSearch = () => {
   const box = document.getElementById('msearch');
   if (!box) return;
-  box.innerHTML = searchBox(missionsBoard(snapshot(), Date.now()), filters);
+  box.hidden = !lensOpen;
+  if (!lensOpen) { box.innerHTML = ''; return; }
+  box.innerHTML = searchBox(missionsBoard(snapshot(), Date.now()), { ...filters, offN: offNow().length });
   const q = document.getElementById('q');
   q.value = query;
   q.addEventListener('input', () => { query = q.value; resLimit = 30; paintResults(); });
 };
 
+// Missioni (grill-me del 25/12): strade, alveare, sciolte, contatti. Quello che non cambia non si ridisegna,
+// così una strada che scorre sotto il dito non torna indietro.
+const ROADS_KEY = 'lifelad.roads';
+const setHtml = (el, html) => { if (el.shown === html) return false; el.shown = html; el.innerHTML = html; return true; };
 const paintMissions = today => {
   const body = document.getElementById('body');
   if (body.dataset.k !== '*') {
     body.dataset.k = '*';
-    body.innerHTML = '<div id="mhd" class="mhead"></div><div id="msearch"></div><div id="mres" class="blk res"></div><div id="mtop"></div>';
+    body.innerHTML = '<div id="mhd" class="mhero"></div><div id="mstick" class="mstick"></div><div id="msearch"></div><div id="mres" class="blk res"></div><div id="mtop"></div>';
     paintSearch();
   }
-  const st = snapshot(), now = Date.now();
-  const ctx = rowCtx(today);
-  document.getElementById('mhd').innerHTML = missionsHead(missionsBoard(st, now));
-  document.getElementById('mtop').innerHTML = missionsTop(missionsBoard(st, now), ctx, { stillOpen, lead: settleBox(toSettle(st), st.missions) }) + offHoursSection(offHoursList(st.missions, today.day, now), ctx) + peopleSection(peopleGroups({ missions: st.missions, network: store.all('network') }, today.day), peopleList({ missions: st.missions, network: store.all('network') }, today.day), { open: pplOpen, allOpen: peopleAll });
+  const st = snapshot(), now = Date.now(), top = document.getElementById('mtop');
+  const b = roadsBoard(st, now, today.ranked.map(r => r.id));
+  const ctx = { missions: st.missions, nowMs: now, picks: new Set(picksOf(st.game, today.day)), names: st.game.names?.stories || {} };
+  setHtml(document.getElementById('mhd'), missionsHero({ lensOpen }));
+  setHtml(document.getElementById('mstick'), missionsStick(b));
+  if (setHtml(top, missionsPage(b, missionsBoard(st, now).contacts, ctx, { open: roadOpen, more: stillOpen, looseAll, lead: settleBox(toSettle(st), st.missions) }))) placeRoads(top);
   paintResults();
+  stickMissions();
+  // Cosa è cambiato dall'ultima volta che l'hai guardata: si vede solo se niente la copre.
+  if (document.visibilityState !== 'visible' || openId || placeOpen || meShown() || lensOpen) return;
+  let seen = null;
+  try { seen = JSON.parse(localStorage.getItem(ROADS_KEY)); } catch {}
+  const news = roadsNews(b.roads, seen, st.missions), next = JSON.stringify(roadsSeen(b.roads));
+  if (next === JSON.stringify(seen)) return;
+  localStorage.setItem(ROADS_KEY, next);
+  if (!Object.keys(news).length || !motionOk()) return;
+  for (const n of Object.keys(news)) if (news[n].walk) forgetRoads(n);
+  placeRoads(top);
+  playNews(top, news);
+};
+// La testata sottile compare quando quella grande è uscita dallo schermo.
+const stickMissions = () => {
+  const bar = document.getElementById('mstick'), hd = document.getElementById('mhd');
+  if (bar && hd) { const on = tab === 'missions' && hd.getBoundingClientRect().bottom < 0; bar.classList.toggle('mson', on); bar.inert = !on; }
+};
+addEventListener('scroll', stickMissions, { passive: true });
+const setLens = on => {
+  lensOpen = on;
+  if (!on) { query = ''; filters = {}; }
+  resLimit = 30;
+  paintSearch();
+  paint();
+  if (on) { window.scrollTo({ top: 0 }); document.getElementById('q')?.focus(); }
 };
 
 // Agenda (tavola 9): selettore Agenda | Calendario; il giorno del calendario si apre sotto il mese.
@@ -1186,6 +1225,11 @@ const goTab = next => {
   enterPage(next);
 };
 
+// Le persone stanno dentro il contatto Persone: prima la cerchia, poi i gruppi.
+const personeTop = () => {
+  const st = { missions: store.all('missions'), network: store.all('network') }, list = peopleList(st, current.day);
+  return circleSection(list) + peopleSection(peopleGroups(st, current.day), list, { open: pplOpen, allOpen: peopleAll });
+};
 const openContact = (c, from = null) => {
   if (topCard()?.id !== c) { showClosed = false; openStories = new Set(); }
   openCard({ k: 'k', id: c }, from);
@@ -1221,7 +1265,7 @@ const cardHtml = c => {
     const st = snapshot();
     return sheetHtml({ m, v: missionView(st, c.id, Date.now()), missions, places: st.places, timer: st.game.timer?.active ? st.game.timer : null, tab: sheetTab, splitUrl: claudeUrl(t('sheet.splitQ', { v: m.title, id: m.id })) });
   }
-  if (c.k === 'k') return FAMILY[c.id] ? listSheetHtml(t(`contact.${c.id}`), contactPage(contactBoard(snapshot(), c.id, Date.now()), rowCtx(current), { showClosed, family: FAMILY[c.id], top: c.id === 'persone' ? circleSection(peopleList({ missions: snapshot().missions, network: store.all('network') }, current.day)) : '' })) : null;
+  if (c.k === 'k') return FAMILY[c.id] ? listSheetHtml(t(`contact.${c.id}`), contactPage(contactBoard(snapshot(), c.id, Date.now()), rowCtx(current), { showClosed, family: FAMILY[c.id], top: c.id === 'persone' ? personeTop() : '' })) : null;
   if (c.k === 'x') return listSheetHtml(t(`ctx.${c.id}`), `<h2 class="stitle">${esc(t(`ctx.${c.id}`))}</h2><section class="blk">${results(findMissions(snapshot(), Date.now(), { q: '', ctx: c.id }), rowCtx(current), { limit: 999, asked: true })}</section>`);
   if (c.k === 'c') {
     const it = catalog.find(x => x.id === c.id);
@@ -1513,7 +1557,7 @@ setInterval(() => {
   setTimeout(() => svg.classList.remove(anim), 2200);
 }, 20000);
 
-let pplOpen = null; // gruppo di persone aperto in Missioni
+let pplOpen = null; // gruppo di persone aperto nel contatto Persone
 // Persone: dal nome (con gli alias) o dalla chiave della scheda.
 const openPerson = (name, key) => openPlace('u', key || peopleIndex(store.all('network'), store.all('missions')).resolve(name));
 
@@ -2055,14 +2099,18 @@ root.addEventListener('click', e => {
   else if (act === 'moreOut') { outAll = true; paint(); }
   else if (act === 'morePlace') { topCard().all = true; paintSheet(); }
   else if (act === 'person') openPerson(el.dataset.p, el.dataset.k);
-  else if (act === 'toSec') document.getElementById(`sec-${el.dataset.sec}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  else if (act === 'road') { roadOpen = roadOpen === el.dataset.s ? null : el.dataset.s; paint(); }
+  else if (act === 'toRoad') { const c = [...document.querySelectorAll('.roadc')].find(x => x.dataset.road === el.dataset.s); if (c) window.scrollTo({ top: c.getBoundingClientRect().top + scrollY - 84, behavior: motionOk() ? 'smooth' : 'auto' }); }
+  else if (act === 'lens') setLens(!lensOpen);
+  else if (act === 'looseAll') { const i = Number(el.dataset.i); if (!looseAll.delete(i)) looseAll.add(i); paint(); }
+  else if (act === 'pickGo') doPick(el.dataset.id);
   else if (act === 'placeCard') openPlace('p', el.dataset.id);
   else if (act === 'morePerson') { topCard().all = true; paintSheet(); }
   else if (act === 'pplGroup') { pplOpen = pplOpen === el.dataset.k ? null : el.dataset.k; paint(); }
   else if (act === 'morePeople') { peopleAll = true; paint(); }
   else if (act === 'filter') { filters[el.dataset.f] = !filters[el.dataset.f]; resLimit = 30; paintSearch(); paintResults(); }
   else if (act === 'moreRes') { resLimit += 50; paintResults(); }
-  else if (act === 'moreStill') { stillOpen = true; paint(); }
+  else if (act === 'moreStill') { stillOpen = !stillOpen; paint(); }
   else if (act === 'moreStory') { openStories.add(el.dataset.s); paint(); }
   else if (act === 'showClosed') { showClosed = !showClosed; paint(); }
   else if (act === 'cardBack') backCard();
@@ -2081,6 +2129,7 @@ root.addEventListener('click', e => {
     localStorage.removeItem(PIN_KEY);
     localStorage.removeItem(MAPSHOW_KEY);
     localStorage.removeItem(NAV_KEY);
+    localStorage.removeItem(ROADS_KEY);
     freshNav();
     mapShow = { ...MAP0 };
     plus = null;
@@ -2139,10 +2188,12 @@ const refreshAll = async () => {
 // Trascina giù per aggiornare: solo nella home, in cima alla pagina, con niente di aperto e fuori dalla mappa.
 // Righe trascinabili (grill-me del 24/12): caselle a sinistra, a destra in oggi.
 const SWHINT_KEY = 'lifelad.swHint';
+const rowActions = row => swipeActions(store.all('missions')[row.dataset.id], { missions: store.all('missions'), day: gameDay(Date.now()), nowMs: Date.now(), past: row.matches('.arow.done'), picks: picksOf(store.all('game'), gameDay(Date.now())) });
 swipe = createSwipe({
   root,
   canSwipe: row => view === 'home' && (!row.closest('.veil, .msheet') || !!row.closest('.csheet')) && !openId && !plus && !askQueue.length,
-  actionsFor: row => swipeActions(store.all('missions')[row.dataset.id], { missions: store.all('missions'), day: gameDay(Date.now()), nowMs: Date.now(), past: row.matches('.arow.done'), picks: picksOf(store.all('game'), gameDay(Date.now())) }),
+  // Le sciolte stanno in colonne strette: solo a destra, in oggi.
+  actionsFor: row => { const a = rowActions(row); return row.matches('.lcard') ? { ...a, left: [], full: null } : a; },
   optionsFor: moveOptions,
   label: n => t(n === 'close' ? 'done' : n === 'move' ? 'ag.move' : n === 'reopen' ? 'sheet.reopen' : n === 'pickin' ? 'queued' : n === 'unpick' ? 'unqueued' : 'more'),
   onIdle: () => { if (paintLater) { paintLater = false; setTimeout(paint, 260); } },
@@ -2201,21 +2252,21 @@ addEventListener('keydown', e => {
 const freshNav = () => {
   meCard = trSel = null; wipOpen = false;
   trails = emptyTrails(); pageY = {}; under = {}; meOf = null; mapAt = null; mapSel = null; viewDay = null; sheetScrollY = null;
-  detail = null; offOpen = false; idk.sheet = false; query = ''; filters = {}; agFirst = true; pplOpen = null; stillOpen = false; tab = 'today';
+  detail = null; offOpen = false; idk.sheet = false; query = ''; filters = {}; agFirst = true; pplOpen = null; stillOpen = false; roadOpen = null; lensOpen = false; looseAll = new Set(); forgetRoads(); tab = 'today';
   syncTop();
 };
 const saveNav = () => {
   if (view !== 'home' || !store) return;
   const c = topCard();
   if (c) c.y = document.querySelector('#sheetSlot .msheet')?.scrollTop || 0;
-  localStorage.setItem(NAV_KEY, packNav({ tab, meOf, viewDay, trails, open: { pplOpen, stillOpen }, y: { ...pageY, [tab]: sheetScrollY ?? window.scrollY } }, Date.now()));
+  localStorage.setItem(NAV_KEY, packNav({ tab, meOf, viewDay, trails, open: { pplOpen, stillOpen, roadOpen }, y: { ...pageY, [tab]: sheetScrollY ?? window.scrollY } }, Date.now()));
 };
 const bootNav = () => {
   const n = readNav(localStorage.getItem(NAV_KEY), Date.now());
   if (!n || !config) return;
   ({ trails, meOf, viewDay } = n);
   pageY = n.y;
-  pplOpen = n.open.pplOpen || null; stillOpen = !!n.open.stillOpen;
+  pplOpen = n.open.pplOpen || null; stillOpen = !!n.open.stillOpen; roadOpen = n.open.roadOpen || null;
   tab = n.tab;
   if (meShown() && !history.state) history.pushState({ me: 1 }, '');
   if (pageY.agenda != null) agFirst = false;

@@ -37,3 +37,4 @@ export * from './trail.js';
 export * from './workouts.js';
 export * from './trend.js';
 export * from './follow.js';
+export * from './roads.js';
