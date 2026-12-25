@@ -1,6 +1,6 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
 import { orderStory, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine } from '../core/index.js';
-import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
+import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { offHoursSection, missionsTop, missionsHead, searchBox, results, contactPage, listSheetHtml } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
 import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
@@ -13,14 +13,15 @@ import { createMapView } from './mapview.js';
 import { createMapSheet } from './mapsheet.js';
 import { emptyTrails, pushCard, packNav, readNav, TRAIL_MS, onlyTransit } from '../core/index.js';
 import { prepTransit, pickKind, inMilan, unproject, isDone } from '../core/index.js';
-import { trophySheet, streakSheet, nightsSheet, quartersSheet, watchPick, energyHex, quarterName, NIGHT_FROM, NIGHT_TO, nightPos } from './detail.js';
+import { trophySheet, streakSheet, nightsSheet, quartersSheet, watchPick, quarterName, NIGHT_FROM, NIGHT_TO, nightPos } from './detail.js';
 import { trophyView, monthView, dayLog, nightsView, parseHealth, mergeHealth, chooseNight, saveNight, saveEnergy, quarterDone, quarterMission, newQuarterMission, picksOf } from '../core/index.js';
-import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep, LAD_TO_OLD } from '../core/index.js';
+import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { briefCard, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
-import { streakInfo, seasonView, howAmI, needsCheckin, saveCheckin, diary, trophies, editEntry, sleepHours, sleepTarget, minToHm } from '../core/index.js';
-import { characterPage, checkinCard, entrySheet } from './character.js';
+import { streakInfo, seasonView, trophies, editEntry, minToHm, trend, yearTrend, creditWorkout, saveMood, skipNight, nightMissing } from '../core/index.js';
+import { characterPage, entrySheet } from './character.js';
+import { feelRow } from './trend.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { APP_VERSION } from './version.js';
@@ -32,7 +33,7 @@ import { storyPicks, chooseWeekStory } from '../core/index.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
 import { navIcon } from './today.js';
-import { nowCard, daySection, queueSection, contactTiles, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection, motoHtml } from './today.js';
+import { nowCard, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection, motoHtml } from './today.js';
 import { createDaySwipe } from './dayswipe.js';
 import { daySummary, dayBody } from './agenda.js';
 import { dayView, dayBounds, dayLineOf, threadNext, flattenLog, briefView } from '../core/index.js';
@@ -130,8 +131,8 @@ let prevStars = null;
 let fixingDay = null;
 // Personaggio, check-in, correzioni
 let prevTab = 'today';
-let ck = null;
-let ckForce = false;
+let feelOpen = null; // il giorno in cui hai appena segnato l'energia: resta l'umore finché l'app è aperta
+let trBig = 'sleep', trYear = false, trophyOpen = false;
 let entryOpen = null;
 let popped = null;
 let idk = { sheet: false, energy: 0, ids: [], seen: [], left: 0, sos: [], moves: [] };
@@ -331,14 +332,12 @@ const paint = () => {
     const now = Date.now();
     const waits = waitingList(missions, today.day, now);
     const days = store.all('days');
-    // Check-in (review del 24/12): solo dopo le 8, in una riga sotto Adesso che si apre toccandola.
-    const showCk = (needsCheckin(days, today.day) && new Date(now).getHours() >= 8) || ckForce;
-    const askNight = days[today.day]?.watch;
-    if (showCk && !ck) { const tg = sleepTarget(store.all('char').me); ck = { bed: minToHm(tg.bed), wake: null, energy: null, mood: null, more: false }; }
-    const ckHtml = !showCk ? '' : (ck.open || ckForce) ? checkinCard(ck, { sleepH: sleepHours(ck.bed, ck.wake), watch: false }) : '';
-    const nightTop = askNight || (showCk && !ckHtml) ? nightRow(today.day, days[today.day] || {}) : '';
+    // La notte la mette il Watch: la riga c'è solo dopo le 8, se manca o se c'è da scegliere. Energia e umore a qualsiasi ora.
+    const mine = days[today.day] || {};
+    const feel = mine.energy == null || (mine.mood == null && feelOpen === today.day) ? feelRow(today.day, mine) : '';
+    const nightTop = feel + (mine.watch || (nightMissing(mine) && new Date(now).getHours() >= 8) ? nightRow(today.day, mine) : '');
     const brief = briefNow({ ...snapshot(), days }, today.day, now);
-    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${nightTop}${waitStrips(waits, missions, now)}${brief ? briefCard(brief, missions, briefOpen) : ''}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}${ckHtml}</div>
+    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${nightTop}${waitStrips(waits, missions, now)}${brief ? briefCard(brief, missions, briefOpen) : ''}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}</div>
     <div class="colday">${today.picks.length ? thenSection(today.must, missions, { title: t('mustDo'), day: today.day }) + thenSection(today.picks.filter(id => id !== today.now?.id).map(id => ({ id })), missions, { title: t('picked'), n: today.picks.length, hours: true }) : thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
@@ -398,10 +397,12 @@ const paintMissions = today => {
 
 // Agenda (tavola 9): selettore Agenda | Calendario; il giorno del calendario si apre sotto il mese.
 // Agenda nuova (review del 24/12): giorni che scorrono, si apre su oggi.
-let logDay = null, agJumpTo = null, agFirst = true;
+// Da un giorno dell'andamento si torna indietro fin lì: l'elenco si allunga quanto serve.
+let logDay = null, agJumpTo = null, agFirst = true, agBack = 7;
 const paintAgenda = today => {
-  const st = snapshot(), now = Date.now();
-  const a = agendaDays(st, now, { back: 7, ahead: 21 });
+  const st = { ...snapshot(), days: store.all('days') }, now = Date.now();
+  if (agJumpTo) agBack = Math.min(372, Math.max(7, Math.round((Date.parse(today.day) - Date.parse(agJumpTo)) / 864e5) + 3));
+  const a = agendaDays(st, now, { back: agBack, ahead: 21 });
   const body = document.getElementById('body');
   body.innerHTML = agendaPage(a, { missions: store.all('missions'), wanted: new Set(today.wanted.missions), logDay });
   paintMove();
@@ -813,8 +814,6 @@ root.addEventListener('change', e => {
   if (el.dataset.f === 'newStep') document.querySelector('.padd .pinp')?.focus();
 });
 root.addEventListener('change', e => {
-  const f = e.target.dataset?.ck;
-  if (f && ck && e.target.value) { ck[f] = e.target.value; paint(); }
 });
 root.addEventListener('keydown', e => {
   if (!plus || e.key !== 'Enter') return;
@@ -875,14 +874,12 @@ const doHabit = hid => {
   showToast(r.summary.full && !r.summary.xp ? t('o.habitFull') : t('o.habitDone', { xp: r.summary.xp, v: r.summary.label }), r.undo);
 };
 
-// La notte in cima a Oggi alla prima apertura (Pol, 24/12): prima "Richiedi dati sonno", poi gli orari arrivati e l'energia.
-// La freccia apre il check-in a mano; se Watch e Pol sono molto diversi si sceglie qui.
+// La notte in cima a Oggi (Pol, 24/12): "Richiedi dati sonno" finché manca. La matita apre la notte da scrivere a mano; se Watch e Pol sono molto diversi si sceglie qui.
 const MOON = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>';
 const nightRow = (day, x) => {
   const skip = `<button class="ckx" data-act="ckSkip" aria-label="${t('me.ckSkip')}" title="${t('me.ckSkip')}">${glyph.close}</button>`;
   if (x.watch) return `<section class="ckin nrow"><div class="ckh"><b>${t('me.ckTitle')}</b></div>${watchPick(day, x.watch, x)}</section>`;
-  if (x.bed && x.wake) return `<section class="ckin nrow"><div class="ckh"><button class="ckopen" data-act="det" data-k="nights" data-id="${day}">${MOON}<b>${x.bed} → ${x.wake}</b></button>${skip}</div>${energyHex(day, x.energy)}</section>`;
-  return `<section class="ckin ckrow"><button class="ckopen" data-act="healthAsk">${MOON}<b>${t(health?.busy ? 'checking' : 'dt.ask')}</b></button><button class="ckx ckhand" data-act="ckExpand" aria-label="${t('me.ckTitle')}">${glyph.pen}</button>${skip}</section>`;
+  return `<section class="ckin ckrow"><button class="ckopen" data-act="healthAsk">${MOON}<b>${t(health?.busy ? 'checking' : 'dt.ask')}</b></button><button class="ckx ckhand" data-act="det" data-k="nights" data-id="${day}" aria-label="${t('me.ckTitle')}">${glyph.pen}</button>${skip}</section>`;
 };
 
 // ---------- Salute ----------
@@ -897,11 +894,23 @@ const pullHealth = async () => {
     const last = names.at(-1);
     if (!last || last === localStorage.getItem(HEALTH_KEY) || h !== health) return false;
     const { text } = await h.github.getFile(last);
-    const writes = mergeHealth(store.all('days'), parseHealth(text), todayIso());
+    const parsed = parseHealth(text), writes = mergeHealth(store.all('days'), parsed, todayIso());
     applyWrites(writes);
+    creditWorkouts(Object.keys(parsed));
     localStorage.setItem(HEALTH_KEY, last);
     return true;
   } catch { return false; } // cartella non ancora creata, o senza rete: si riprova alla prossima apertura
+};
+// Gli allenamenti arrivati dal Watch che contano chiudono la missione da soli (Pol, 25/12).
+const creditWorkouts = list => {
+  let xp = 0;
+  for (let i = 0; i < 20; i++) {
+    const r = creditWorkout({ ...snapshot(), days: store.all('days') }, list, Date.now());
+    if (!r) break;
+    applyWrites(r.writes);
+    xp += r.close?.summary.xp || 0;
+  }
+  if (xp) showToast(`${t('tr.train')} +${xp} XP`);
 };
 const askHealth = () => {
   localStorage.setItem(HEALTH_ASK, String(Date.now()));
@@ -935,7 +944,7 @@ const paintDetail = (slide = 0) => {
   else if (detail.k === 'streak') {
     const s = streakInfo(st.log, day);
     html = streakSheet({ month: monthView(st.log, day, detail.ym || day.slice(0, 7)), current: s.current, best: s.best, sel: detail.day || null, detail: detail.day ? dayLog(st.log, detail.day) : null, missions: st.missions }, slide);
-  } else if (detail.k === 'nights') html = nightsSheet(nightsView(store.all('days'), day, store.all('char').me), detail.day || day);
+  } else if (detail.k === 'nights') html = nightsSheet(nightsView(store.all('days'), nightsTo(detail.day, day), store.all('char').me), detail.day || day);
   else {
     const m = detail.q && quarterMission(st.missions, detail.q) || null, ex = explored();
     const cur = detail.q || ex?.unexplored[0]?.n, mq = m || (cur && quarterMission(st.missions, cur));
@@ -971,7 +980,9 @@ const moveMonth = n => {
   detail.day = null;
   paintDetail(n);
 };
-const runDay = fn => { const r = fn({ days: store.all('days') }); if (r) { ck = null; applyWrites(r.writes); } };
+const runDay = fn => { const r = fn({ days: store.all('days') }); if (r) applyWrites(r.writes); };
+// Una notte vecchia si apre con le sue vicine, non con le ultime.
+const nightsTo = (d, day) => !d || d > addDays(day, -7) ? day : addDays(d, 3);
 // Scorrendo di lato sul mese si cambia mese.
 let calX = null;
 root.addEventListener('touchstart', e => { calX = e.target.closest('#detCal') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
@@ -1035,10 +1046,9 @@ const doQuarter = name => {
 const paintMe = today => {
   const st = { ...snapshot(), seasons: store.all('seasons'), days: store.all('days'), char: store.all('char') };
   document.getElementById('body').innerHTML = characterPage({
-    me: st.char.me, streak: streakInfo(st.log, today.day), season: seasonView(st, today.day), how: howAmI(st.days, today.day),
-    needCheckin: needsCheckin(st.days, today.day), diaryData: diary(st.log, today.day), contacts: today.contacts,
-    trophyList: trophies(st, today.day), ladState: today.lad, today: today.day,
-    circle: circleSection(peopleList({ missions: st.missions, network: store.all('network') }, today.day))
+    me: st.char.me, streak: streakInfo(st.log, today.day), season: seasonView(st, today.day), contacts: today.contacts,
+    trendData: trend(st, today.day), big: trBig, year: trYear ? yearTrend(st, today.day, trBig) : null,
+    trophyList: trophies(st, today.day), trophyOpen, ladState: today.lad
   });
 };
 // Cambiare pagina: quella che si lascia tiene schede, fogli e punto in cui era; quella che si apre li ritrova.
@@ -1106,13 +1116,11 @@ const saveEntry = (day, id) => {
   paint();
   if (r) showToast(t('me.fixed'), r.undo);
 };
-const doCheckin = skip => {
+const doSkipNight = () => {
   const day = current?.day || todayIso();
-  const r = runAction(s => saveCheckin(s, day, skip ? { skip: true } : ck));
-  ck = null;
-  ckForce = false;
+  const r = runAction(() => skipNight({ days: store.all('days') }, day));
   paint();
-  if (r) showToast(skip ? t('me.ckSkipped') : t('me.ckDone'), r.undo);
+  if (r) showToast(t('me.ckSkipped'), r.undo);
 };
 
 const goTab = next => {
@@ -1164,7 +1172,7 @@ const cardHtml = c => {
     const st = snapshot();
     return sheetHtml({ m, v: missionView(st, c.id, Date.now()), missions, places: st.places, timer: st.game.timer?.active ? st.game.timer : null, tab: sheetTab, splitUrl: claudeUrl(t('sheet.splitQ', { v: m.title, id: m.id })) });
   }
-  if (c.k === 'k') return FAMILY[c.id] ? listSheetHtml(t(`contact.${c.id}`), contactPage(contactBoard(snapshot(), c.id, Date.now()), rowCtx(current), { showClosed, family: FAMILY[c.id] })) : null;
+  if (c.k === 'k') return FAMILY[c.id] ? listSheetHtml(t(`contact.${c.id}`), contactPage(contactBoard(snapshot(), c.id, Date.now()), rowCtx(current), { showClosed, family: FAMILY[c.id], top: c.id === 'persone' ? circleSection(peopleList({ missions: snapshot().missions, network: store.all('network') }, current.day)) : '' })) : null;
   if (c.k === 'x') return listSheetHtml(t(`ctx.${c.id}`), `<h2 class="stitle">${esc(t(`ctx.${c.id}`))}</h2><section class="blk">${results(findMissions(snapshot(), Date.now(), { q: '', ctx: c.id }), rowCtx(current), { limit: 999, asked: true })}</section>`);
   if (c.k === 'c') {
     const it = catalog.find(x => x.id === c.id);
@@ -1419,13 +1427,7 @@ const tapTile = k => {
     refreshMeteo(true).then(ok => { meteoBusy = false; paint(); if (!ok) showToast(t('tl.meteoNo')); });
     return;
   }
-  if (k === 'bo' && d.sleepH == null) {
-    ckForce = true;
-    if (ck) ck.open = true;
-    paint();
-    document.querySelector('.ckin')?.scrollIntoView({ block: 'center', behavior: motionOk() ? 'smooth' : 'auto' });
-    return;
-  }
+  if (k === 'bo' && d.sleepH == null) { openDetail('nights', current.day); return; }
   if (k === 'sy' && !d.storyName) {
     if (!d.stories.length) { goTab('missions'); return; }
     tileStory = tileSeen = d.storyName = d.stories[0].name;
@@ -1911,13 +1913,12 @@ root.addEventListener('click', e => {
   else if (act === 'weekStory') doWeekStory(el.dataset.name);
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
   else if (act === 'meBack') leaveMe();
-  else if (act === 'diaryDay') { const d = el.dataset.day; agJumpTo = d; logDay = d; trails.agenda = []; goTab('agenda'); }
-  else if (act === 'ckExpand') { if (ck) ck.open = true; paint(); }
-  else if (act === 'ckOpen') { ckForce = true; ck = null; viewDay = null; trails.today = []; pageY.today = 0; if (meOf === 'today') meOf = null; if (tab === 'today') paint(); else { leavePage(); enterPage('today'); } }
-  else if (act === 'ckSet') { const f = el.dataset.f; ck[f] = ['energy', 'mood'].includes(f) ? Number(el.dataset.v) : el.dataset.v; paint(); }
-  else if (act === 'ckMore') { ck.more = true; paint(); }
-  else if (act === 'ckSave') doCheckin(false);
-  else if (act === 'ckSkip') doCheckin(true);
+  else if (act === 'diaryDay') { const d = el.dataset.day; agJumpTo = d; logDay = null; trails.agenda = []; goTab('agenda'); }
+  else if (act === 'ckSkip') doSkipNight();
+  else if (act === 'trBig') { trBig = el.dataset.k; paint(); }
+  else if (act === 'trSpan') { trYear = el.dataset.v === '1'; paint(); }
+  else if (act === 'trophies') { trophyOpen = !trophyOpen; paint(); }
+  else if (act === 'moodSet') runDay(s => saveMood(s, el.dataset.day, Number(el.dataset.m)));
   else if (act === 'entryEdit') { entryOpen = { day: el.dataset.day, id: el.dataset.e }; history.pushState({ entry: 1 }, ''); paintEntry(); }
   else if (act === 'entryShut') { entryOpen = null; document.getElementById('daySlot').innerHTML = ''; if (history.state?.entry) { skipPop = true; history.back(); } }
   else if (act === 'entrySave') { if (history.state?.entry) { skipPop = true; history.back(); } saveEntry(el.dataset.day, el.dataset.e); }
@@ -1931,7 +1932,7 @@ root.addEventListener('click', e => {
   else if (detail && act === 'detQ') { detail.q = el.dataset.q; paintDetail(); }
   else if (act === 'quarterGo') doQuarter(el.dataset.q);
   else if (act === 'nightWho') runDay(s => chooseNight(s, el.dataset.day, el.dataset.who));
-  else if (act === 'nightE') runDay(s => saveEnergy(s, el.dataset.day, Number(el.dataset.e)));
+  else if (act === 'nightE') { if (el.closest('.feel')) feelOpen = el.dataset.day; runDay(s => saveEnergy(s, el.dataset.day, Number(el.dataset.e))); }
   else if (act === 'healthAsk') askHealth();
   else if (act === 'idkShut') closeIdk();
   else if (act === 'idkE') { idkPick(Number(el.dataset.e)); if (idk.sheet) paintIdk(); else paint(); }

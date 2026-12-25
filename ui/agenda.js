@@ -1,9 +1,10 @@
 // Schermata Agenda rifatta (docs/design.md, grill-me del 21/12, tavola 9 con Saltati e scaduti B).
 // Selettore Agenda | Calendario. Solo disegno: le azioni le fa app.js.
-import { PHASES, phaseOf, FAMILY, missionContact, estimate, closeXp, entryContact, bareTitle, linkName } from '../core/index.js';
+import { PHASES, phaseOf, FAMILY, missionContact, estimate, closeXp, entryContact, bareTitle } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { esc, dm, HEX, tag } from './today.js';
+import { bodyLine, workoutRow } from './trend.js';
 
 const loc = () => (lang() === 'it' ? 'it-IT' : 'en-GB');
 const hm = ms => new Date(ms).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
@@ -51,12 +52,12 @@ const dayBlock = (d, ctx) => {
   const xpBox = d.entries.length ? `<button class="axp axpb mono" data-act="logDay" data-day="${d.day}" aria-expanded="${open}" aria-label="${esc(`${xpTxt} · ${t('ag.entries', { n: d.entries.length })}`)}">${xpTxt}${glyph.chev}</button>` : `<span class="axp mono">${xpTxt}</span>`;
   const head = `<div class="adh"><b${d.entries.length ? ` data-act="logDay" data-day="${d.day}"` : d.past ? '' : ` data-act="plusOpen" data-day="${d.day}"`}>${esc(dayName(d.day, ctx.today))}</b><span class="mono muted">${dm(d.day)}</span>${d.past || d.isToday ? xpBox : ''}</div>`;
   const minsLine = Object.entries(d.mins).map(([c, n]) => `<button class="chip pchip" data-act="contact" data-c="${c}">${icon(c, 'ic s13')}${n}′</button>`).join('');
-  return `<section class="aday2${d.isToday ? ' today' : ''}${d.past ? ' past' : ''}" id="ad-${d.day}">${head}
+  return `<section class="aday2${d.isToday ? ' today' : ''}${d.past ? ' past' : ''}" id="ad-${d.day}">${head}${d.past ? bodyLine(d.body) : ''}
     ${d.events.map(e => evRow(missions[e.id], e)).join('')}
     ${d.dues.map(id => dueRow(missions[id], wanted)).join('')}
     ${d.planned.map(x => planRow(missions[x.id], x)).join('')}
     ${d.late.map(id => lateRow2(missions[id])).join('')}
-    ${d.closed.map(x => doneRow(missions[x.id], x)).join('')}
+    ${d.closed.map(x => doneRow(missions[x.id], x)).join('')}${d.workouts.map(workoutRow).join('')}
     ${minsLine ? `<div class="chips">${minsLine}</div>` : ''}
     ${open ? `<div class="loglist">${d.entries.map(e => { const c = entryContact(e.contact); return `<div class="le fam-${FAMILY[c] ?? 'making'}"><span class="mono at">${hm(e.t)}</span><span class="dot"></span><span class="lt"><b>${esc(e.label || '')}</b><span class="mono muted">${esc(kindLabel(e))}</span></span><span class="mono lx">+${e.xp || 0}</span><span class="lebtn"><button class="unl" data-act="entryEdit" data-day="${d.day}" data-e="${esc(e.id)}">${t('me.fix')}</button><button class="unl" data-act="rmEntry" data-day="${d.day}" data-e="${esc(e.id)}">${t('undo')}</button></span></div>`; }).join('')}</div>` : ''}
     ${d.empty ? `<p class="mono muted aempty">${d.past ? '—' : t('ag.nothing')}</p>` : ''}
@@ -73,11 +74,11 @@ export const daySummary = v => {
 export const dayBody = (v, { missions, wanted }) => {
   const sec = (title, rows) => rows.length ? `<section class="thens"><div class="sech"><h3>${title}</h3></div>${rows.join('')}</section>` : '';
   const past = v.rel < 0;
-  return `<div class="dview"><div class="dvtop"><button class="dvnow" data-act="dayNow">${past ? '' : BACK}${t('ag.today')}${past ? glyph.chev : ''}</button></div>
+  return `<div class="dview"><div class="dvtop"><button class="dvnow" data-act="dayNow">${past ? '' : BACK}${t('ag.today')}${past ? glyph.chev : ''}</button></div>${past ? bodyLine(v.body) : ''}
     ${sec(t('dv.events'), v.events.map(e => evRow(missions[e.id], e)))}
     ${sec(t('dv.plan'), v.planned.map(x => planRow(missions[x.id], x)))}
     ${sec(t('dv.dues'), v.dues.map(id => dueRow(missions[id], wanted)))}
-    ${sec(t('dv.done'), v.closed.map(x => doneRow(missions[x.id], x)))}
+    ${sec(t('dv.done'), [...v.closed.map(x => doneRow(missions[x.id], x)), ...v.workouts.map(workoutRow)])}
     ${sec(t('dv.late'), v.late.map(id => lateRow2(missions[id])))}</div>`;
 };
 const BACK = `<span class="dvb">${glyph.chev}</span>`;

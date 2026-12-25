@@ -1,8 +1,10 @@
 // Dati di Salute (Pol, 24/12): il Comando rapido "LifeLAD Salute" scrive un file di testo nel repository privato
 // (dati/salute/), l'app legge l'ultimo e riempie `days`. Ogni file porta gli ultimi giorni, così i salti si recuperano.
-// Righe: S|valore|inizio|fine (sonno), P|passi|giorno, K|kcal attive|giorno, R|battiti a riposo|giorno.
+// Righe: S|valore|inizio|fine (sonno), P|passi|giorno, K|kcal attive|giorno, R|battiti a riposo|giorno,
+// W|tipo|inizio|fine (allenamento).
 import { addDays } from './dates.js';
 import { hmToMin, minToHm } from './character.js';
+import { workoutKind } from './workouts.js';
 
 const strip = ({ id, ...data }) => data;
 const stamp = s => { const m = String(s || '').trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{1,2})[:.](\d{2})/); return m ? { day: m[1], min: Date.parse(`${m[1]}T00:00:00Z`) / 60000 + Number(m[2]) * 60 + Number(m[3]) } : null; };
@@ -39,11 +41,13 @@ const blocks = list => {
 
 export const parseHealth = text => {
   const asleep = [], inBed = [], days = {};
+  let since = Infinity; // da quando il file ha dati
   const put = (d, k, v) => { if (v != null && v > 0) (days[d] ??= {})[k] = Math.round(v); };
   for (const line of String(text || '').split(/\r?\n/)) {
     const [k, v, s, e] = line.split('|');
     const a = stamp(s);
     if (!a) continue;
+    since = Math.min(since, a.min);
     if (k === 'S') {
       const b = stamp(e);
       if (!b || b.min <= a.min || AWAKE.test(v)) continue;
@@ -51,6 +55,7 @@ export const parseHealth = text => {
     } else if (k === 'P') put(a.day, 'steps', number(v));
     else if (k === 'K') { const n = number(v); put(a.day, 'activeKcal', n > 15000 ? n / 1000 : n); } // 512.345 erano decimali, non migliaia
     else if (k === 'R') put(a.day, 'restHR', number(v));
+    else if (k === 'W') { const b = stamp(e); if (b && b.min > a.min) ((days[a.day] ??= {}).workouts ??= []).push({ at: minToHm(a.min), k: workoutKind(v), min: b.min - a.min }); }
   }
   // La notte sta nel giorno del risveglio; se quel giorno ha più sonni vale il più lungo.
   const nights = {};
@@ -58,9 +63,9 @@ export const parseHealth = text => {
     const day = new Date(x.b * 60000).toISOString().slice(0, 10);
     if (!nights[day] || x.sum > nights[day].sum) nights[day] = x;
   }
-  // La prima notte del periodo può essere tagliata a metà: non si usa.
+  // La prima notte del periodo può essere tagliata a metà: si usa solo se il file ha dati di almeno due ore prima.
   const first = Object.keys(nights).sort()[0];
-  for (const [d, x] of Object.entries(nights)) if (d !== first || Object.keys(nights).length === 1) (days[d] ??= {}).night = { bed: minToHm(x.a), wake: minToHm(x.b), sleepH: hours(x.sum) };
+  for (const [d, x] of Object.entries(nights)) if (d !== first || Object.keys(nights).length === 1 || x.a - since >= GAP) (days[d] ??= {}).night = { bed: minToHm(x.a), wake: minToHm(x.b), sleepH: hours(x.sum) };
   return days;
 };
 
@@ -76,6 +81,12 @@ export const mergeHealth = (days, parsed, today) => {
     const prev = days?.[d] ? strip(days[d]) : {};
     const next = { ...prev };
     if (d < today) for (const k of ['steps', 'activeKcal', 'restHR']) if (x[k] != null && (k === 'restHR' || x[k] > (Number(prev[k]) || 0))) next[k] = x[k];
+    // Gli allenamenti si riconoscono dall'ora d'inizio: quelli già visti restano com'erano.
+    if (x.workouts) {
+      const had = new Map((prev.workouts || []).map(w => [w.at, w]));
+      for (const w of x.workouts) had.set(w.at, { ...had.get(w.at), ...w });
+      next.workouts = [...had.values()].sort((p, q) => p.at.localeCompare(q.at));
+    }
     if (x.night && prev.src !== 'me') {
       const mine = prev.bed || prev.wake || prev.sleepH != null;
       if (!mine || prev.src === 'watch' || similar(prev, x.night)) { Object.assign(next, x.night, { src: 'watch' }); delete next.watch; }
@@ -101,7 +112,11 @@ export const saveNight = (state, day, { bed, wake }) => saveDay(state, day, d =>
   Object.assign(d, { bed, wake, sleepH: hours(((w - b) % 1440 + 1440) % 1440), src: 'me' });
   delete d.watch;
 }, `Notte: ${day}`);
-export const saveEnergy = (state, day, energy) => saveDay(state, day, d => { d.energy = energy; if (d.bed) d.checkin = true; }, `Energia: ${day}`);
+export const saveEnergy = (state, day, energy) => saveDay(state, day, d => { d.energy = energy; }, `Energia: ${day}`);
+export const saveMood = (state, day, mood) => saveDay(state, day, d => { d.mood = mood; }, `Umore: ${day}`);
+export const skipNight = (state, day) => saveDay(state, day, d => { d.checkin = true; }, `Notte saltata: ${day}`);
+// La riga della notte in Oggi serve finché la notte manca e non l'hai saltata.
+export const nightMissing = x => !(x?.checkin || x?.bed || x?.sleepH != null);
 
 // Notti: le ultime n, la più recente in cima. Con `sleep.from` l'obiettivo si vede solo da quel giorno.
 export const nightsView = (days, day, me, n = 7) => {
@@ -109,6 +124,6 @@ export const nightsView = (days, day, me, n = 7) => {
   const abs = m => (m < 720 ? m + 1440 : m);
   return Array.from({ length: n }, (_, i) => addDays(day, -i)).map(d => {
     const x = days?.[d] || {}, on = !!from && d >= from;
-    return { day: d, bed: x.bed || null, wake: x.wake || null, sleepH: x.sleepH != null ? Number(x.sleepH) : null, energy: x.energy != null ? Number(x.energy) : null, watch: x.watch || null, late: on && x.bed ? abs(hmToMin(x.bed)) > abs(goal) : false, goal: on ? goal : null };
+    return { day: d, bed: x.bed || null, wake: x.wake || null, sleepH: x.sleepH != null ? Number(x.sleepH) : null, energy: x.energy != null ? Number(x.energy) : null, mood: x.mood != null ? Number(x.mood) : null, watch: x.watch || null, late: on && x.bed ? abs(hmToMin(x.bed)) > abs(goal) : false, goal: on ? goal : null };
   });
 };

@@ -99,7 +99,7 @@ export const peopleSection = (groups, list, { open = null, allOpen = false } = {
   </section>`;
 };
 
-// Nel Personaggio: la cerchia stretta; tutti gli altri stanno nei gruppi di Missioni.
+// Nella pagina del contatto Persone: la cerchia stretta; tutti gli altri stanno nei gruppi di Missioni.
 export const circleSection = list => {
   const near = list.filter(p => p.card && p.closeness === 1);
   return near.length ? `<section class="blk ppl"><div class="sech"><h3>${t('p.circle')}</h3><span class="mono muted">${near.length}</span></div><div class="ptiles">${near.map(tile).join('')}</div></section>` : '';

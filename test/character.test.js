@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { streakInfo, sleepHours, nightOnTime, sleepTarget, howAmI, needsCheckin, saveCheckin, seasonView, diary, trophies, editEntry, undoWrites } from '../core/index.js';
+import { streakInfo, sleepHours, nightOnTime, sleepTarget, seasonView, trophies, editEntry, undoWrites } from '../core/index.js';
 
 const DAY = '2026-12-22';
 const at = (d, hm) => Date.parse(`${d}T${hm}:00+01:00`);
@@ -26,28 +26,13 @@ test('streak and week', () => {
   assert.equal(s.week.find(x => x.day === '2026-12-27').future, true);
 });
 
-test('sleep hours, on time, how am I', () => {
+test('sleep hours, on time', () => {
   assert.equal(sleepHours('01:10', '09:00'), 7.8);
   assert.equal(sleepHours('23:30', '07:30'), 8);
   const tg = sleepTarget({ sleep: { bed: '01:00', wake: '8:30–9:30' } });
   assert.equal(nightOnTime({ bed: '00:45', wake: '09:00' }, tg), true);
   assert.equal(nightOnTime({ bed: '02:00', wake: '09:00' }, tg), false);
   assert.equal(nightOnTime({ bed: '00:30', wake: '11:00' }, tg), false);
-  const h = howAmI({ [DAY]: { bed: '01:00', wake: '09:00', energy: 2 } }, DAY);
-  assert.equal(h.length, 7);
-  assert.equal(h[6].sleepH, 8);
-});
-
-test('check-in once a day, skip counts, undo restores', () => {
-  assert.equal(needsCheckin({}, DAY), true);
-  const s = { days: {}, log: {}, missions: {} };
-  const r = saveCheckin(s, DAY, { bed: '01:00', wake: '09:15', energy: 2 });
-  const s2 = apply(s, r.writes);
-  assert.equal(s2.days[DAY].sleepH, 8.3);
-  assert.equal(needsCheckin(s2.days, DAY), false);
-  assert.equal(apply(s2, undoWrites(s2, r.undo)).days[DAY], undefined);
-  const k = apply(s, saveCheckin(s, DAY, { skip: true }).writes);
-  assert.equal(needsCheckin(k.days, DAY), false);
 });
 
 test('season goals linked to storylines and sleep', () => {
@@ -59,14 +44,6 @@ test('season goals linked to storylines and sleep', () => {
   assert.equal(v.goals[0].next, 'm3');
   assert.equal(v.goals[1].story, 'Lavoro');
   assert.deepEqual(v.goals[2].sleep, { onTime: 1, marked: 2 });
-});
-
-test('diary: week by contact and days back', () => {
-  const d = diary(log, DAY);
-  assert.equal(d.days[0].day, DAY);
-  assert.equal(d.days[0].closed, 1);
-  assert.deepEqual(d.week.map(x => x.c), ['live', 'casa']);
-  assert.equal(d.week.find(x => x.c === 'live').mins, 40);
 });
 
 test('trophies', () => {
@@ -96,4 +73,11 @@ test('edit entry: time, minutes, mission swap, move day; undo restores', () => {
   const b3 = apply(s3, undoWrites(s3, r3.undo));
   assert.equal(b3.missions.m2.status, 'done');
   assert.equal(b3.missions.m4.status, 'open');
+});
+test('obiettivo del sonno: le notti si contano solo dal giorno scelto', () => {
+  const seasons = { s: { name: 'S', start: '2026-01-01', end: '2026-02-28', goals: [{ title: 'Sonno stabile' }] } };
+  const days = { '2026-01-05': { bed: '04:00', wake: '12:00' }, '2026-01-11': { bed: '00:30', wake: '08:30' } };
+  const char = { me: { sleep: { bed: '01:00', wake: '8:30–9:30', from: '2026-01-10' } } };
+  assert.equal(seasonView({ seasons, missions: {}, days, char }, '2026-01-06').goals[0].sleep, undefined);
+  assert.equal(seasonView({ seasons, missions: {}, days, char }, '2026-01-12').goals[0].sleep.marked, 1);
 });

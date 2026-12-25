@@ -1,5 +1,6 @@
 // La schermata Agenda rifatta (docs/design.md, grill-me del 21/12, tavola 9): selettore Agenda | Calendario.
 // Agenda: il prossimo impegno (che si espande), Saltati e scaduti, le prossime due settimane. Calendario: il mese.
+import { bodyDay } from './trend.js';
 import { gameDay, addDays, weekStart, minuteOfDay, calendarDay, normalizeDay } from './dates.js';
 import { isDone, unmarkRepeat } from './missions.js';
 import { atMinute, clock, gameMinute, nextPhase } from './phase.js';
@@ -163,8 +164,12 @@ export const agendaDays = (state, nowMs, { back = 7, ahead = 21 } = {}) => {
       .filter(x => { const ev = evIds.get(x.id); if (ev && ev.xp == null) { ev.xp = x.xp; return false; } return true; });
     const mins = {};
     for (const e of entries) if (e.kind === 'time') { const c = entryContact(e.contact); if (c) mins[c] = (mins[c] || 0) + (e.mins || 0); }
-    days.push({ day: d, isToday, past, events, dues, planned, late, closed, mins, entries, xp: p.xpByDay[d] || 0,
-      empty: !events.length && !dues.length && !planned.length && !late.length && !entries.length });
+    const body = past || isToday ? bodyDay(state.days, d) : null;
+    // L'allenamento che ha chiuso la missione è già tra le fatte.
+    const workouts = (body?.workouts || []).filter(w => !(w.m && closed.some(x => x.id === w.m)));
+    const felt = !!body && (body.sleepH != null || body.energy != null || body.mood != null || body.steps != null || body.ask);
+    days.push({ day: d, isToday, body: felt ? body : null, workouts, past, events, dues, planned, late, closed, mins, entries, xp: p.xpByDay[d] || 0,
+      empty: !events.length && !dues.length && !planned.length && !late.length && !entries.length && !felt && !workouts.length });
   }
   return { today: p.day, days };
 };

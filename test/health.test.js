@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseHealth, mergeHealth, chooseNight, saveNight, saveEnergy, nightsView } from '../core/index.js';
+import { nightMissing, skipNight, saveMood, parseHealth, mergeHealth, chooseNight, saveNight, saveEnergy, nightsView } from '../core/index.js';
 
 const file = [
   'S|Core|2026-01-05T01:10|2026-01-05T08:00',
@@ -47,9 +47,22 @@ test('scelta tra Watch e Pol, notte a mano ed energia, con annulla', () => {
   const n = saveNight(st, day, { bed: '23:30', wake: '07:00' });
   assert.equal(n.writes[0].data.sleepH, 7.5);
   assert.equal(n.undo.days[day].bed, '04:00');
-  assert.equal(saveEnergy(st, day, 4).writes[0].data.checkin, true);
+  assert.equal(saveEnergy(st, day, 4).writes[0].data.energy, 4);
 });
 test("l'obiettivo del sonno si vede solo dal giorno in cui parte", () => {
   const me = { sleep: { bed: '01:00', from: '2026-01-06' } }, days = { '2026-01-05': { bed: '03:00', wake: '10:00' }, '2026-01-06': { bed: '03:00', wake: '10:00' }, '2026-01-07': { bed: '23:50', wake: '08:00' } };
   assert.deepEqual(nightsView(days, '2026-01-07', me, 3).map(x => [x.late, x.goal]), [[false, 60], [true, 60], [false, null]]);
+});
+test('la prima notte vale se il file ha dati di almeno due ore prima', () => {
+  const night = 'S|Core|2026-01-05T03:17|2026-01-05T12:00';
+  assert.equal(parseHealth(`P|900|2026-01-05T00:11\n${night}\nS|Core|2026-01-06T02:00|2026-01-06T09:00`)['2026-01-05'].night.bed, '03:17');
+  assert.equal(parseHealth(`P|900|2026-01-05T02:00\n${night}\nS|Core|2026-01-06T02:00|2026-01-06T09:00`)['2026-01-05'].night, undefined);
+});
+test('la riga della notte: sparisce se la notte c\'è o se la salti; energia e umore non la toccano', () => {
+  const day = '2026-01-06', st = { days: {} };
+  assert.equal(nightMissing(undefined), true);
+  assert.equal(nightMissing(saveEnergy(st, day, 3).writes[0].data), true);
+  assert.equal(nightMissing(saveMood(st, day, 5).writes[0].data), true);
+  assert.equal(nightMissing(skipNight(st, day).writes[0].data), false);
+  assert.equal(nightMissing({ sleepH: 7 }), false);
 });

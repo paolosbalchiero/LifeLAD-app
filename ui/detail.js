@@ -4,6 +4,7 @@ import { FAMILY, entryContact, hmToMin, combRows } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { glyph } from './draw.js';
 import { esc, HEX } from './today.js';
+import { moodFaces } from './trend.js';
 
 const loc = () => (lang() === 'it' ? 'it-IT' : 'en-GB');
 const date = (d, o) => new Date(`${d}T12:00:00Z`).toLocaleDateString(loc(), { timeZone: 'UTC', ...o }).replace(/\./g, '');
@@ -60,7 +61,7 @@ export const nightsSheet = (rows, open) => shell('nig', t('dt.nights'), '', `<di
   return `<div class="dop${e.ghost ? ' ghost' : ''}" data-day="${x.day}"><div class="dopt"><span class="mono">${wdn(x.day)}</span><b id="ntH">${x.sleepH != null ? `${num(x.sleepH)} h` : '—'}</b></div>
     ${x.watch ? watchPick(x.day, x.watch, x) : `<div class="dopl mono"><span id="ntBed" style="left:${nightPos(e.bed)}%">${e.bed}</span><span id="ntWake" style="left:${nightPos(e.wake)}%">${e.wake}</span></div>
     <div class="dtr big" id="ntBar" data-nodrag data-bed="${e.bed}" data-wake="${e.wake}">${bar(e)}${goalLine(x)}<em data-k="bed" style="left:${nightPos(e.bed)}%"></em><em data-k="wake" style="left:${nightPos(e.wake)}%"></em></div>`}
-    ${energyHex(x.day, x.energy)}</div>`;
+    ${energyHex(x.day, x.energy)}${moodFaces(x.day, x.mood)}</div>`;
 }).join('')}</div>`);
 
 // ---------- quartieri ----------

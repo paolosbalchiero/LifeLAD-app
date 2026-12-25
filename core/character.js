@@ -1,8 +1,8 @@
 // Personaggio e Diario (grill-me del 22/12, design.md "Personaggio e Diario"): calcoli puri e scritture.
 import { addDays, weekStart, gameDay, calendarDay, minuteOfDay } from './dates.js';
-import { flattenLog, activeDays, currentStreak, bestStreak, isActiveEntry } from './progress.js';
+import { flattenLog, activeDays, currentStreak, bestStreak } from './progress.js';
 import { isDone, markRepeat, unmarkRepeat } from './missions.js';
-import { contactLevels, entryContact, closeXp, timerXp, LAD_CONTACTS } from './rules.js';
+import { contactLevels, entryContact, closeXp, timerXp } from './rules.js';
 import { storyOf } from './mission.js';
 
 const strip = ({ id, ...data }) => data;
@@ -36,31 +36,6 @@ export const nightOnTime = (doc, target) => {
   return bedAbs(b) <= bedAbs(target.bed) && w >= target.wakeFrom && w <= target.wakeTo;
 };
 
-// ---------- come sto ----------
-export const howAmI = (days, day, n = 7) => Array.from({ length: n }, (_, i) => {
-  const d = addDays(day, i - n + 1);
-  const x = days?.[d] || {};
-  const sleepH = num(x.sleepH) ?? sleepHours(x.bed, x.wake);
-  return { day: d, sleepH, bed: x.bed || null, wake: x.wake || null, energy: num(x.energy), mood: num(x.mood), steps: num(x.steps), activeKcal: num(x.activeKcal), src: x.src || null };
-});
-
-// ---------- check-in ----------
-export const needsCheckin = (days, day) => { const x = days?.[day] || {}; return !(x.checkin || (num(x.energy) != null && (x.bed || num(x.sleepH) != null))); };
-
-export const saveCheckin = (state, day, { bed, wake, energy, mood, skip = false }) => {
-  const prev = state.days?.[day];
-  const data = { ...(prev ? strip(prev) : {}), checkin: true };
-  if (!skip) {
-    if (bed) data.bed = bed;
-    if (wake) data.wake = wake;
-    const h = sleepHours(bed, wake);
-    if (h != null) data.sleepH = h;
-    if (energy != null) data.energy = energy;
-    if (mood != null) data.mood = mood;
-  }
-  return { writes: [{ coll: 'days', id: day, data, message: skip ? `Check-in saltato: ${day}` : `Check-in: ${day}` }], undo: { day: null, ids: [], missions: {}, days: { [day]: prev ? strip(prev) : null } }, summary: { kind: 'checkin', sleepH: data.sleepH ?? null } };
-};
-
 // ---------- stagione ----------
 // Ogni obiettivo è collegato a una storyline: quella della sua missione, o quella il cui nome compare nel titolo.
 export const seasonView = ({ seasons, missions, days, char }, day) => {
@@ -78,33 +53,15 @@ export const seasonView = ({ seasons, missions, days, char }, day) => {
       out.closed = list.filter(x => x.status === 'done').length;
       out.next = list.length ? storyOf(missions, list[0]).list.find(id => missions[id].status !== 'done') || null : null;
     }
-    if (/sonno/i.test(g.title)) {
-      const nights = Object.entries(days || {}).filter(([d]) => d >= s.start && d <= day).map(([, x]) => nightOnTime(x, target)).filter(v => v != null);
+    const from = char?.me?.sleep?.from || s.start; // prima del giorno scelto le notti non si giudicano
+    if (/sonno/i.test(g.title) && day >= from) {
+      const nights = Object.entries(days || {}).filter(([d]) => d >= s.start && d >= from && d <= day).map(([, x]) => nightOnTime(x, target)).filter(v => v != null);
       out.sleep = { onTime: nights.filter(Boolean).length, marked: nights.length };
     }
     return out;
   });
   const left = Math.max(0, Math.round((Date.parse(`${s.end}T12:00:00Z`) - Date.parse(`${day}T12:00:00Z`)) / 864e5));
   return { id: s.id, name: s.name, start: s.start, end: s.end, left, goals };
-};
-
-// ---------- diario ----------
-export const diary = (log, day, nDays = 14) => {
-  const entries = flattenLog(log || {});
-  const ws = weekStart(day);
-  const week = Object.fromEntries(LAD_CONTACTS.map(c => [c, { xp: 0, mins: 0 }]));
-  for (const e of entries) {
-    if (e.day < ws || e.day > day) continue;
-    const c = entryContact(e.contact);
-    if (!c) continue;
-    week[c].xp += e.xp || 0;
-    if (e.kind === 'time') week[c].mins += e.mins || 0;
-  }
-  const days = Array.from({ length: nDays }, (_, i) => addDays(day, -i)).map(d => {
-    const es = entries.filter(e => e.day === d);
-    return { day: d, xp: es.reduce((s, e) => s + (e.xp || 0), 0), closed: es.filter(e => e.kind === 'mission').length, mins: es.filter(e => e.kind === 'time').reduce((s, e) => s + (e.mins || 0), 0), labels: es.filter(e => e.kind === 'mission').slice(0, 3).map(e => e.label), active: es.some(isActiveEntry) };
-  });
-  return { week: Object.entries(week).map(([c, v]) => ({ c, ...v })).filter(x => x.xp || x.mins).sort((a, b) => b.xp - a.xp), weekXp: Object.values(week).reduce((s, v) => s + v.xp, 0), days };
 };
 
 // ---------- trofei (regole §11) ----------
