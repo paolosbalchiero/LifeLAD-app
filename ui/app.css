@@ -31,7 +31,7 @@ h2 { font-size: 20px; font-weight: 800; }
 .progress { display: flex; gap: 4px; margin: 4px 0 14px; }
 .progress svg { width: 16px; height: 16px; }
 .progress .todo path { fill: none; stroke: var(--line); stroke-width: 2.5; }
-.progress .now path { fill: var(--musica-mark); }
+.progress .cur path { fill: var(--musica-mark); }
 .progress .done path { fill: var(--ink); }
 ol.steps { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; margin: 14px 0 18px; counter-reset: s; }
 ol.steps li { counter-increment: s; display: flex; gap: 10px; font-size: 15px; }
@@ -182,6 +182,7 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { -webkit-a
 .ni { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 700; padding: 6px 0; border-radius: var(--radius-pill); }
 .ni.on { background: var(--active-pill); }
 .ni:disabled, .si:disabled { opacity: .38; cursor: default; }
+.pillnav[hidden] { display: none; }
 .nh { width: 22px; height: 22px; fill: var(--ink); }
 .toast { z-index: 20; position: fixed; left: 50%; transform: translate(-50%, 20px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 74px); width: min(524px, calc(100% - 2 * var(--screen-side))); background: var(--ink); color: var(--background); border-radius: var(--radius-card); padding: 8px 8px 8px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 700; min-height: 52px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 13; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
@@ -228,6 +229,15 @@ html.sheet-open, html.sheet-open body, html:has(.veil), html:has(.veil) body { o
 .shgrab { display: grid; grid-template-columns: var(--min-touch-target) 1fr var(--min-touch-target); align-items: center; margin: -6px -6px -12px; touch-action: none; }
 .shgrab .grab { grid-column: 2; margin: 0 auto; }
 .shgrab .x { grid-column: 3; margin: 0; }
+/* Un passo indietro nel sentiero: il nome della scheda da cui si viene. */
+.shgrab.trail { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.shgrab.trail .x { justify-self: end; }
+.shback { grid-column: 1; grid-row: 1; justify-self: start; max-width: 100%; min-height: var(--min-touch-target); display: inline-flex; align-items: center; gap: 2px; padding: 0 6px 0 2px; font-weight: 700; font-size: 14px; }
+.shback .gl { width: 20px; height: 20px; flex: none; }
+.shback span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msx .shback { color: var(--o); }
+.pasts h4 { margin: 6px 0 -4px; font-size: 12px; font-weight: 500; text-transform: capitalize; }
+.pasts .pastrow { grid-template-columns: 24px 5px 1fr; min-height: var(--min-touch-target); padding: 4px 0; }
 .shtop { background: var(--c); color: var(--o); border-radius: var(--radius-large-card); padding: var(--card-padding); display: flex; flex-direction: column; gap: 8px; }
 .shtop .row1 .tag { flex: 1; }
 .shtop .due { display: inline-flex; align-items: center; gap: 4px; }
@@ -342,20 +352,16 @@ html.sheet-open, html.sheet-open body, html:has(.veil), html:has(.veil) body { o
 .search:focus-within { outline: 2px solid var(--ink); outline-offset: 1px; }
 .pills { display: flex; gap: 6px; flex-wrap: wrap; }
 .res:empty { display: none; }
-.mtopbar { display: flex; align-items: center; }
 .chead { display: flex; align-items: center; gap: 12px; background: var(--c); color: var(--o); border-radius: var(--radius-large-card); padding: 12px; }
 .chead .mono { color: var(--o); }
 .tag.tc { color: var(--o); }
 @media (prefers-color-scheme: dark) { .scard .tc, .tile .tn, .dayline .tc { color: var(--o); } }
 @media (min-width: 900px) {
-  .body.mis:not(.cpage) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto min-content min-content min-content min-content 1fr; gap: 0 30px; align-items: start; max-width: 1180px; }
-  .body.mis:not(.cpage) #mtop { display: contents; }
-  .body.mis:not(.cpage) .mhead { grid-column: 1 / -1; margin-bottom: 14px; }
-  .body.mis:not(.cpage) .mov { grid-column: 1; grid-row: 2 / 7; }
-  .body.mis:not(.cpage) .stl, .body.mis:not(.cpage) .settle, .body.mis:not(.cpage) .con, .body.mis:not(.cpage) #msearch, .body.mis:not(.cpage) #mres { grid-column: 2; margin-bottom: 14px; }
-  .body.cpage #mtop { display: block; columns: 2; column-gap: 30px; max-width: 1180px; }
-  .body.cpage #mtop > * { break-inside: avoid; margin-bottom: 16px; }
-  .body.cpage .mtopbar, .body.cpage .chead { column-span: all; }
+  .body.mis { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto min-content min-content min-content min-content 1fr; gap: 0 30px; align-items: start; max-width: 1180px; }
+  .body.mis #mtop { display: contents; }
+  .body.mis .mhead { grid-column: 1 / -1; margin-bottom: 14px; }
+  .body.mis .mov { grid-column: 1; grid-row: 2 / 7; }
+  .body.mis .stl, .body.mis .settle, .body.mis .con, .body.mis #msearch, .body.mis #mres { grid-column: 2; margin-bottom: 14px; }
 }
 
 /* ---------- Agenda (tavola 7, A con la settimana di B) ---------- */

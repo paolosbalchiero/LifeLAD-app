@@ -50,6 +50,7 @@ test('la scheda: aperte, impegni, storyline, ultima volta, spesso con, legami', 
   const r = personCard('teo', { missions, network }, NOW, DAY);
   assert.equal(r.last.missionId, 'b');
   assert.deepEqual(r.open, ['a']);
+  assert.equal(r.past[0].id, 'b');
   const p = personCard('mamma', { missions, network }, NOW, DAY);
   assert.deepEqual(p.areas, ['lavoro']);
 });
@@ -107,4 +108,16 @@ test('spesso con: solo un trend vero, a giorni e non a missioni', () => {
   assert.deepEqual(often(three, { links: [{ who: 'Bo', how: 'fratello' }] }), [], 'già nei legami');
   const crowd = 'Io, A, B, C, D, E';
   assert.deepEqual(often([done('1', '02', crowd), done('2', '05', crowd), done('3', '09', crowd)]), [], 'tutti uguali: non spicca nessuno');
+});
+
+test('fatte insieme: solo chiuse, la più recente prima, gli impegni nel loro giorno', () => {
+  const at = x => Date.parse(`${x}+01:00`);
+  const ms = {
+    v: M('v', { people: 'Te', status: 'done', doneAt: at('2026-12-02T12:00:00') }),
+    n: M('n', { people: 'Te', status: 'done', doneAt: at('2026-12-20T01:00:00') }),
+    e: M('e', { people: 'Te', type: 'evento', when: '2026-11-30T20:00', status: 'done', doneAt: at('2026-12-21T10:00:00') }),
+    x: M('x', { people: 'Te', status: 'done', dropped: true, doneAt: at('2026-12-21T10:00:00') }),
+    o: M('o', { people: 'Te' }), z: M('z', { people: 'Bo', status: 'done', doneAt: at('2026-12-20T12:00:00') })
+  };
+  assert.deepEqual(personCard('teo', { missions: ms, network }, NOW, DAY).past, [{ id: 'n', day: '2026-12-19' }, { id: 'v', day: '2026-12-02' }, { id: 'e', day: '2026-11-30' }]);
 });

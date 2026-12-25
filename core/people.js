@@ -64,6 +64,11 @@ const oftenWith = (key, mids, byMission, missions) => {
   return out.length > OFTEN_MAX && out.at(-1).n === top ? [] : out.slice(0, OFTEN_MAX);
 };
 
+// Storico: missioni chiuse, dalla più recente. Un impegno vale il giorno in cui era, non quando è stato segnato.
+const doneDay = m => m.type === 'evento' && m.when ? m.when.slice(0, 10) : gameDay(m.doneAt);
+export const pastOf = (list, nowMs) => list.filter(m => m.doneAt && m.doneAt <= nowMs && !m.dropped)
+  .map(m => ({ id: m.id, day: doneDay(m), t: m.doneAt })).sort((a, b) => b.day.localeCompare(a.day) || b.t - a.t).map(({ id, day }) => ({ id, day }));
+
 // La scheda: chi è, aperte insieme, impegni in arrivo, storyline in comune, ultima volta insieme, spesso con, aree, legami.
 export const personCard = (key, { missions = {}, log = {}, network = {}, places = {} }, nowMs, day) => {
   const idx = peopleIndex(network, missions);
@@ -95,7 +100,7 @@ export const personCard = (key, { missions = {}, log = {}, network = {}, places 
   const placeIds = new Set(ms.map(m => m.placeId).filter(id => places[id]));
   for (const [id, pl] of Object.entries(places)) if (splitNames(pl.people).some(n => idx.resolve(n) === key)) placeIds.add(id);
   const placeList = [...placeIds].map(id => ({ id, name: places[id].name }));
-  return { ...person, places: placeList, open, events, stories: Object.entries(stories).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).map(([s]) => s), last, often, areas, links, total: mids.length };
+  return { ...person, places: placeList, past: pastOf(ms, nowMs), open, events, stories: Object.entries(stories).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).map(([s]) => s), last, often, areas, links, total: mids.length };
 };
 
 // L'elenco per Missioni e la cerchia per il Personaggio: persone e organizzazioni (non i luoghi), con le cose aperte.
@@ -160,5 +165,5 @@ export const placeStory = (place, { missions = {}, log = {}, network = {} }, now
   let last = done.length ? { t: missions[done[0]].doneAt, missionId: done[0] } : null;
   const ids = new Set(here.map(m => m.id));
   for (const e of flattenLog(log)) if (e.missionId && ids.has(e.missionId) && e.t <= nowMs && (!last || e.t > last.t)) last = { t: e.t, missionId: e.missionId };
-  return { people, done, last };
+  return { people, done, last, past: pastOf(here, nowMs) };
 };

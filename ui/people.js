@@ -1,5 +1,5 @@
 // Persone (review con Pol del 24/12/2026): scheda della persona, nomi toccabili, elenco in Missioni, cerchia nel Personaggio.
-import { FAMILY, hive, shortName } from '../core/index.js';
+import { FAMILY, hive, shortName, missionContact } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { esc, dm, tagTo, HEX } from './today.js';
@@ -38,13 +38,20 @@ export const personChip = name => `<button class="chip pchip" data-act="person" 
 export const personChips = names => names.map(personChip).join('');
 
 const NEAR = { 1: 'p.close1', 2: 'p.close2', 3: 'p.close3' };
-const when = (ms) => new Date(ms).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' });
+
+// Lo storico, in fondo alla scheda: un mese alla volta, dalla più recente. Lo stesso per persone e posti.
+const monthName = ym => new Date(`${ym}-15T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { month: 'long', timeZone: 'UTC', ...(ym.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' }) });
+export const pastSection = (past, missions, title) => {
+  if (!past.length) return '';
+  const months = [...new Set(past.map(p => p.day.slice(0, 7)))];
+  return `<section class="blk pasts"><div class="sech"><h3>${title}</h3><span class="mono muted">${past.length}</span></div>${months.map(ym => `<h4 class="mono muted">${esc(monthName(ym))}</h4>
+    ${past.filter(p => p.day.startsWith(ym)).map(p => { const m = missions[p.id]; return `<div class="lnrow pastrow fam-${FAMILY[missionContact(m)]}" data-act="open" data-id="${esc(p.id)}"><span class="mono lnt">${Number(p.day.slice(8))}</span><span class="lnbar"></span><span class="lnc"><b>${esc(m.title)}</b></span></div>`; }).join('')}`).join('')}</section>`;
+};
 
 // Le aree si mostrano solo se dicono qualcosa in più di "Persone".
 const tellsAreas = c => c.areas.some(a => a !== 'persone');
 export const personSheetHtml = ({ c, missions, ctx, all }) => {
   const evRow = id => { const m = missions[id]; return `<div class="lnrow" data-act="open" data-id="${esc(id)}"><span class="mono lnt">${dm(m.when)} ${m.when.slice(11, 16)}</span><span class="lnbar"></span><span class="lnc"><b>${esc(m.title)}</b></span></div>`; };
-  const lastM = c.last ? missions[c.last.missionId] : null;
   return `<div class="veil msheet-veil" data-act="shut"><div class="msheet psheet person" role="dialog" aria-modal="true" aria-label="${esc(c.name)}" data-act="noop">
     <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="shut" aria-label="${t('close')}">${glyph.close}</button></div>
     <div class="shtop fam-persone">
@@ -64,8 +71,8 @@ export const personSheetHtml = ({ c, missions, ctx, all }) => {
     </dl></section>` : ''}
     ${c.often.length ? `<section class="blk pbox"><div class="sech"><h3>${t('p.often')}</h3></div><div class="ptiles">${c.often.map(o => `<button class="ptile poft" data-act="person" data-k="${esc(o.key)}">${hex(o.name)}<span class="ptn">${esc(o.name)}</span><span class="mono">${t('p.daysN', { n: o.n })}</span></button>`).join('')}</div></section>` : ''}
     ${c.places.length ? `<section class="blk"><div class="sech"><h3>${t('p.places')}</h3></div><div class="ptiles">${c.places.map(pl => `<button class="ptile plc" data-act="placeCard" data-id="${esc(pl.id)}"><span class="phex" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${HEX}"/></svg>${icon('casa', 'ic s13')}</span><span class="ptn">${esc(pl.name)}</span></button>`).join('')}</div></section>` : ''}
-    ${lastM ? `<section class="blk"><div class="sech"><h3>${t('p.last')}</h3><span class="mono muted">${when(c.last.t)}</span></div>${missionRow(lastM, ctx)}</section>` : ''}
     ${c.notes ? `<section class="blk"><p class="note">${esc(c.notes)}</p></section>` : ''}
+    ${pastSection(c.past, missions, t('p.past'))}
   </div></div>`;
 };
 

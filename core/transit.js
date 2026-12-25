@@ -139,3 +139,16 @@ export const clusterPins = (pins, reach) => {
   }
   return out;
 };
+
+// Mezzi da considerare (Pol, 25/12): tutti, solo metro ('M') o solo tram ('T'). Le linee spente restano al loro
+// posto ma senza percorso, così i numeri con cui si chiamano non cambiano.
+const onlyCache = new WeakMap();
+export const onlyTransit = (tr, kind) => {
+  if (!tr || kind === 'all') return tr;
+  const memo = onlyCache.get(tr) || onlyCache.set(tr, {}).get(tr);
+  return memo[kind] ??= {
+    ...tr,
+    lines: tr.lines.map(l => (l.k === kind ? l : { ...l, paths: [] })),
+    stops: tr.stops.map(s => ({ ...s, lines: s.lines.filter(i => tr.lines[i].k === kind) })).filter(s => s.lines.length)
+  };
+};

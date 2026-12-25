@@ -1,16 +1,17 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
 import { orderStory, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, agendaBoard, dayDetail, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
-import { offHoursSection, missionsTop, missionsHead, searchBox, results, contactPage } from './missions.js';
+import { offHoursSection, missionsTop, missionsHead, searchBox, results, contactPage, listSheetHtml } from './missions.js';
 import { agendaPage, moveHtml } from './agenda.js';
 import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, milanRides, streetHeat, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
 import { openPicker, redraw } from './keep.js';
 import { createSheets, sheetOut, motionOk } from './sheets.js';
-import { mapSkeleton, mapSeg, mapLegend, mapButtons, exploreSheet, transitSheet, placeSheetHtml, discSheetHtml, pinLabel, catalogSheetHtml } from './mappage.js';
+import { mapSkeleton, mapSeg, mapLegend, transitLegend, mapButtons, exploreSheet, transitSheet, placeSheetHtml, discSheetHtml, pinLabel, catalogSheetHtml } from './mappage.js';
 import { createMapView } from './mapview.js';
 import { createMapSheet } from './mapsheet.js';
+import { emptyTrails, pushCard, packNav, readNav, TRAIL_MS, onlyTransit } from '../core/index.js';
 import { prepTransit, pickKind, inMilan, unproject, isDone } from '../core/index.js';
 import { trophySheet, streakSheet, nightsSheet, quartersSheet, watchPick, energyHex, quarterName, NIGHT_FROM, NIGHT_TO, nightPos } from './detail.js';
 import { trophyView, monthView, dayLog, nightsView, parseHealth, mergeHealth, chooseNight, saveNight, saveEnergy, quarterDone, quarterMission, newQuarterMission, picksOf } from '../core/index.js';
@@ -76,9 +77,13 @@ let paintedMinute = -1;
 let dayOpen = false;
 let openId = null;
 let sheetTab = 'steps';
+// Il sentiero (core/trail.js): una pila di schede per pagina. openId, placeOpen e sheetTab sono sempre la scheda davanti.
+const NAV_KEY = 'lifelad.nav';
+let trails = emptyTrails(), pageY = {}, under = {}, meOf = null, mapAt = null;
+const topCard = () => trails[tab].at(-1) || null;
+const syncTop = () => { const c = topCard(); openId = c?.k === 'm' ? c.id : null; placeOpen = c && c.k !== 'm' ? c : null; sheetTab = c?.view || 'steps'; };
 let sunOpen = false;
 let tab = 'today';
-let contactId = null;
 let query = '';
 let filters = {};
 let resLimit = 30;
@@ -102,7 +107,7 @@ let mapBase = null;
 let mapBaseState = 'idle';
 let tracks = { state: 'idle', walks: null };
 // Cosa si vede: mappa, tipi di posto accesi, strade (all, w, b, off). Le scelte di prima della v56 non valgono più.
-const MAP0 = { v: 2, mode: 'explore', kinds: 'all', trk: 'all' };
+const MAP0 = { v: 2, mode: 'explore', kinds: 'all', trk: 'all', tk: 'all' };
 let mapShow = (() => { try { const s = JSON.parse(localStorage.getItem(MAPSHOW_KEY)); return s?.v === 2 ? { ...MAP0, ...s } : { ...MAP0 }; } catch { return { ...MAP0 }; } })();
 const setShow = part => { mapShow = { ...mapShow, ...part }; localStorage.setItem(MAPSHOW_KEY, JSON.stringify(mapShow)); paint(); };
 let mapStop = null, mapLine = null;
@@ -111,8 +116,7 @@ let mapFocus = null;
 let mapQi = 0;
 let outAll = false;
 let placeOpen = null;
-let placeAll = false;
-let personAll = false, peopleAll = false;
+let peopleAll = false;
 const photos = {};
 const photoAsked = new Set();
 const HOME_W = 3.2;
@@ -158,7 +162,7 @@ const scheduleSync = () => {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Promise.resolve(store?.sync()).then(healthBack); refreshMeteo(); } });
 
 const progressRow = n => `<div class="progress" aria-hidden="true">${[1, 2, 3].map(i =>
-  `<svg viewBox="0 0 24 24" class="${i < n ? 'done' : i === n ? 'now' : 'todo'}"><path d="M12 2 20.7 7v10L12 22 3.3 17V7Z"/></svg>`).join('')}</div>`;
+  `<svg viewBox="0 0 24 24" class="${i < n ? 'done' : i === n ? 'cur' : 'todo'}"><path d="M12 2 20.7 7v10L12 22 3.3 17V7Z"/></svg>`).join('')}</div>`;
 
 const stepHeader = n => `<button class="backlink" data-act="back">${glyph.back}${t('back')}</button>
   <p class="mono muted">${t('stepOf', { n, total: 3 })}</p>${progressRow(n)}`;
@@ -307,7 +311,7 @@ const paint = () => {
   const today = buildToday({ ...snapshot(), days: store.all('days'), seasons: store.all('seasons'), nowMs: Date.now(), pin: getPin() });
   current = today;
   const dayV = tab === 'today' && viewDay && viewDay !== today.day ? dayView({ ...snapshot(), days: store.all('days') }, viewDay, Date.now()) : null;
-  if (!dayV) viewDay = null;
+  if (!dayV && tab === 'today') viewDay = null;
   paintedMinute = Math.floor(Date.now() / 60000);
   // Ricercato (regole §10): tornando a 0 stelle il Lad lo dice.
   const backOnTrack = prevStars > 0 && today.wanted.stars === 0;
@@ -341,7 +345,7 @@ const paint = () => {
   else if (tab === 'missions') paintMissions(today);
   else if (tab === 'map') paintMap(today);
   else paintAgenda(today);
-  if (deepId && missions[deepId]) { const id = deepId; deepId = null; setTimeout(() => openSheet(id)); }
+  if (deepId && missions[deepId]) { const id = deepId; deepId = null; setTimeout(() => { trails[tab] = []; syncTop(); openSheet(id); }); }
   paintSheet();
   paintAsk();
   paintIdk();
@@ -378,20 +382,16 @@ const paintSearch = () => {
 
 const paintMissions = today => {
   const body = document.getElementById('body');
-  const key = contactId || '*';
-  if (body.dataset.k !== key) {
-    body.dataset.k = key;
-    body.classList.toggle('cpage', !!contactId);
-    body.innerHTML = contactId ? '<div id="mtop"></div>' : '<div id="mhd" class="mhead"></div><div id="msearch"></div><div id="mres" class="blk res"></div><div id="mtop"></div>';
-    if (!contactId) paintSearch();
+  if (body.dataset.k !== '*') {
+    body.dataset.k = '*';
+    body.innerHTML = '<div id="mhd" class="mhead"></div><div id="msearch"></div><div id="mres" class="blk res"></div><div id="mtop"></div>';
+    paintSearch();
   }
   const st = snapshot(), now = Date.now();
   const ctx = rowCtx(today);
-  if (!contactId) document.getElementById('mhd').innerHTML = missionsHead(missionsBoard(st, now));
-  document.getElementById('mtop').innerHTML = contactId
-    ? contactPage(contactBoard(st, contactId, now), ctx, { showClosed, family: FAMILY[contactId] })
-    : missionsTop(missionsBoard(st, now), ctx, { stillOpen, lead: settleBox(toSettle(st), st.missions) }) + offHoursSection(offHoursList(st.missions, today.day, now), ctx) + peopleSection(peopleGroups({ missions: st.missions, network: store.all('network') }, today.day), peopleList({ missions: st.missions, network: store.all('network') }, today.day), { open: pplOpen, allOpen: peopleAll });
-  if (!contactId) paintResults();
+  document.getElementById('mhd').innerHTML = missionsHead(missionsBoard(st, now));
+  document.getElementById('mtop').innerHTML = missionsTop(missionsBoard(st, now), ctx, { stillOpen, lead: settleBox(toSettle(st), st.missions) }) + offHoursSection(offHoursList(st.missions, today.day, now), ctx) + peopleSection(peopleGroups({ missions: st.missions, network: store.all('network') }, today.day), peopleList({ missions: st.missions, network: store.all('network') }, today.day), { open: pplOpen, allOpen: peopleAll });
+  paintResults();
 };
 
 // Agenda (tavola 9): selettore Agenda | Calendario; il giorno del calendario si apre sotto il mese.
@@ -581,13 +581,12 @@ const paintMap = today => {
   document.getElementById('mapW').classList.toggle('mz', transit);
   document.getElementById('mapSeg').innerHTML = mapSeg(mapShow.mode);
   const leg = document.getElementById('mapLeg');
-  leg.hidden = transit;
-  leg.innerHTML = mapLegend(mapShow.kinds);
+  leg.innerHTML = transit ? transitLegend(mapShow.tk) : mapLegend(mapShow.kinds);
   document.getElementById('mapRt').innerHTML = mapButtons({ mode: mapShow.mode, trk: mapShow.trk, tracks: tracks.state === 'ready', geo: !!herePt() });
-  const tr = mapBase?.transit || null;
+  const tr = mapBase?.transit || null, on = onlyTransit(tr, mapShow.tk);
   document.getElementById('mapAttr').textContent = `© OpenStreetMap · Comune di Milano${transit && tr ? ` ${tr.date.split('-').reverse().map(Number).join('/')}` : ''}`;
   const stop = tr && mapStop != null ? { ...tr.stops[mapStop], at: unproject(tr.stops[mapStop].p) } : null;
-  const { peek, side } = transit ? transitSheet({ tr, from: hereXy() || homePt(), stop, line: mapLine })
+  const { peek, side } = transit ? transitSheet({ tr, on, from: hereXy() || homePt(), stop, line: mapLine })
     : exploreSheet({ out: outsideMissions(st, today.day, now), ctx: rowCtx(today), outAll, ex, qi: mapQi, disc: st.disc, catalog, from: herePt() || home, photos, progress: quarterProgress(catalog, st.disc) });
   document.getElementById('mapPeek').innerHTML = peek;
   document.getElementById('mapSide').innerHTML = side;
@@ -596,14 +595,18 @@ const paintMap = today => {
   document.getElementById('mapLoad').hidden = true;
   const at = hereXy() || homePt();
   mapView.set({
-    ...mapBase, mode: mapShow.mode, kinds: mapShow.kinds, pins, sel: mapSel, focus: mapFocus,
+    ...mapBase, transit: on, mode: mapShow.mode, kinds: mapShow.kinds, pins, sel: mapSel, focus: mapFocus,
     heat: mapShow.trk === 'off' ? null : heatOf(mapShow.trk), stop: transit && tr && mapStop != null ? tr.stops[mapStop] : null, line: transit ? mapLine : null,
     home: home ? homePt() : null, me: hereXy()
-  }, { cx: at[0], cy: at[1], w: HOME_W });
+  }, mapAt || { cx: at[0], cy: at[1], w: HOME_W });
+  if (mapAt) mapView.keep();
+  mapAt = null;
 };
 
 // Mezzi: tocchi una fermata o una linea; fuori da tutto si torna alla mappa intera.
 const pickTransit = (hit, fromList = false) => {
+  // Dalle linee di una fermata se ne può scegliere una spenta: si riaccendono tutti i mezzi.
+  if (hit?.line != null && mapShow.tk !== 'all' && mapBase.transit.lines[hit.line].k !== mapShow.tk) mapShow = { ...mapShow, tk: 'all' };
   mapStop = hit?.stop ? hit.stop.i : null;
   mapLine = hit?.line != null && hit.line !== mapLine ? hit.line : null;
   if (fromList) mapSheet?.set(false);
@@ -1036,22 +1039,47 @@ const paintMe = today => {
     circle: circleSection(peopleList({ missions: st.missions, network: store.all('network') }, today.day))
   });
 };
+// Cambiare pagina: quella che si lascia tiene schede, fogli e punto in cui era; quella che si apre li ritrova.
+const guard = () => { if (trails[tab].length && !history.state?.sheet) history.pushState({ sheet: 1 }, ''); };
+const leavePage = () => {
+  const c = topCard();
+  if (c) c.y = document.querySelector('#sheetSlot .msheet')?.scrollTop || 0;
+  pageY[tab] = sheetScrollY ?? window.scrollY;
+  under[tab] = { detail, offOpen, idk: idk.sheet };
+  detail = null; offOpen = false; idk.sheet = false; moveId = null; sheetScrollY = null;
+  if (history.state) history.replaceState(null, '');
+};
+const enterPage = next => {
+  tab = next;
+  const u = under[tab] || {};
+  detail = u.detail || null; offOpen = !!u.offOpen; idk.sheet = !!u.idk;
+  if (tab === 'me') history.pushState({ me: 1 }, '');
+  if (detail) history.pushState({ det: 1 }, '');
+  if (offOpen) history.pushState({ off: 1 }, '');
+  if (idk.sheet) history.pushState({ idk: 1 }, '');
+  if (!trails.map.length && tab !== 'map') mapSel = null;
+  const y = pageY[tab] || 0;
+  render();
+  guard();
+  if (trails[tab].length) sheetScrollY = y;
+  window.scrollTo(0, y);
+};
 const openMe = (from = null) => {
   if (tab === 'me') { replayLad(); return; }
-  prevTab = tab;
-  tab = 'me';
-  contactId = null;
-  history.pushState({ me: 1 }, '');
-  render();
-  window.scrollTo(0, 0);
+  leavePage();
+  prevTab = meOf = tab;
+  trails.me = []; under.me = null; pageY.me = 0;
+  enterPage('me');
   growPage(from);
 };
 const leaveMe = (fromHistory = false) => {
   if (tab !== 'me') return;
+  const back = !fromHistory && history.state?.me;
+  trails.me = []; meOf = null;
   tab = prevTab || 'today';
   render();
-  window.scrollTo(0, 0);
-  if (!fromHistory && history.state?.me) { skipPop = true; history.back(); }
+  window.scrollTo(0, pageY[tab] || 0);
+  if (back) { skipPop = true; history.back(); }
 };
 const paintEntry = () => {
   const slot = document.getElementById('daySlot');
@@ -1086,50 +1114,34 @@ const doCheckin = skip => {
 };
 
 const goTab = next => {
-  if (next === tab && !contactId) { if (viewDay) showDay(null); return; }
-  viewDay = null;
-  if (tab === 'me' && history.state?.me) history.replaceState(null, '');
-  tab = next;
-  contactId = null;
-  moveId = null;
-  mapSel = null;
-  if (history.state?.contact) history.replaceState(null, '');
-  render();
-  window.scrollTo(0, 0);
+  // L'icona della pagina in cui si è già chiude tutto e torna in cima.
+  if (tab === 'me' && next === prevTab) { pageY[next] = 0; leaveMe(); return; }
+  if (next === tab) {
+    if (trails[tab].length) shutSheet();
+    if (viewDay) showDay(null);
+    sheetScrollY = null;
+    window.scrollTo({ top: 0, behavior: motionOk() ? 'smooth' : 'auto' });
+    return;
+  }
+  leavePage();
+  if (next === meOf) { prevTab = meOf; enterPage('me'); } else enterPage(next);
 };
 
 const openContact = (c, from = null) => {
-  const over = leaveSheet();
-  if (tab === 'me' && history.state?.me) history.replaceState(null, '');
-  contactId = c;
-  showClosed = false;
-  openStories = new Set();
-  history[over ? 'replaceState' : 'pushState']({ contact: c }, '');
-  if (tab !== 'missions') { tab = 'missions'; render(); } else paint();
-  window.scrollTo(0, 0);
-  growPage(from);
+  if (topCard()?.id !== c) { showClosed = false; openStories = new Set(); }
+  openCard({ k: 'k', id: c }, from);
 };
 // La missione da cui aprire una storyline: la prossima da fare, o l'ultima se è finita.
 const storyMission = name => {
   const missions = store.all('missions'), list = orderStory(Object.values(missions).filter(m => m.story === name && !m.dropped), gameDay(Date.now()));
   return (list.find(m => m.status !== 'done' && !isBlocked(m, missions, Date.now())) || list.find(m => m.status !== 'done') || list.at(-1))?.id;
 };
-const openCtx = k => {
-  leaveSheet();
-  if (history.state?.me || history.state?.contact) history.replaceState(null, '');
-  contactId = null;
-  query = '';
-  Object.assign(filters, { blocked: false, repeat: false, done: false, ctx: k });
-  tab = 'missions';
-  render();
-  window.scrollTo(0, 0);
-};
+const openCtx = k => openCard({ k: 'x', id: k });
 const showOnMap = id => {
   const p = store.all('places')[id];
   if (p?.lat == null) return;
-  leaveSheet();
   mapStop = mapLine = null;
-  if (tab !== 'map') goTab('map');
+  if (tab === 'map') { if (trails.map.length) shutNow(); } else { trails.map = []; goTab('map'); }
   setShow({ mode: 'explore' });
   mapSheet?.set(false);
   mapSel = { k: 'p', id };
@@ -1141,83 +1153,90 @@ const showOnMap = id => {
   go();
 };
 
+// Cosa c'è in una scheda del sentiero: null se non esiste più.
+const cardHtml = c => {
+  const missions = store.all('missions'), places = store.all('places');
+  if (c.k === 'm') {
+    const m = missions[c.id];
+    if (!m) return null;
+    const st = snapshot();
+    return sheetHtml({ m, v: missionView(st, c.id, Date.now()), missions, places: st.places, timer: st.game.timer?.active ? st.game.timer : null, tab: sheetTab, splitUrl: claudeUrl(t('sheet.splitQ', { v: m.title, id: m.id })) });
+  }
+  if (c.k === 'k') return FAMILY[c.id] ? listSheetHtml(t(`contact.${c.id}`), contactPage(contactBoard(snapshot(), c.id, Date.now()), rowCtx(current), { showClosed, family: FAMILY[c.id] })) : null;
+  if (c.k === 'x') return listSheetHtml(t(`ctx.${c.id}`), `<h2 class="stitle">${esc(t(`ctx.${c.id}`))}</h2><section class="blk">${results(findMissions(snapshot(), Date.now(), { q: '', ctx: c.id }), rowCtx(current), { limit: 999, asked: true })}</section>`);
+  if (c.k === 'c') {
+    const it = catalog.find(x => x.id === c.id);
+    return it && !store.all('disc')[`c-${it.id}`] ? catalogSheetHtml(it, { near: !!c.near, busy: scBusy }) : null;
+  }
+  if (c.k === 'u') {
+    const p = personCard(c.id, { missions, log: store.all('log'), network: store.all('network'), places }, Date.now(), todayIso());
+    return p && personSheetHtml({ c: p, missions, ctx: rowCtx(current), all: !!c.all });
+  }
+  const home = homeOf(places), d = c.k === 'd' ? store.all('disc')[c.id] : null, p = c.k === 'p' ? places[c.id] : null;
+  if (p) return placeSheetHtml({ p, home, missionIds: placeMissions(p, missions, todayIso()), missions, ctx: rowCtx(current), all: !!c.all, story: placeStory(p, { missions, log: store.all('log'), network: store.all('network') }, Date.now()) });
+  return d ? discSheetHtml({ d, home, photo: photos[d.photo] }) : null;
+};
+// Il nome sulla freccia: la scheda a cui si torna.
+const cardName = c => {
+  if (c.k === 'm') { const m = store.all('missions')[c.id]; return m?.short || m?.title || ''; }
+  if (c.k === 'u') return peopleIndex(store.all('network'), store.all('missions')).people.get(c.id)?.name || '';
+  if (c.k === 'k' || c.k === 'x') return t(`${c.k === 'k' ? 'contact' : 'ctx'}.${c.id}`);
+  if (c.k === 'c') return t('map.discovery');
+  return (c.k === 'p' ? store.all('places')[c.id]?.name : store.all('disc')[c.id]?.title) || '';
+};
+
 const paintSheet = () => {
   const slot = document.getElementById('sheetSlot');
-  if (!slot) return;
-  const missions = store.all('missions');
-  if (placeOpen?.k === 'c') {
-    const it = catalog.find(x => x.id === placeOpen.id);
-    if (it && !store.all('disc')[`c-${it.id}`]) {
-      slot.innerHTML = catalogSheetHtml(it, { near: !!placeOpen.near, busy: scBusy });
-      document.documentElement.classList.add('sheet-open');
-      return;
-    }
-    placeOpen = null;
-  }
-  if (placeOpen?.k === 'u') {
-    const c = personCard(placeOpen.id, { missions, log: store.all('log'), network: store.all('network'), places: store.all('places') }, Date.now(), todayIso());
-    if (c) {
-      const old = slot.querySelector('.msheet');
-      const keep = old && old.dataset.id === placeOpen.id ? old.scrollTop : 0;
-      slot.innerHTML = personSheetHtml({ c, missions, ctx: rowCtx(current), all: personAll });
-      const box = slot.querySelector('.msheet');
-      box.dataset.id = placeOpen.id;
-      box.scrollTop = keep;
-      document.documentElement.classList.add('sheet-open');
-      return;
-    }
-    placeOpen = null;
-  }
-  if (placeOpen) {
-    const home = homeOf(store.all('places'));
-    const p = placeOpen.k === 'p' ? store.all('places')[placeOpen.id] : null;
-    const d = placeOpen.k === 'd' ? store.all('disc')[placeOpen.id] : null;
-    if (p || d) {
-      const old = slot.querySelector('.msheet');
-      const keep = old && old.dataset.id === placeOpen.id ? old.scrollTop : 0;
-      slot.innerHTML = p
-        ? placeSheetHtml({ p, home, missionIds: placeMissions(p, missions, todayIso()), missions, ctx: rowCtx(current), all: placeAll, story: placeStory(p, { missions, log: store.all('log'), network: store.all('network') }, Date.now()) })
-        : discSheetHtml({ d, home, photo: photos[d.photo] });
-      const box = slot.querySelector('.msheet');
-      box.dataset.id = placeOpen.id;
-      box.scrollTop = keep;
-      document.documentElement.classList.add('sheet-open');
-      return;
-    }
-    placeOpen = null;
-  }
-  const m = openId && missions[openId];
-  if (!m) {
+  if (!slot || !current) return;
+  let html = null;
+  const list = trails[tab];
+  for (syncTop(); list.length; list.pop(), syncTop()) if ((html = cardHtml(list.at(-1)))) break;
+  if (!html) {
     if (slot.innerHTML) slot.innerHTML = '';
     document.documentElement.classList.remove('sheet-open');
     return;
   }
-  const st = snapshot();
-  const v = missionView(st, openId, Date.now());
-  const old = slot.querySelector('.msheet');
-  const keep = old && old.dataset.id === openId ? old.scrollTop : 0;
-  slot.innerHTML = sheetHtml({ m, v, missions, places: st.places, timer: st.game.timer?.active ? st.game.timer : null, tab: sheetTab, splitUrl: claudeUrl(t('sheet.splitQ', { v: m.title, id: m.id })) });
+  const c = list.at(-1), key = `${c.k}:${c.id}`, old = slot.querySelector('.msheet');
+  const keep = old?.dataset.card === key ? old.scrollTop : c.y || 0;
+  slot.innerHTML = html;
   const box = slot.querySelector('.msheet');
-  box.dataset.id = openId;
+  box.dataset.card = key;
+  if (list.length > 1) {
+    const head = box.querySelector('.shgrab'), name = cardName(list.at(-2));
+    head.classList.add('trail');
+    head.insertAdjacentHTML('afterbegin', `<button class="shback" data-act="cardBack" aria-label="${esc(`${t('back')}: ${name}`)}">${glyph.back}<span>${esc(name)}</span></button>`);
+  }
   box.scrollTop = keep;
   document.documentElement.classList.add('sheet-open');
 };
 
-const openSheet = (id, view = 'steps') => {
-  if (!store?.all('missions')[id]) return;
-  const wasOpen = !!openId || !!placeOpen;
-  openId = id;
-  placeOpen = null;
-  sheetTab = view;
-  if (wasOpen) history.replaceState({ sheet: id }, '');
-  else history.pushState({ sheet: id }, '');
-  if (!wasOpen) sheetScrollY = window.scrollY;
+// Da una scheda all'altra: il contenuto entra dal lato verso cui si va, lo sfondo resta fermo.
+const slideCard = dir => {
+  const box = document.querySelector('#sheetSlot .msheet');
+  if (!box || !dir || !motionOk()) return;
+  for (const el of box.children) if (!el.matches('.mfest')) el.animate([{ opacity: 0, transform: `translateX(${dir * 32}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+};
+const openCard = (card, from = null) => {
+  const list = trails[tab], had = list.length;
+  if (had) list.at(-1).y = document.querySelector('#sheetSlot .msheet')?.scrollTop || 0;
+  else sheetScrollY = window.scrollY;
+  const dir = pushCard(list, card);
+  guard();
   paintSheet();
-  const box = document.querySelector('#sheetSlot .msheet.msx');
-  box?.scrollTo(0, 0);
-  if (box) sheetIn(box, wasOpen ? null : sheetFrom);
+  const box = document.querySelector('#sheetSlot .msheet');
+  if (had) slideCard(dir);
+  else if (box?.matches('.msx')) sheetIn(box, from);
   sheetFrom = null;
 };
+// Un passo indietro: la scheda di prima, dove era rimasta. Dalla prima si torna alla pagina.
+const backCard = (fromHistory = false) => {
+  if (trails[tab].length < 2) { shutSheet(fromHistory); return; }
+  trails[tab].pop();
+  paintSheet();
+  slideCard(-1);
+  if (fromHistory) guard();
+};
+const openSheet = (id, view = 'steps') => { if (store?.all('missions')[id]) openCard({ k: 'm', id, view }, sheetFrom); };
 
 // Scheda che cresce dalla riga toccata e ci torna chiudendo (grill-me del 24/12): ritaglio animato (clip-path), niente ridisegni.
 let sheetFrom = null, sheetShutting = null, sheetScrollY = null;
@@ -1237,20 +1256,10 @@ const clipOf = (box, r) => {
 const sheetIn = (box, from) => {
   box.classList.add('enter');
   setTimeout(() => box.classList.remove('enter'), 600);
-  if (!motionOk() || from === null && box.dataset.swap) return;
-  if (from === null) { box.dataset.swap = ''; }
+  if (!motionOk()) return;
   box.animate([{ clipPath: clipOf(box, from) }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' });
 };
-const openPlace = (k, id) => {
-  const wasOpen = !!openId || !!placeOpen;
-  openId = null;
-  placeOpen = { k, id };
-  placeAll = false;
-  if (wasOpen) history.replaceState({ sheet: id }, '');
-  else history.pushState({ sheet: id }, '');
-  paintSheet();
-  document.querySelector('.msheet')?.scrollTo(0, 0);
-};
+const openPlace = (k, id) => openCard({ k, id });
 
 // ---------- Scoperte di Milano (grill-me del 24/12) ----------
 // Catalogo nel repository privato (Pol, 24/12: niente dati della mappa in pubblico); la posizione resta sul telefono e serve solo a sapere se sei a 60 m da una scoperta.
@@ -1453,11 +1462,7 @@ setInterval(() => {
 
 let pplOpen = null; // gruppo di persone aperto in Missioni
 // Persone: dal nome (con gli alias) o dalla chiave della scheda.
-const openPerson = (name, key) => {
-  const k = key || peopleIndex(store.all('network'), store.all('missions')).resolve(name);
-  personAll = false;
-  openPlace('u', k);
-};
+const openPerson = (name, key) => openPlace('u', key || peopleIndex(store.all('network'), store.all('missions')).resolve(name));
 
 const shutSheet = (fromHistory = false, motion) => {
   if (!openId && !placeOpen) return;
@@ -1470,7 +1475,7 @@ const shutSheet = (fromHistory = false, motion) => {
   }
   shutNow(fromHistory);
 };
-// Fatta dalla scheda: festa (spunta, XP, esagono pieno), poi la scheda torna alla riga e la missione si chiude.
+// Fatta dalla scheda: festa (spunta, XP, esagono pieno), poi un passo indietro nel sentiero e la missione si chiude.
 let festId = null;
 const festClose = (id, force) => {
   if (festId) return;
@@ -1479,27 +1484,19 @@ const festClose = (id, force) => {
   const fest = box?.querySelector('.mfest');
   if (fest) Object.assign(fest.style, { top: `${box.scrollTop}px`, height: `${box.clientHeight}px`, bottom: 'auto' });
   box?.classList.add('fest');
-  setTimeout(() => { shutSheet(); setTimeout(() => { festId = null; doClose(id, force); }, 340); }, 820);
+  setTimeout(() => { backCard(); setTimeout(() => { festId = null; doClose(id, force); }, 340); }, 820);
 };
 const shutNow = (fromHistory = false) => {
   if (!openId && !placeOpen) return;
   const y = sheetScrollY;
   sheetScrollY = null;
   if (y != null) requestAnimationFrame(() => { window.scrollTo(0, y); setTimeout(() => window.scrollTo(0, y), 60); });
-  openId = null;
-  placeOpen = null;
+  trails[tab] = [];
+  syncTop();
   if (mapSel) { mapSel = null; paint(); }
   paintSheet();
   // Il ritorno nella cronologia è solo suo: senza `skipPop` chiudeva anche la pagina sotto (Tu, contatto).
   if (!fromHistory && history.state?.sheet) { skipPop = true; history.back(); }
-};
-// Dalla scheda si va a una pagina: la scheda sparisce e la pagina prende il suo posto nella cronologia.
-const leaveSheet = () => {
-  if (!openId && !placeOpen) return false;
-  openId = placeOpen = mapSel = sheetScrollY = null;
-  paintSheet();
-  if (history.state?.sheet) history.replaceState(null, '');
-  return true;
 };
 // Anche le pagine intere crescono dalla cosa toccata.
 const growPage = from => {
@@ -1516,8 +1513,7 @@ window.addEventListener('popstate', () => {
   else if (idk.sheet) closeIdk(true);
   else if (offOpen && !openId && !moveId) closeOff(true);
   else if (detail && !openId && !placeOpen && !moveId) closeDetail(true);
-  else if (openId || placeOpen) shutSheet(true);
-  else if (contactId) { contactId = history.state?.contact || null; paint(); }
+  else if (openId || placeOpen) backCard(true);
   else if (tab === 'me') leaveMe(true);
 });
 let toastFn = null;
@@ -1820,6 +1816,7 @@ setInterval(() => {
 }, 1000);
 
 const render = () => {
+  if (mapView?.view && mapView.touched) mapAt = { ...mapView.view };
   mapView?.destroy();
   mapSheet?.destroy();
   mapView = mapSheet = null;
@@ -1907,14 +1904,14 @@ root.addEventListener('click', e => {
   else if (act === 'dayNow') showDay(null);
   else if (act === 'briefTab') { briefOpen = briefOpen === el.dataset.k ? null : el.dataset.k; paint(); }
   else if (act === 'briefShut') { const day = todayIso(); localStorage.setItem(BRIEF_KEY, JSON.stringify({ ...briefMine(day), shut: true })); paint(); }
-  else if (act === 'dayAgenda') { agJumpTo = viewDay || current?.day || null; goTab('agenda'); }
+  else if (act === 'dayAgenda') { agJumpTo = viewDay || current?.day || null; trails.agenda = []; goTab('agenda'); }
   else if (act === 'tile') tapTile(el.dataset.k);
   else if (act === 'weekStory') doWeekStory(el.dataset.name);
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
   else if (act === 'meBack') leaveMe();
-  else if (act === 'diaryDay') { const d = el.dataset.day; tab = 'agenda'; agJumpTo = d; logDay = d; if (history.state?.me) history.replaceState(null, ''); render(); }
+  else if (act === 'diaryDay') { const d = el.dataset.day; agJumpTo = d; logDay = d; trails.agenda = []; goTab('agenda'); }
   else if (act === 'ckExpand') { if (ck) ck.open = true; paint(); }
-  else if (act === 'ckOpen') { ckForce = true; ck = null; tab = 'today'; if (history.state?.me) history.replaceState(null, ''); render(); window.scrollTo(0, 0); }
+  else if (act === 'ckOpen') { ckForce = true; ck = null; viewDay = null; trails.today = []; pageY.today = 0; if (meOf === 'today') meOf = null; if (tab === 'today') paint(); else { leavePage(); enterPage('today'); } }
   else if (act === 'ckSet') { const f = el.dataset.f; ck[f] = ['energy', 'mood'].includes(f) ? Number(el.dataset.v) : el.dataset.v; paint(); }
   else if (act === 'ckMore') { ck.more = true; paint(); }
   else if (act === 'ckSave') doCheckin(false);
@@ -1946,7 +1943,7 @@ root.addEventListener('click', e => {
   else if (act === 'storyName') { const id = storyMission(el.dataset.s); if (id) { if (!openId) sheetFrom = srcOf(el); openSheet(id, 'story'); } }
   else if (act === 'ctxList') openCtx(el.dataset.k);
   else if (act === 'placeMap') showOnMap(el.dataset.id);
-  else if (act === 'storyToggle') { sheetTab = sheetTab === 'story' && !el.closest('.kv') ? 'steps' : 'story'; paintSheet(); if (el.closest('.kv')) document.querySelector('#sheetSlot .msheet')?.scrollTo({ top: 0, behavior: motionOk() ? 'smooth' : 'auto' }); }
+  else if (act === 'storyToggle') { topCard().view = sheetTab === 'story' && !el.closest('.kv') ? 'steps' : 'story'; paintSheet(); if (el.closest('.kv')) document.querySelector('#sheetSlot .msheet')?.scrollTo({ top: 0, behavior: motionOk() ? 'smooth' : 'auto' }); }
   else if (act === 'nav') goTab(el.dataset.tab);
   else if (act === 'day') pickDay(el.dataset.day);
   else if (act === 'showLog') { showLog = !showLog; paint(); }
@@ -1990,6 +1987,7 @@ root.addEventListener('click', e => {
   else if (act === 'mhere') goHere();
   else if (act === 'mapSheet') mapSheet?.toggle();
   else if (act === 'mapMode') { mapStop = mapLine = mapSel = null; setShow({ mode: el.dataset.k }); }
+  else if (act === 'mtk') { mapStop = mapLine = null; setShow({ tk: el.dataset.k === mapShow.tk ? 'all' : el.dataset.k }); }
   else if (act === 'mk') setShow({ kinds: pickKind(mapShow.kinds, el.dataset.k) });
   else if (act === 'mshoe') setShow({ trk: { all: 'w', w: 'b', b: 'off', off: 'all' }[mapShow.trk] || 'all' });
   else if (act === 'mline') pickTransit({ line: Number(el.dataset.i) }, true);
@@ -1999,21 +1997,21 @@ root.addEventListener('click', e => {
   else if (act === 'mapQ') focusQuarter(el.dataset.q);
   else if (act === 'mapQnext') { mapQi += 1; const ex = explored(); if (ex?.unexplored.length) focusQuarter(ex.unexplored[mapQi % ex.unexplored.length].n); }
   else if (act === 'moreOut') { outAll = true; paint(); }
-  else if (act === 'morePlace') { placeAll = true; paintSheet(); }
+  else if (act === 'morePlace') { topCard().all = true; paintSheet(); }
   else if (act === 'person') openPerson(el.dataset.p, el.dataset.k);
   else if (act === 'toSec') document.getElementById(`sec-${el.dataset.sec}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-  else if (act === 'placeCard') { placeAll = false; openPlace('p', el.dataset.id); }
-  else if (act === 'morePerson') { personAll = true; paintSheet(); }
+  else if (act === 'placeCard') openPlace('p', el.dataset.id);
+  else if (act === 'morePerson') { topCard().all = true; paintSheet(); }
   else if (act === 'pplGroup') { pplOpen = pplOpen === el.dataset.k ? null : el.dataset.k; paint(); }
   else if (act === 'morePeople') { peopleAll = true; paint(); }
-  else if (act === 'contactBack') { if (history.state?.contact) history.back(); else { contactId = null; paint(); } }
   else if (act === 'filter') { filters[el.dataset.f] = !filters[el.dataset.f]; resLimit = 30; paintSearch(); paintResults(); }
   else if (act === 'moreRes') { resLimit += 50; paintResults(); }
   else if (act === 'moreStill') { stillOpen = true; paint(); }
   else if (act === 'moreStory') { openStories.add(el.dataset.s); paint(); }
   else if (act === 'showClosed') { showClosed = !showClosed; paint(); }
+  else if (act === 'cardBack') backCard();
   else if (act === 'shut') shutSheet();
-  else if (act === 'tab') { sheetTab = el.dataset.tab; paintSheet(); }
+  else if (act === 'tab') { topCard().view = el.dataset.tab; paintSheet(); }
   else if (act === 'reopen') doReopen();
   else if (act === 'queue') doPick(openId);
   else if (act === 'unlock') doUnlock();
@@ -2026,6 +2024,8 @@ root.addEventListener('click', e => {
     localStorage.removeItem('lifelad.store');
     localStorage.removeItem(PIN_KEY);
     localStorage.removeItem(MAPSHOW_KEY);
+    localStorage.removeItem(NAV_KEY);
+    freshNav();
     mapShow = { ...MAP0 };
     plus = null;
     files?.clear();
@@ -2085,7 +2085,7 @@ const refreshAll = async () => {
 const SWHINT_KEY = 'lifelad.swHint';
 swipe = createSwipe({
   root,
-  canSwipe: row => view === 'home' && !row.closest('.veil, .msheet') && !openId && !plus && !askQueue.length,
+  canSwipe: row => view === 'home' && (!row.closest('.veil, .msheet') || !!row.closest('.csheet')) && !openId && !plus && !askQueue.length,
   actionsFor: row => swipeActions(store.all('missions')[row.dataset.id], { missions: store.all('missions'), day: gameDay(Date.now()), nowMs: Date.now(), past: row.matches('.arow.done'), picks: picksOf(store.all('game'), gameDay(Date.now())) }),
   optionsFor: moveOptions,
   label: n => t(n === 'close' ? 'done' : n === 'move' ? 'ag.move' : n === 'reopen' ? 'sheet.reopen' : n === 'pickin' ? 'queued' : n === 'unpick' ? 'unqueued' : 'more'),
@@ -2140,6 +2140,45 @@ addEventListener('keydown', e => {
   const n = e.key === 'ArrowLeft' ? -1 : 1, d = dayAt(n);
   if (d) showDay(d, n);
 });
+// Il punto in cui si era resta sul telefono: iOS può chiudere l'app mentre si è in Mappe, e tornando si ritrova tutto.
+// Dopo 30 minuti fuori si riparte da Oggi, pulita, a meno che non si stia scrivendo qualcosa.
+const freshNav = () => {
+  trails = emptyTrails(); pageY = {}; under = {}; meOf = null; mapAt = null; mapSel = null; viewDay = null; sheetScrollY = null;
+  detail = null; offOpen = false; idk.sheet = false; query = ''; filters = {}; agFirst = true; pplOpen = null; stillOpen = false; tab = 'today';
+  syncTop();
+};
+const saveNav = () => {
+  if (view !== 'home' || !store) return;
+  const c = topCard();
+  if (c) c.y = document.querySelector('#sheetSlot .msheet')?.scrollTop || 0;
+  localStorage.setItem(NAV_KEY, packNav({ tab, meOf, viewDay, trails, open: { pplOpen, stillOpen }, y: { ...pageY, [tab]: sheetScrollY ?? window.scrollY } }, Date.now()));
+};
+const bootNav = () => {
+  const n = readNav(localStorage.getItem(NAV_KEY), Date.now());
+  if (!n || !config) return;
+  ({ trails, meOf, viewDay } = n);
+  pageY = n.y;
+  pplOpen = n.open.pplOpen || null; stillOpen = !!n.open.stillOpen;
+  tab = n.tab;
+  if (tab === 'me') { prevTab = meOf ||= 'today'; if (!history.state) history.pushState({ me: 1 }, ''); }
+  if (pageY.agenda != null) agFirst = false;
+  syncTop();
+  if (trails[tab].length) sheetScrollY = pageY[tab] || 0;
+  guard();
+  let n2 = 0;
+  // I dati arrivano un attimo dopo: si torna al punto quando la pagina è abbastanza alta.
+  const go = () => { window.scrollTo(0, pageY[tab] || 0); if (Math.abs(window.scrollY - (pageY[tab] || 0)) > 2 && n2++ < 20) setTimeout(go, 100); };
+  if (pageY[tab]) setTimeout(go);
+};
+addEventListener('pagehide', saveNav);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { saveNav(); return; }
+  if (!hiddenAt || Date.now() - hiddenAt <= TRAIL_MS || view !== 'home' || plus || moveId || entryOpen || openPicker() || askQueue.length) return;
+  freshNav();
+  if (history.state) history.replaceState(null, '');
+  render();
+  window.scrollTo(0, 0);
+});
 // Tornando nell'app dopo un po' si riparte da oggi.
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
@@ -2153,5 +2192,6 @@ createPull({
   content: () => document.querySelector('#app .main')
 });
 
+bootNav();
 render();
 if (config) { startStore().then(() => paint()); scheduleSync(); }

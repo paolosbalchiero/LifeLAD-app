@@ -76,8 +76,9 @@ test('place missions, links and walking time', () => {
   const p = { id: 's', name: 'Studio', people: 'Wario, Bowser', kind: 'studio', lat: 45.47, lon: 9.17 };
   const missions = { a: { id: 'a', people: 'Bowser', due: '2027-01-02' }, b: { id: 'b', placeId: 's' }, c: { id: 'c', people: 'Mario' }, d: { id: 'd', people: 'wario', status: 'done' } };
   assert.deepEqual(placeMissions(p, missions, DAY), ['b', 'a']);
-  assert.deepEqual(placeLinks(p, HOME).map(l => l.k), ['dir', 'osm']);
-  assert.deepEqual(placeLinks({ ...p, kind: 'spesa-grande' }, HOME).map(l => l.k), ['dir', 'street', 'osm']);
+  assert.deepEqual(placeLinks(p).map(l => l.k), ['dir', 'maps']);
+  assert.deepEqual(placeLinks({ ...p, home: true }).map(l => l.k), ['maps']);
+  for (const l of placeLinks(p)) assert.match(l.u, /^https:\/\/maps\.apple\.com\//, 'una mappa sola: la sceglie il telefono');
   const w = fromHome(HOME, p);
   assert.ok(w.km > 1 && w.km < 1.5);
   assert.equal(w.min % 5, 0);

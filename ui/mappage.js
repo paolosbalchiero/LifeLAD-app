@@ -1,6 +1,6 @@
 // Schermata Mappa: Esplora e Mezzi, a tutto schermo col foglio (docs/design.md). Solo disegno: le azioni le fa app.js.
-import { personChips } from './people.js';
-import { FAMILY, PLACE_GROUPS, placeType, placeContact, placeLinks, fromHome, nearStops, stopsOf, footMin } from '../core/index.js';
+import { personChips, pastSection } from './people.js';
+import { FAMILY, PLACE_GROUPS, placeType, placeContact, placeLinks, fromHome, nearStops, stopsOf, footMin, mapsPlace } from '../core/index.js';
 import { PLACE_ICONS, HOME_ICON, HERE_ICON, BIKE_ICON, pathSvg } from './placeicons.js';
 import { habitIcon } from './habicons.js';
 import { t, lang } from './i18n.js';
@@ -25,6 +25,8 @@ export const mapSkeleton = () => `<section class="mapw" id="mapW"><canvas aria-l
     <div class="mpin"><div id="mapPeek"></div><div class="mside" id="mapSide"></div></div></section>`;
 
 export const mapSeg = mode => ['explore', 'transit'].map(k => `<button class="${mode === k ? 'on' : ''}" data-act="mapMode" data-k="${k}" aria-pressed="${mode === k}">${t(`map.mode.${k}`)}</button>`).join('');
+// Mezzi: quali considerare. Toccandone uno restano solo quelli, ritoccandolo tornano tutti.
+export const transitLegend = kind => ['all', 'M', 'T'].map(k => `<button class="${kind === k ? 'on' : ''}" data-act="mtk" data-k="${k}" aria-pressed="${kind === k}">${t(`map.tk.${k}`)}</button>`).join('');
 export const mapLegend = kinds => [`<button class="mall${kinds === 'all' ? ' on' : ''}" data-act="mk" data-k="all" aria-pressed="${kinds === 'all'}">${t('map.all')}</button>`,
   ...PLACE_GROUPS.map(g => { const on = kinds !== 'all' && kinds.includes(g); return `<button class="${on ? 'on' : ''}" data-act="mk" data-k="${g}" aria-pressed="${on}" aria-label="${esc(t(`map.g.${g}`))}">${pathSvg(PLACE_ICONS[g])}</button>`; })].join('');
 // Scarpa: tutte le strade, solo a piedi, solo in bici, nessuna.
@@ -72,11 +74,12 @@ const lineChip = (l, on = false) => `<button class="mln${l.k === 'M' ? ` m${l.nu
 const chipsOf = (tr, s, on) => `<span class="mlns">${s.lines.map(i => lineChip(tr.lines[i], i === on)).join('')}</span>`;
 const stopRow = (tr, s, min) => `<div class="mstop"><button data-act="mstop" data-i="${s.i}"><b>${esc(s.n)}</b><span class="mono muted">${[s.x, min ? `${min}′` : ''].filter(Boolean).map(esc).join(' · ')}</span></button>${chipsOf(tr, s)}</div>`;
 const shutBtn = () => `<button class="iconbtn" data-act="mnone" aria-label="${t('close')}">${glyph.close}</button>`;
-export const transitSheet = ({ tr, from, stop, line }) => {
+// `on`: gli stessi mezzi, ma solo quelli scelti (metro, tram): valgono per le fermate vicine e l'elenco delle linee.
+export const transitSheet = ({ tr, on = tr, from, stop, line }) => {
   if (!tr) return { peek: '', side: '' };
-  const near = nearStops(tr, from, 7), all = `<section class="blk"><div class="mlns wrap">${[...tr.lines].map(l => lineChip(l, l.i === line)).join('')}</div></section>`;
+  const near = nearStops(on, from, 7), all = `<section class="blk"><div class="mlns wrap">${on.lines.filter(l => l.paths.length).map(l => lineChip(l, l.i === line)).join('')}</div></section>`;
   if (stop) {
-    const u = `https://maps.apple.com/?ll=${stop.at.lat.toFixed(5)},${stop.at.lon.toFixed(5)}&q=${encodeURIComponent(stop.n)}`;
+    const u = mapsPlace({ lat: stop.at.lat.toFixed(5), lon: stop.at.lon.toFixed(5) }, stop.n);
     return {
       peek: `<div class="mthead"><span class="pc"><b class="mbig">${esc(stop.n)}</b><span class="mono muted">${[stop.x, t('map.onFoot', { m: footMin(Math.hypot(stop.p[0] - from[0], stop.p[1] - from[1])) })].filter(Boolean).map(esc).join(' · ')}</span></span>${shutBtn()}</div>
         <div class="mtrow">${chipsOf(tr, stop)}<a class="pill2 strong" href="${esc(u)}" target="_blank" rel="noopener">${t('map.maps')} ↗</a></div>`,
@@ -100,7 +103,7 @@ export const placeSheetHtml = ({ p, home, missionIds, missions, ctx, all, story 
   const ty = placeType(p);
   const w = fromHome(home, p);
   const ppl = String(p.people || '').split(/,|\s+e\s+|\//).map(x => x.trim()).filter(Boolean);
-  const links = placeLinks(p, home);
+  const links = placeLinks(p);
   return `<div class="veil msheet-veil" data-act="shut"><div class="msheet psheet" role="dialog" aria-modal="true" aria-label="${esc(p.name)}" data-act="noop">
     <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="shut" aria-label="${t('close')}">${glyph.close}</button></div>
     <div class="shtop fam-${FAMILY[c]}">
@@ -120,7 +123,7 @@ export const placeSheetHtml = ({ p, home, missionIds, missions, ctx, all, story 
     ${missionIds.length ? `<section class="blk"><div class="sech"><h3>${t('map.missionsHere')}</h3><span class="mono muted">${missionIds.length}</span></div>
       ${missionIds.slice(0, all ? missionIds.length : 4).map(id => missionRow(missions[id], ctx)).join('')}
       ${!all && missionIds.length > 4 ? `<button class="more" data-act="morePlace">${t('map.allN', { n: missionIds.length })}</button>` : ''}</section>` : ''}
-    ${story?.done.length ? `<section class="blk"><div class="sech"><h3>${t('p.doneHere')}</h3><span class="mono muted">${story.last ? t('p.lastOn', { d: new Date(story.last.t).toLocaleDateString(loc(), { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' }) }) : ''}</span></div>${story.done.slice(0, 3).map(id => missionRow(missions[id], ctx)).join('')}</section>` : ''}
+    ${story ? pastSection(story.past, missions, t('p.doneHere')) : ''}
   </div></div>`;
 };
 
@@ -128,7 +131,7 @@ export const placeSheetHtml = ({ p, home, missionIds, missions, ctx, all, story 
 export const discSheetHtml = ({ d, home, photo }) => {
   const w = fromHome(home, d);
   const when = d.t ? new Date(d.t).toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Rome' }) : '';
-  const osm = d.lat ? `https://www.openstreetmap.org/?mlat=${d.lat}&mlon=${d.lon}#map=18/${d.lat}/${d.lon}` : '';
+  const maps = d.lat ? mapsPlace(d, d.title) : '';
   return `<div class="veil msheet-veil" data-act="shut"><div class="msheet psheet" role="dialog" aria-modal="true" aria-label="${esc(d.title)}" data-act="noop">
     <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="shut" aria-label="${t('close')}">${glyph.close}</button></div>
     <div class="shtop disc${d.todo ? ' todo' : ''}">
@@ -136,7 +139,7 @@ export const discSheetHtml = ({ d, home, photo }) => {
       <h2 class="stitle">${esc(d.title)}</h2>
       ${d.place ? `<span class="mono">${esc(d.place)}${d.approx ? ` · ${t('map.approx')}` : ''}</span>` : ''}
       ${w ? `<div class="pway"><b>${t('map.onFoot', { m: w.min })}</b><span class="mono">${t('map.fromHome', { k: km1(w.km) })}</span></div>` : ''}
-      ${osm || d.src ? `<div class="plinks">${osm ? `<a class="pill2" href="${esc(osm)}" target="_blank" rel="noopener">${t('map.l.osm')}<span class="mono">↗</span></a>` : ''}${d.src && d.src.startsWith('https://') ? `<a class="pill2" href="${esc(d.src)}" target="_blank" rel="noopener">${t('sc.source')}<span class="mono">↗</span></a>` : ''}</div>` : ''}
+      ${maps || d.src ? `<div class="plinks">${maps ? `<a class="pill2" href="${esc(maps)}" target="_blank" rel="noopener">${t('map.l.maps')}<span class="mono">↗</span></a>` : ''}${d.src && d.src.startsWith('https://') ? `<a class="pill2" href="${esc(d.src)}" target="_blank" rel="noopener">${t('sc.source')}<span class="mono">↗</span></a>` : ''}</div>` : ''}
     </div>
     ${photo ? `<img class="dphoto" src="${photo}" alt="${esc(d.title)}">` : ''}
     ${d.note ? `<section class="blk"><p class="note">${linkify(d.note)}</p></section>` : ''}

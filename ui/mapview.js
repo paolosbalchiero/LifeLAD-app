@@ -388,6 +388,7 @@ export const createMapView = (wrap, { onPick, onTransit, insets }) => {
     refresh: () => soon(),
     get view() { return v; },
     get touched() { return touched; },
+    keep: () => { touched = true; },
     glide,
     center: (xy, w = v.w) => { touched = true; glide({ cx: xy[0], cy: xy[1], w }); },
     fit: ([x0, y0, x1, y1]) => { const [W, H] = size(), i = insets(), room = Math.max(120, H - i.top - i.bottom); touched = true; glide({ cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: Math.max((x1 - x0) * 1.2, (y1 - y0) * 1.2 * W / room, 1) }); },

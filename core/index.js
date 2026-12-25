@@ -33,3 +33,4 @@ export * from './health.js';
 export * from './details.js';
 export * from './onward.js';
 export * from './brief.js';
+export * from './trail.js';

@@ -166,12 +166,16 @@ export const outsideMissions = ({ missions, log, places = {} }, day, nowMs) => {
 };
 
 // Collegamenti esterni del posto, aperti solo se Pol li tocca (come dashbored).
-export const placeLinks = (p, home) => {
+// Link alle mappe, sempre uguali (Pol, 25/12): gli indirizzi unificati di Apple, che nell'UE il telefono passa all'app
+// di navigazione predefinita. developer.apple.com/documentation/mapkit/unified-map-urls
+export const mapsPlace = ({ lat, lon }, name = '') => `https://maps.apple.com/place?coordinate=${lat},${lon}${name ? `&name=${encodeURIComponent(name)}` : ''}`;
+export const mapsDir = ({ lat, lon }, mode = 'walking') => `https://maps.apple.com/directions?destination=${lat},${lon}&mode=${mode}`;
+export const mapsSearch = text => `https://maps.apple.com/search?query=${encodeURIComponent(text)}`;
+export const placeLinks = p => {
   const out = [];
   if (!p.lat || !p.lon) return out;
-  if (home && !p.home) out.push({ k: 'dir', u: `https://www.google.com/maps/dir/?api=1&origin=${home.lat},${home.lon}&destination=${p.lat},${p.lon}&travelmode=walking` });
-  if (/^spesa/.test(p.kind || '') && !p.home) out.push({ k: 'street', u: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lon}` });
-  out.push({ k: 'osm', u: `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=18/${p.lat}/${p.lon}` });
+  if (!p.home) out.push({ k: 'dir', u: mapsDir(p) });
+  out.push({ k: 'maps', u: mapsPlace(p, p.name) });
   return out;
 };
 
