@@ -12,7 +12,7 @@ const dir = process.env.LIFELAD_DATI ?? join(root, '../dati');
 const skip = !existsSync(join(dir, 'collezioni', 'places.jsonl'));
 const docs = name => readFileSync(join(dir, 'collezioni', `${name}.jsonl`), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l).data);
 const read = () => execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { cwd: root, encoding: 'utf8' }).split('\n')
-  .filter(f => /\.(m?js|json|html|css|md|webmanifest)$/.test(f) && existsSync(join(root, f)))
+  .filter(f => /\.(m?js|json|html|css|md|webmanifest|swift|plist|pbxproj|xcscheme|xcconfig)$/.test(f) && existsSync(join(root, f)))
   .map(f => [f, readFileSync(join(root, f), 'utf8')]);
 // Le mappe sono dati aperti di tutta Milano (OpenStreetMap, Comune): nomi di vie, fermate e coordinate generali, non luoghi di qualcuno.
 const isCityMap = f => ['map/map.json', 'map/streets.json', 'map/transit.json'].includes(f);
@@ -43,5 +43,10 @@ test('no precise coordinates near a real place in the public files', { skip }, (
       if (near) found.push(`${f}: ${m[0]}`);
     }
   }
+  assert.deepEqual(found, []);
+});
+
+test('no Apple team id in the public files', () => {
+  const found = read().filter(([, text]) => /DEVELOPMENT_TEAM\s*=\s*"?(?!X{10})[A-Z0-9]{10}/.test(text) || /DevelopmentTeam\s*=/.test(text)).map(([f]) => f);
   assert.deepEqual(found, []);
 });

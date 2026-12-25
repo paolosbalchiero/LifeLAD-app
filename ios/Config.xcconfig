@@ -1,0 +1,4 @@
+// Valori comuni. Il team Apple e l'eventuale id personale stanno in Local.xcconfig, che non va mai su GitHub:
+//   DEVELOPMENT_TEAM = XXXXXXXXXX
+LIFELAD_ID = app.lifelad.shell
+#include? "Local.xcconfig"

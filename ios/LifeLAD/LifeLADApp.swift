@@ -1,0 +1,37 @@
+import SwiftUI
+
+@main
+struct LifeLADApp: App {
+    @StateObject private var shell = WebShell()
+
+    var body: some Scene {
+        WindowGroup {
+            ZStack {
+                Color("Launch")
+                WebView(web: shell.web)
+                if shell.failed { Offline(retry: shell.load) }
+            }
+            // I margini del telefono e la tastiera li gestisce la pagina.
+            .ignoresSafeArea()
+        }
+    }
+}
+
+private struct WebView: UIViewRepresentable {
+    let web: UIView
+    func makeUIView(context: Context) -> UIView { web }
+    func updateUIView(_ view: UIView, context: Context) {}
+}
+
+/// Prima apertura senza rete: non c'è ancora niente da mostrare. Un segno solo, che si tocca per riprovare.
+private struct Offline: View {
+    let retry: () -> Void
+    var body: some View {
+        Button(action: retry) {
+            Image(systemName: "wifi.slash").font(.system(size: 44, weight: .semibold)).foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color("Launch"))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Riprova")
+    }
+}
