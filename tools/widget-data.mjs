@@ -52,5 +52,13 @@ for (const x of today.line.dues) push(items, item(x.id, { kind: x.due === tomorr
 // Poi il resto della gerarchia, fino a 8 righe (già filtrata per fattibilità ed energia).
 for (const r of today.ranked) { if (items.length >= 8) break; push(items, item(r.id, r.why)); }
 
+// La barra del giorno: gli impegni con l'ora di oggi e dei due giorni dopo, così resta giusta anche se i dati arrivano tardi.
+const barDays = [today.day, addDays(today.day, 1), addDays(today.day, 2)];
+const clock = min => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+const line = Object.values(missions)
+  .filter(m => m.type === 'evento' && m.when?.length >= 16 && barDays.includes(m.when.slice(0, 10)))
+  .sort((a, b) => a.when.localeCompare(b.when)).slice(0, 12)
+  .map(m => { const a = Number(m.when.slice(11, 13)) * 60 + Number(m.when.slice(14, 16)); return { id: m.id, t: m.short || bareTitle(m.title), c: missionContact(m) || '', d: m.when.slice(0, 10), a: clock(a), b: clock(a + (Number(m.mins) || 60)), done: m.status === 'done' }; });
+
 const at = new Date(nowMs).toISOString().replace(/\.\d+Z$/, 'Z');
-process.stdout.write(JSON.stringify({ at, day: today.day, stars: today.wanted.stars, lad: today.lad, now, items: items.slice(0, 8) }) + '\n');
+process.stdout.write(JSON.stringify({ at, day: today.day, stars: today.wanted.stars, lad: today.lad, now, items: items.slice(0, 8), line }) + '\n');

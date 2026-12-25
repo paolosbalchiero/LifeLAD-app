@@ -248,14 +248,16 @@ const settingsSheet = () => {
   </div></div>`;
 };
 
-// Dal widget: #m=<id> apre la scheda della missione, una volta, appena i dati ci sono; #t=<schermata> la apre.
+// Dal widget: #m=<id> apre la scheda della missione, una volta, appena i dati ci sono; #t=<schermata> la apre ('me' = Personaggio), #d=<giorno> apre l'Agenda su quel giorno.
 let deepId = null;
 const readDeep = () => {
   const q = new URLSearchParams(location.hash.slice(1));
-  const id = q.get('m'), tb = q.get('t');
-  if (!id && !tb) return;
+  const id = q.get('m'), tb = q.get('t'), dy = q.get('d');
+  if (!id && !tb && !dy) return;
   if (id) deepId = id;
   if (['today', 'missions', 'agenda', 'map'].includes(tb)) setTimeout(() => goTab(tb));
+  if (tb === 'me') setTimeout(() => { if (tab !== 'me') { if (tab !== 'today') goTab('today'); openMe(); } });
+  if (/^\d{4}-\d\d-\d\d$/.test(dy || '')) setTimeout(() => { if (tab !== 'agenda') goTab('agenda'); agJumpTo = dy; paint(); });
   history.replaceState(history.state, '', location.pathname + location.search);
 };
 readDeep();

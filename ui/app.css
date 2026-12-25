@@ -547,7 +547,7 @@ html.ask-open .toast { top: max(14px, env(safe-area-inset-top)); bottom: auto; }
 @media (prefers-color-scheme: dark) {
   .mapw { --m-bg: #121212; --m-g: #1c221d; --m-w: #1b2429; --m-r: #333333; --m-c: #262626; --m-b: #303030; --m-a: #3a3a3a; --m-ac: #464646; --m-p: #222222; --m-l: #8f8f8b; --m-h1: #b53d0d; --m-h2: #f0560f; --m-h3: #ff8a1f; --m-h4: #ffc23d; --m-h5: #fff3c4; }
   .mapw, .mpsheet { --m-m4: #5470d0; --m-tr: #d6d6d0; --m-trt: #141518; --m-bus: #3fb4c2; --m-bust: #141518; }
-  .mapw.mz { --m-bg: #121212; --m-g: #171a18; --m-w: #1b2429; --m-r: #222222; --m-c: #1b1b1c; --m-b: #202021; --m-a: #272729; --m-ac: #272729; --m-p: #19191a; }
+  .mapw.mz { --m-bg: #1e2023; --m-g: #223029; --m-w: #1d3947; --m-r: #3a3d42; --m-c: #2f3237; --m-b: #3b3f45; --m-a: #4b5058; --m-ac: #4b5058; --m-p: #292c30; }
 }
 .mapw { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--m-bg); }
 .home:has(.mapw) .top, .home:has(.mapw) #status { display: none; }
