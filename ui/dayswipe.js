@@ -1,4 +1,5 @@
 // Scorrere tra i giorni dalla barra di Oggi (Pol, 25/12/2026): la barra segue il dito, quella del giorno accanto entra di lato.
+import { haptic } from './native.js';
 const AXIS = 10, EDGE = 24, GAP = 36;
 
 // slot: il contenitore della barra; near(n): barra del giorno accanto (-1 prima, 1 dopo) o null; peek(n): titolo mentre si
@@ -29,7 +30,7 @@ export const createDaySwipe = ({ root, slot, canStart, near, peek, settle, done 
   };
   const land = n => {
     s.closing = true;
-    const end = () => { clear(); if (n) settle(n); else { peek(0); done(); } };
+    const end = () => { clear(); if (n) { haptic('soft'); settle(n); } else { peek(0); done(); } };
     if (reduced.matches) { end(); return; }
     put(-n * s.w, true);
     setTimeout(end, 250);
@@ -40,6 +41,7 @@ export const createDaySwipe = ({ root, slot, canStart, near, peek, settle, done 
     const p = e.touches[0];
     if (e.touches.length !== 1 || p.clientX < EDGE || !e.target.closest('#lineSlot, .htl') || !canStart()) return;
     s = { x: p.clientX, y: p.clientY, last: p.clientX, t: e.timeStamp, v: 0, dx: 0, side: 0 };
+    haptic('prep');
   }, { passive: true });
   root.addEventListener('touchmove', e => {
     if (!s || s.closing) return;
@@ -55,7 +57,8 @@ export const createDaySwipe = ({ root, slot, canStart, near, peek, settle, done 
     const raw = p.clientX - s.x, n = raw > 0 ? -1 : 1;
     s.dx = s.has[n] ? raw : raw * 0.25; // in fondo: elastico
     const side = s.has[n] && Math.abs(s.dx) > s.w / 2 ? n : 0;
-    if (side !== s.side) { s.side = side; peek(side); }
+    // Passata la metà, lasciando si va al giorno accanto: uno scatto, come girare una pagina.
+    if (side !== s.side) { s.side = side; peek(side); haptic('tick'); }
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => { if (s?.on && !s.closing) put(s.dx); });
   }, { passive: false });

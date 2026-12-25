@@ -1,5 +1,7 @@
 // Righe trascinabili come su iOS (grill-me del 24/12): a sinistra Fatta, Sposta, Altro (fino in fondo: Fatta),
 // a destra entra nella giornata di oggi (o ne esce). La riga si sposta, le caselle stanno in un vassoio accanto: il disegno delle righe non cambia.
+import { haptic } from './native.js';
+
 const ROWS = '.mrow[data-id], .arow[data-id], .srow[data-id], .lcard[data-id]';
 const CELL = 64;        // larghezza di una casella
 const AXIS = 10;        // quanto muoversi prima di capire se si scorre la pagina o si trascina la riga
@@ -76,6 +78,7 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
     x.acts = { left: opts.map(o => o.name), full: null, right: null };
     x.span = Math.min(opts.reduce((n, o) => n + o.width, 0) + 6, x.w);
     x.tray.classList.add('sw-grow');
+    haptic('soft');
     place(-x.span, !still);
     setTimeout(() => {
       if (s !== x) return;
@@ -86,6 +89,7 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
 
   const fire = (name, { row, id }) => {
     if (name === 'move') { expand(); return; }
+    haptic(name === 'close' ? 'done' : 'tap');
     close(['pick', 'more', 'pickin', 'unpick'].includes(name));
     act(name, id, row);
   };
@@ -104,14 +108,23 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
     }
     e.preventDefault();
     let dx = s.base + mx - s.x0;
+    // Vibrazione alle soglie, come la Mail di iOS: uno scatto secco quando lasciando partirebbe Fatta (o la missione
+    // entrerebbe in oggi), uno leggero tornando indietro. Lo scatto "tutte le caselle" solo dove Fatta non c'è e la riga
+    // fa da elastico: con Fatta le due soglie cadono a 14 px e sul dito sarebbero un doppio ronzio (misurato il 25/12).
     if (s.side === 'left') {
       dx = Math.min(0, dx);
       if (!s.acts.full && dx < -s.span) dx = -s.span + (dx + s.span) * 0.25; // niente Fatta: elastico
-      s.tray.classList.toggle('sw-full', !!s.acts.full && -dx > s.w * FULL);
+      const full = !!s.acts.full && -dx > s.w * FULL, all = -dx >= s.span;
+      if (full !== s.tray.classList.contains('sw-full')) haptic(full ? 'rigid' : 'tick');
+      else if (all !== !!s.all && !s.acts.full) haptic('tick');
+      s.all = all;
+      s.tray.classList.toggle('sw-full', full);
     } else {
       dx = Math.max(0, dx);
       if (dx > START) dx = START + (dx - START) * 0.35;
-      s.tray.classList.toggle('sw-armed', dx >= START);
+      const armed = dx >= START;
+      if (armed !== s.tray.classList.contains('sw-armed')) haptic(armed ? 'rigid' : 'tick');
+      s.tray.classList.toggle('sw-armed', armed);
     }
     s.v = p.clientX - s.lastX; s.lastX = p.clientX;
     place(dx);
@@ -138,6 +151,7 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
     const open = s.v < -2 || (s.v <= 2 && -s.dx > s.span * 0.45);
     if (!open) { close(); return; }
     s.open = true;
+    if (s.acts.full || !s.all) haptic('soft'); // le caselle si assestano (senza ripetere lo scatto dell'elastico)
     place(-s.span, true);
   };
 
@@ -157,6 +171,7 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
     const p = e.touches[0];
     if (!s) s = { row, id: row.dataset.id, acts: actionsFor(row), open: false, dx: 0 };
     Object.assign(s, { x: p.clientX, y: p.clientY, lastX: p.clientX, base: s.open ? s.dx : 0, on: false, finger: true, v: 0 });
+    haptic('prep');
     attach(e.target);
   }, { passive: true });
 

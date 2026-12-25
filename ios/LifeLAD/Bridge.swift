@@ -16,6 +16,9 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     private var waiting: String?
 
     private let light = UIImpactFeedbackGenerator(style: .light)
+    private let soft = UIImpactFeedbackGenerator(style: .soft)
+    private let rigid = UIImpactFeedbackGenerator(style: .rigid)
+    private let select = UISelectionFeedbackGenerator()
     private let done = UINotificationFeedbackGenerator()
     private let center = UNUserNotificationCenter.current()
     static let prefix = "lad."
@@ -32,10 +35,16 @@ final class Bridge: NSObject, WKScriptMessageHandler {
 
     // MARK: vibrazione
 
+    /// Il vocabolario è in ui/native.js. Ogni generatore si riprepara dopo l'uso: nei gesti gli scatti arrivano
+    /// a raffica e il motore pronto risponde subito. iOS rispetta da solo il "Feedback aptico di sistema".
     private func haptic(_ s: String) {
         switch s {
+        case "tick": select.selectionChanged(); select.prepare()
+        case "rigid": rigid.impactOccurred(); rigid.prepare()
+        case "soft": soft.impactOccurred()
         case "done": done.notificationOccurred(.success)
         case "warn": done.notificationOccurred(.warning)
+        case "prep": select.prepare(); rigid.prepare(); light.prepare()
         default: light.impactOccurred()
         }
     }

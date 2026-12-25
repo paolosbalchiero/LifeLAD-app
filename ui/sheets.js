@@ -4,6 +4,7 @@
 // Un velo con `data-top` ha il foglio appeso in alto (Personaggio): stesse regole al contrario, si ributta su. Lì scorre
 // `.mescroll`, e si può spingere dalla maniglia `.mebar` o quando il contenuto è arrivato in fondo.
 // Dentro un foglio, chi usa il dito per altro (una barra, una rotella) porta `data-nodrag`.
+import { haptic } from './native.js';
 import { fling, speedOf } from './fling.js';
 
 const DRAG_CLOSE = 110;
@@ -79,7 +80,7 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
     if (!box || !box.contains(e.target) || e.touches.length !== 1 || wide() || leaving) return;
     const dir = dirOf(box), sc = box.querySelector('.mescroll');
     if (e.target.closest(HOLD) || (dir > 0 ? box.scrollTop > 0 : !e.target.closest('.mebar') && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 1)) return;
-    drag = { veil, box, dir, y: e.touches[0].clientY, x: e.touches[0].clientX, t: e.timeStamp, dy: 0, on: false, pts: [] };
+    drag = { veil, box, dir, y: e.touches[0].clientY, x: e.touches[0].clientX, t: e.timeStamp, dy: 0, on: false, pts: [], past: false };
   }, { passive: true });
   root.addEventListener('touchmove', e => {
     if (!drag) return;
@@ -92,6 +93,9 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
     }
     e.preventDefault();
     drag.dy = Math.max(0, dy);
+    // Oltre questo punto lasciando la scheda si chiude: uno scatto quando lo passi, uno quando torni indietro.
+    const past = drag.dy > DRAG_CLOSE;
+    if (past !== drag.past) { drag.past = past; haptic('tick'); }
     drag.pts = [...drag.pts.slice(-9), { y: drag.dy, t: e.timeStamp }];
     drag.box.style.transform = `translateY(${drag.dy * drag.dir}px)`;
     if (drag.box.matches('.msx')) drag.box.style.borderRadius = `${Math.min(28, drag.dy / 4)}px ${Math.min(28, drag.dy / 4)}px 0 0`;
@@ -104,7 +108,7 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
     drag = null;
     if (!on) return;
     const fast = dy / Math.max(1, e.timeStamp - t) > 0.5;
-    if (e.type !== 'touchcancel' && (dy > DRAG_CLOSE || (fast && dy > 30))) { close(veil, { from: dy, speed: speedOf(pts, e.timeStamp) }); return; }
+    if (e.type !== 'touchcancel' && (dy > DRAG_CLOSE || (fast && dy > 30))) { haptic('soft'); close(veil, { from: dy, speed: speedOf(pts, e.timeStamp) }); return; }
     box.style.transition = box.parentElement.matches('[data-top]') ? 'transform .42s cubic-bezier(.3, 1.35, .5, 1), border-radius .3s' : 'transform .18s ease-out';
     box.style.transform = box.style.borderRadius = '';
     veil.style.backgroundColor = '';

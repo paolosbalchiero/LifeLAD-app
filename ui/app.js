@@ -343,7 +343,7 @@ const paint = () => {
   // Ricercato (regole §10): tornando a 0 stelle il Lad lo dice.
   const backOnTrack = prevStars > 0 && today.wanted.stars === 0;
   prevStars = today.wanted.stars;
-  if (backOnTrack) setTimeout(() => { showToast(t('o.backOnTrack')); replayLad(); }, 300);
+  if (backOnTrack) setTimeout(() => { haptic('done'); showToast(t('o.backOnTrack')); replayLad(); }, 300);
   $('day').textContent = dayTitle(dayV?.day ?? today.day);
   $('wantedSlot').innerHTML = dayV ? daySummary(dayV) : '';
   const thought = wantedLine(today.wanted);
@@ -846,7 +846,7 @@ const doPlusGo = () => {
   }
   const r = runAction(s => applyDraft(s, d, Date.now()));
   closePlus();
-  if (!r) { showToast(t('plus.failed')); return; }
+  if (!r) { haptic('warn'); showToast(t('plus.failed')); return; }
   const sm = r.summary;
   if (sm.closedId) {
     const by = store.all('missions')[sm.closedId];
@@ -1415,6 +1415,8 @@ const checkNear = () => {
   const it = nearbyFind(catalog, store.all('disc'), geoPos);
   if (!it || nearShown.has(it.id)) return;
   nearShown.add(it.id);
+  // Sei vicino a una Scoperta: la scheda si apre da sola, uno scatto secco perché te ne accorga col telefono in mano.
+  haptic('rigid');
   openPlace('c', it.id);
   placeOpen.near = true;
   paintSheet();
@@ -1441,10 +1443,12 @@ const discoverWithPhoto = async (id, file) => {
     const r = runAction(st => discoverWrites(st, it, Date.now(), Math.random, name));
     scBusy = false;
     openPlace('d', `c-${it.id}`);
+    haptic('done');
     showToast(t('sc.found', { v: it.title, xp: r.entry.xp }));
     replayLad();
   } catch (e) {
     scBusy = false; paintSheet();
+    haptic('warn');
     showToast(t('sc.fail'));
   }
 };
@@ -1455,9 +1459,15 @@ root.addEventListener('change', e => {
 
 // ---------- Oggi dinamica (grill-me del 24/12) ----------
 let lineSel = null, lineSkip = null, nowEnter = false, meteo = meteoCached();
-// Vibrazione (solo nel guscio nativo, ui/native.js): più piena quando una cosa si chiude, leggera sugli altri tocchi veri.
-const HAPTIC_DONE = new Set(['close', 'settle', 'evDone', 'habit', 'ckSave']);
-const HAPTIC_TAP = new Set(['start', 'stop', 'step', 'undo', 'nav', 'tileFlip', 'resume', 'evNot', 'lineSel']);
+// Vibrazione (solo nel guscio nativo, ui/native.js; vocabolario lì). Successo quando una cosa si chiude, scatto secco
+// quando parte il timer e morbido quando si ferma, scatto di selezione quando scegli tra voci, tocco leggero sul resto.
+// Aprire una scheda o cambiare pagina non vibra: su iOS la navigazione è muta.
+const HAPTIC = {
+  close: 'done', settle: 'done', evDone: 'done', habit: 'done', ckSave: 'done',
+  start: 'rigid', resume: 'rigid', stop: 'soft', discard: 'soft',
+  step: 'tap', undo: 'tap', evNot: 'tap', idkOpen: 'tap',
+  lineSel: 'tick', tileFlip: 'tick', briefTab: 'tick', askTab: 'tick', sunToggle: 'tick', nav: 'tick'
+};
 let tileOpen = null, tileStory = null, tileData = null, tileScroll = false, tileTouch = false, tileGo = false, meteoBusy = false, tilePrev = {};
 const refreshMeteo = (force = false) => loadMeteo(force).then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); return true; }).catch(() => false);
 refreshMeteo();
@@ -1679,7 +1689,7 @@ const ensureNav = () => {
     navBar.setAttribute('aria-label', 'LifeLAD');
     navBar.innerHTML = `<span class="nind" aria-hidden="true"></span><span class="nlab" aria-hidden="true"></span>${navItems('ni', tab)}`;
     document.body.appendChild(navBar);
-    navBar.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && !navBar.dataset.justScrubbed) { haptic(); goTab(b.dataset.tab); } delete navBar.dataset.justScrubbed; });
+    navBar.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && !navBar.dataset.justScrubbed) { haptic('tick'); goTab(b.dataset.tab); } delete navBar.dataset.justScrubbed; });
     navBar.addEventListener('touchstart', navStart, { passive: true });
     navBar.addEventListener('touchmove', navTouchMove, { passive: false });
     navBar.addEventListener('touchend', navEnd);
@@ -1734,7 +1744,7 @@ const navFrame = () => {
   g.lab.style.transform = `translate3d(${Math.max(40, Math.min(g.width - 40, rel))}px,0,0) translateX(-50%)`;
   const i = Math.max(0, Math.min(NAV_TABS.length - 1, Math.floor((rel / g.width) * NAV_TABS.length)));
   // Nel guscio la vibrazione arriva anche mentre il dito scorre: un tocco a ogni schermata attraversata.
-  if (i !== navScrub.i) { navScrub.i = i; g.lab.textContent = t(`nav.${NAV_TABS[i]}`); haptic(); }
+  if (i !== navScrub.i) { navScrub.i = i; g.lab.textContent = t(`nav.${NAV_TABS[i]}`); haptic('tick'); }
 };
 function navStart(e) {
   if (e.touches.length !== 1) return;
@@ -1803,7 +1813,7 @@ const toastEnd = () => {
   if (!toastDrag) return;
   const { el, dy } = toastDrag;
   toastDrag = null;
-  if (Math.abs(dy) > TOAST_AWAY) { haptic(); el.style.transition = 'opacity .15s, transform .15s'; el.style.transform = `translate(-50%, ${dy > 0 ? 80 : -80}px)`; el.style.opacity = '0'; setTimeout(() => hideToast(el), 160); }
+  if (Math.abs(dy) > TOAST_AWAY) { haptic('soft'); el.style.transition = 'opacity .15s, transform .15s'; el.style.transform = `translate(-50%, ${dy > 0 ? 80 : -80}px)`; el.style.opacity = '0'; setTimeout(() => hideToast(el), 160); }
   else { el.style.transition = el.style.transform = el.style.opacity = ''; }
 };
 root.addEventListener('touchend', toastEnd);
@@ -1985,7 +1995,7 @@ root.addEventListener('click', e => {
   if (!el || (e.target.closest('a[href]') && !el.matches('a'))) return;
   if (el.dataset.act === 'closeSheet' && e.target.closest('[data-stop]') && !e.target.closest('.iconbtn')) return;
   const act = el.dataset.act;
-  if (HAPTIC_DONE.has(act)) haptic('done'); else if (HAPTIC_TAP.has(act)) haptic();
+  if (HAPTIC[act]) haptic(HAPTIC[act]);
   if (act !== 'signOut') signOutArmed = false;
   // Inizia o la scheda dalla proposta: l'avviso ha finito.
   if (el.closest('.moto') && ['start', 'open'].includes(act)) hideToast(el.closest('.moto'));

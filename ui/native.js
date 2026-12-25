@@ -8,9 +8,25 @@ export const inShell = !!post;
 const send = msg => { try { post?.postMessage(msg); } catch {} };
 
 // ---------- vibrazione ----------
-// Safari non la dà alle app web (in v48 il trucco dell'interruttore è stato tolto): nel guscio è quella vera di iOS.
-// `k`: 'tap' tocco leggero, 'done' cosa chiusa, 'warn' qualcosa non è andato.
-export const haptic = (k = 'tap') => send({ k: 'haptic', s: k });
+// Safari non la dà alle app web (in v48 il trucco dell'interruttore è stato tolto): nel guscio è quella vera di iOS,
+// che rispetta da sola l'interruttore "Feedback aptico di sistema" delle Impostazioni.
+// Il vocabolario è quello di iOS (Pol, 25/12: "in modo più esteso e intelligente"):
+//   'tick'  scatto di selezione: un gesto supera una soglia o passa a un'altra voce (schermata, giorno, casella)
+//   'rigid' scatto secco: la soglia che fa partire qualcosa quando lasci (Fatta fino in fondo, tirare per aggiornare)
+//   'soft'  tocco morbido: qualcosa si assesta (caselle aperte, scheda chiusa trascinando, giorno cambiato)
+//   'tap'   tocco leggero: un pulsante
+//   'done'  successo: una cosa si chiude
+//   'warn'  avviso: non è andata (dati non arrivati)
+//   'prep'  nessuna vibrazione: il dito si è appoggiato, iOS prepara il motore così la prima arriva senza ritardo
+// Lo stesso tipo due volte entro 40 ms vale una: un gesto veloce non diventa un ronzio.
+let lastAt = 0, lastK = '';
+export const haptic = (k = 'tap') => {
+  if (!post) return;
+  const now = typeof performance === 'undefined' ? Date.now() : performance.now();
+  if (k === lastK && now - lastAt < 40) return;
+  lastAt = now; lastK = k;
+  send({ k: 'haptic', s: k });
+};
 
 // ---------- notifiche ----------
 // La pagina sa i dati, il guscio sa programmare: qui si manda l'elenco intero e il guscio sostituisce il suo.
