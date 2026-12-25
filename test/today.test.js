@@ -195,3 +195,20 @@ test('unlock clears a text block', () => {
   assert.equal(s2.missions.t.unlocked, true);
   assert.equal(unlockMission(s2, 't'), null);
 });
+
+test('at midnight the day line keeps the evening: events stay until 5, like the title and the XP', () => {
+  const missions = {
+    lunch: { id: 'lunch', title: 'Pranzo con Peach', type: 'evento', when: '2026-12-24T12:00', mins: 60, status: 'done', doneAt: Date.parse('2026-12-24T13:00:00+01:00') },
+    dinner: { id: 'dinner', title: 'Cena al castello', type: 'evento', when: '2026-12-24T19:30', mins: 150, status: 'open' },
+    late: { id: 'late', title: 'Festa di Bowser', type: 'evento', when: '2026-12-25T00:30', mins: 60, status: 'open' },
+    next: { id: 'next', title: 'Pranzo di Natale', type: 'evento', when: '2026-12-25T13:00', mins: 60, status: 'open' }
+  };
+  const at = iso => buildToday({ missions, log: {}, nowMs: Date.parse(iso) });
+  for (const iso of ['2026-12-24T23:50:00+01:00', '2026-12-25T00:10:00+01:00', '2026-12-25T04:50:00+01:00']) {
+    const t = at(iso);
+    assert.equal(t.day, '2026-12-24');
+    assert.deepEqual(t.line.passedEvents.map(e => e.id), ['lunch'], iso);
+    assert.deepEqual(t.line.events.map(e => [e.id, e.start]), [['dinner', 1170], ['late', 1470]], iso);
+  }
+  assert.deepEqual(at('2026-12-25T05:10:00+01:00').line.events.map(e => e.id), ['next']);
+});

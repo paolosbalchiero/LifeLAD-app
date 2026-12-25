@@ -1,4 +1,4 @@
-const VERSION = 'lifelad-v57';
+const VERSION = 'lifelad-v58';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
   './ui/tokens.css', './ui/app.css', './ui/app.js', './ui/i18n.js', './ui/draw.js', './ui/art.js', './ui/today.js', './ui/sheet.js', './ui/missions.js', './ui/agenda.js', './ui/mappage.js', './ui/mapview.js', './ui/mapsheet.js', './ui/placeicons.js', './ui/plus.js', './ui/oggi.js', './ui/habicons.js', './ui/swipe.js', './ui/character.js', './ui/version.js', './ui/keep.js', './ui/fling.js', './ui/sheets.js', './ui/pull.js', './ui/people.js', './ui/tiles.js', './ui/detail.js',

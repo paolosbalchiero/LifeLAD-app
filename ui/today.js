@@ -215,7 +215,7 @@ export const dayLine = (line, missions, day, sel = null, { sunOpen = false } = {
       ${evs.map(e => { const m = missions[e.id]; return `<button class="dev fam-${FAMILY[missionContact(m)]}${e.done ? ' done' : ''}${line.nowMin >= e.start && line.nowMin < e.end ? ' live' : ''}${isSel('e', e.id) ? ' sel' : ''}" style="left:${pos(e.start)}%;width:${Math.max(2.2, pos(e.end) - pos(e.start))}%" data-act="lineSel" data-k="e" data-id="${esc(e.id)}" aria-label="${esc(`${hm(e.start)} ${bareTitle(m.title)}`)}"></button>`; }).join('')}
       ${line.timer ? `<button class="dtm${isSel('tm', 0) ? ' sel' : ''}" style="left:${pos(line.timer.start)}%;width:${Math.max(1.2, pos(line.nowMin) - pos(line.timer.start))}%" data-act="lineSel" data-k="tm" data-id="0" aria-label="${esc(t('o3.timer'))}"></button>` : ''}
       ${line.ticks.map((k, i) => `<button class="dtk fam-${FAMILY[missionContact(missions[k.id] || { contact: k.contact })] ?? 'making'}${fresh(k.t) ? ' fresh' : ''}${isSel('t', i) ? ' sel' : ''}" style="left:${pos(k.min)}%" data-act="lineSel" data-k="t" data-id="${i}" aria-label="${esc(`${hm24(k.min)} ${k.label}`)}"></button>`).join('')}
-      ${line.nowMin >= LINE_FROM && line.nowMin <= LINE_TO ? `<span class="dnw" style="left:${pos(line.nowMin)}%"></span>` : ''}
+      <span class="dnw" style="left:${pos(Math.max(LINE_FROM, Math.min(LINE_TO, line.nowMin)))}%"></span>
     </div>
     <div class="dhrs mono" aria-hidden="true">${[6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${pos(h * 60)}%">${h}</span>`).join('')}</div>
     ${bubble(line, missions, day, sel)}

@@ -45,6 +45,15 @@ export const pickNow = ({ missions, game = {}, day, nowMs, plan = [], pin = null
   return first ? { id: first.id, source: 'planner', start: first.start } : null;
 };
 
+// Quando comincia un impegno sulla linea del giorno di gioco, che finisce alle 5 (regole §7): prima delle 5 è ancora la
+// sera prima, dopo mezzanotte. null se non è di quel giorno. Così a mezzanotte non sparisce niente (Pol, 25/12).
+export const startOnLine = (m, day) => {
+  if (m.type !== 'evento' || !m.when) return null;
+  const date = m.when.slice(0, 10), min = Number(m.when.slice(11, 13)) * 60 + Number(m.when.slice(14, 16));
+  if (date === day && min >= 300) return min;
+  return date === addDays(day, 1) && min < 300 ? min + 1440 : null;
+};
+
 export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, days = {}, seasons = {}, nowMs, pin = null, rules = RULES }) => {
   const day = gameDay(nowMs);
   const lineMin = t => minuteOfDay(t) + (calendarDay(t) > day ? 1440 : 0);
@@ -106,10 +115,12 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
     ...mustDo({ ranked, missions, day, skip: [...taken, ...queue] }).map(r => ({ ...r, kind: 'main', link: null }))];
   // La linea del giorno: impegni di oggi con l'ora, scadenze di oggi e domani.
   const tomorrow = addDays(day, 1);
+  const onLine = Object.values(missions).filter(m => !m.dropped && startOnLine(m, day) != null)
+    .map(m => { const st = startOnLine(m, day); return { id: m.id, kind: 'event', start: st, end: st + (Number(m.mins) || 60), done: isDone(m, day) }; })
+    .sort((a, b) => a.start - b.start);
   const line = {
-    events: events.map(e => ({ ...e, done: isDone(missions[e.id], day) })).sort((a, b) => a.start - b.start),
-    passedEvents: Object.values(missions).filter(m => m.type === 'evento' && m.when?.slice(0, 10) === planDayId && isDone(m, day) && !m.dropped)
-      .map(m => { const st = Number(m.when.slice(11, 13)) * 60 + Number(m.when.slice(14, 16)); return { id: m.id, kind: 'event', start: st, end: st + (Number(m.mins) || 60), done: true }; }),
+    events: onLine.filter(e => !e.done),
+    passedEvents: onLine.filter(e => e.done),
     dues: Object.values(missions).filter(m => m.type !== 'evento' && !m.repeat && !isDone(m, day) && (m.due === day || m.due === tomorrow))
       .sort((a, b) => a.due.localeCompare(b.due)).map(m => ({ id: m.id, due: m.due })),
     nowMin: lineMin(nowMs),

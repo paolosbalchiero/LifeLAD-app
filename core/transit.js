@@ -15,7 +15,7 @@ export const titleCase = s => {
 };
 // { n: la strada della fermata, x: la traversa }
 export const stopName = s => {
-  const [a, b = ''] = expand(s).split(/\s+(?:prima di|dopo|prima|di fronte a|fronte|altezza|angolo)\s+/i);
+  const [a, b = ''] = expand(s).split(/\s+(?:prima di|dopo|prima|di fronte a|fronte|altezza|angolo)\s+|(?<! di)\s+(?=(?:via|viale|piazza|piazzale|porta|corso|largo|foro|bastioni|ripa|alzaia)\s)/i);
   const clean = v => titleCase(v.replace(/\(.*\)/g, '').replace(/^(?:di|\d+)\s+(?=[A-Z])/, m => (/^\d/.test(m) ? m : '')).replace(/,\s*\d.*$/, '').replace(/[,\s]+$/, '').trim()).replace(/^via /, 'Via ');
   const n = clean(a), x = clean(b);
   return { n: n || x, x: n && x !== n && !/^\d+$/.test(x) ? x : '' };

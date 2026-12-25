@@ -7,6 +7,8 @@ test('stop names of the city data become readable', () => {
   assert.deepEqual(stopName('V.le Coni Zugna, 62 prima di C.so Colombo'), { n: 'Viale Coni Zugna', x: 'Corso Colombo' });
   assert.deepEqual(stopName('P.za Napoli'), { n: 'Piazza Napoli', x: '' });
   assert.deepEqual(stopName('P.za 24 Maggio'), { n: 'Piazza 24 Maggio', x: '' });
+  assert.deepEqual(stopName('C.SO GENOVA VIA ARIBERTO'), { n: 'Corso Genova', x: 'Via Ariberto' });
+  assert.deepEqual(stopName('RIPA DI PORTA TICINESE'), { n: 'Ripa di Porta Ticinese', x: '' });
   assert.deepEqual(stopName('Via Larga, 4 angolo Via Verdi'), { n: 'Via Larga', x: 'Via Verdi' });
   assert.equal(titleCase('P.TA GENOVA F.S.'), 'Porta Genova FS');
   assert.equal(titleCase('S.AMBROGIO'), "Sant'Ambrogio");
@@ -61,11 +63,13 @@ test('pins that would cover each other become one, home first', () => {
   assert.deepEqual(g.map(o => [o.home, o.list.map(p => p.id)]), [[true, ['h', 'a']], [false, ['b']]]);
 });
 
-test('the published network is whole: 5 metro lines, 16 trams, every stop on a line that exists', () => {
+test('the published network is whole: 5 metro lines, 17 trams, every stop on a line that exists', () => {
   const tj = JSON.parse(readFileSync(new URL('../map/transit.json', import.meta.url), 'utf8'));
   const tr = prepTransit(tj);
   assert.equal(tr.lines.filter(l => l.k === 'M').length, 5);
-  assert.equal(tr.lines.filter(l => l.k === 'T').length, 16);
+  assert.equal(tr.lines.filter(l => l.k === 'T').length, 17);
+  // I tracciati sono a Milano e lunghi quanto una linea vera (nel file di dicembre 2026 erano ridotti a un punto).
+  for (const l of tr.lines) { const [x0, y0, x1, y1] = l.paths[0].b; assert.ok(Math.hypot(x1 - x0, y1 - y0) > 1.5 && Math.abs(x0) < 20 && Math.abs(y0) < 20, l.id); }
   for (const l of tr.lines) assert.ok(stopsOf(tr, l.i).length > 5, l.id);
   for (const s of tr.stops) {
     assert.ok(s.n && s.lines.length && s.lines.every(i => tr.lines[i]?.k === s.k), s.n);
