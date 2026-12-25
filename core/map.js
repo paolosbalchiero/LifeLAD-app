@@ -156,10 +156,10 @@ export const mapPins = ({ places, missions, disc, catalog = [] }, day, nowMs, sh
   return out.sort((a, b) => !!a.home - !!b.home);
 };
 
-// Da fare fuori: missioni aperte segnate "fuori" o con un posto che non è casa (non gli eventi, che stanno in Agenda); prima le ricercate e le scadenze.
+// Da fare fuori: missioni aperte segnate "fuori" o con un posto che non è casa (non le session, che si fissano, né gli eventi, che stanno in Agenda); prima le ricercate e le scadenze.
 export const outsideMissions = ({ missions, log, places = {} }, day, nowMs) => {
   const w = new Set(wanted(missions, Object.values(log || {}).flatMap(d => d.entries || []), day).missions);
-  return Object.values(missions).filter(m => !isDone(m, day) && !restsToday(m, day) && m.type !== 'evento' && ((m.ctx || []).includes('fuori') || (places[m.placeId] && !places[m.placeId].home)))
+  return Object.values(missions).filter(m => !isDone(m, day) && !restsToday(m, day) && m.type !== 'evento' && ((m.ctx || []).includes('fuori') || (places[m.placeId] && !places[m.placeId].home && !(m.ctx || []).includes('session'))))
     .map(m => ({ m, bl: isBlocked(m, missions, nowMs) }))
     .sort((a, b) => a.bl - b.bl || w.has(b.m.id) - w.has(a.m.id) || (a.m.due || '9').localeCompare(b.m.due || '9') || (a.m.createdAt || 0) - (b.m.createdAt || 0))
     .map(o => o.m.id);
