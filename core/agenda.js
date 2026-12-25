@@ -8,6 +8,7 @@ import { flattenLog } from './progress.js';
 import { entryContact, estimate } from './rules.js';
 import { wanted } from './wanted.js';
 import { distanceKm, walkMinutes } from './planner.js';
+import { dayLineOf } from './today.js';
 
 export const TIMELINE_DAYS = 14;
 const XP_STEPS = [60, 150, 300];
@@ -166,6 +167,28 @@ export const agendaDays = (state, nowMs, { back = 7, ahead = 21 } = {}) => {
       empty: !events.length && !dues.length && !planned.length && !late.length && !entries.length });
   }
   return { today: p.day, days };
+};
+
+// Un giorno visto da Oggi, scorrendo la barra (Pol, 25/12): la linea e le cose di quel giorno. Gli impegni sono quelli
+// della linea (prima delle 5 è ancora la sera prima); quelli saltati stanno solo tra i fuori posto.
+export const DAYS_AHEAD = 60;
+export const dayView = (state, day, nowMs) => {
+  const n = dayDiff(gameDay(nowMs), day);
+  const d = agendaDays(state, nowMs, { back: -n, ahead: n }).days[0];
+  const line = dayLineOf(state, day, nowMs);
+  const known = new Map(d.events.map(e => [e.id, e]));
+  const xpOf = id => d.entries.find(e => e.kind === 'mission' && e.missionId === id)?.xp;
+  const events = [...line.passedEvents, ...line.events].sort((a, b) => a.start - b.start).filter(e => !d.late.includes(e.id))
+    .map(e => known.get(e.id) ?? { id: e.id, time: hm(e.start % 1440), mins: e.end - e.start, done: e.done, xp: xpOf(e.id) });
+  const ids = new Set(events.map(e => e.id));
+  const closed = d.closed.filter(x => !ids.has(x.id));
+  return { ...d, rel: line.rel, line, events, closed, done: closed.length + events.filter(e => e.done).length };
+};
+// Fin dove si scorre: dal primo giorno del registro a due mesi avanti.
+export const dayBounds = (state, nowMs) => {
+  const today = gameDay(nowMs);
+  const first = Object.keys(state.log || {}).filter(d => state.log[d]?.entries?.length).sort()[0] || today;
+  return { from: first < today ? first : today, to: addDays(today, DAYS_AHEAD) };
 };
 
 // Sposta (Pol, 24/12): una missione in un giorno, volendo con un momento (`at`: una fase o "HH:MM").

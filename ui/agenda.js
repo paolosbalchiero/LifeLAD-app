@@ -63,6 +63,25 @@ const dayBlock = (d, ctx) => {
   </section>`;
 };
 
+// Un giorno visto da Oggi (Pol, 25/12): il riassunto sotto la data e le cose di quel giorno, con le stesse righe dell'Agenda.
+const nOf = (k, n) => n ? t(n === 1 ? `dv.${k}One` : `dv.${k}N`, { n }) : '';
+export const daySummary = v => {
+  if (v.rel < 0) return `<button class="dvsum mono" data-act="diaryDay" data-day="${v.day}">${[`+${v.xp} XP`, nOf('done', v.done)].filter(Boolean).join(' · ')}</button>`;
+  const txt = [nOf('ev', v.events.length), nOf('plan', v.planned.length), nOf('due', v.dues.length)].filter(Boolean).join(' · ');
+  return `<span class="dvsum mono">${txt}</span>`;
+};
+export const dayBody = (v, { missions, wanted }) => {
+  const sec = (title, rows) => rows.length ? `<section class="thens"><div class="sech"><h3>${title}</h3></div>${rows.join('')}</section>` : '';
+  const past = v.rel < 0;
+  return `<div class="dview"><div class="dvtop"><button class="dvnow" data-act="dayNow">${past ? '' : BACK}${t('ag.today')}${past ? glyph.chev : ''}</button></div>
+    ${sec(t('dv.events'), v.events.map(e => evRow(missions[e.id], e)))}
+    ${sec(t('dv.plan'), v.planned.map(x => planRow(missions[x.id], x)))}
+    ${sec(t('dv.dues'), v.dues.map(id => dueRow(missions[id], wanted)))}
+    ${sec(t('dv.done'), v.closed.map(x => doneRow(missions[x.id], x)))}
+    ${sec(t('dv.late'), v.late.map(id => lateRow2(missions[id])))}</div>`;
+};
+const BACK = `<span class="dvb">${glyph.chev}</span>`;
+
 const jumpHex = (d, today, has) => `<button class="ajh${d === today ? ' today' : ''}${has ? ' has' : ''}" data-act="agJump" data-day="${d}" aria-label="${esc(cap(weekday(d)))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/><text x="12" y="15.5" text-anchor="middle">${Number(d.slice(8, 10))}</text></svg><span class="mono">${wdShort(d)}</span></button>`;
 
 export const agendaPage = (a, ctx) => {

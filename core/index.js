@@ -31,3 +31,4 @@ export * from './swipe.js';
 export * from './hive.js';
 export * from './health.js';
 export * from './details.js';
+export * from './onward.js';

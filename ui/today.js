@@ -180,7 +180,7 @@ const bubble = (line, missions, day, sel) => {
     const where = m.place || '';
     // Le cose da fare dentro quell'impegno (stesse ore) stanno nella sua nuvoletta.
     const inside = line.events.filter(x => x.id !== e.id && !x.done && x.start >= e.start && x.end <= e.end && x.end - x.start < e.end - e.start);
-    return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((e.start + e.end) / 2))} role="status"><span class="mono">${hm24(e.start)}–${hm24(e.end)} · ${esc(state)}</span><b data-act="open" data-id="${esc(m.id)}">${esc(bareTitle(m.title))}</b>${where ? `<span class="mono">${glyph.pin}${esc(where)}</span>` : ''}${inside.map(x => `<button class="dbrow fam-${FAMILY[missionContact(missions[x.id])]}" data-act="open" data-id="${esc(x.id)}"><span class="lnbar o"></span><span>${esc(missions[x.id].title)}</span><span class="mono">${hm24(x.start)}</span></button>`).join('')}<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button></div>`;
+    return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((e.start + e.end) / 2))} role="status"><span class="mono">${hm24(e.start)}–${hm24(e.end)}${line.rel > 0 ? '' : ` · ${esc(state)}`}</span><b data-act="open" data-id="${esc(m.id)}">${esc(bareTitle(m.title))}</b>${where ? `<span class="mono">${glyph.pin}${esc(where)}</span>` : ''}${inside.map(x => `<button class="dbrow fam-${FAMILY[missionContact(missions[x.id])]}" data-act="open" data-id="${esc(x.id)}"><span class="lnbar o"></span><span>${esc(missions[x.id].title)}</span><span class="mono">${hm24(x.start)}</span></button>`).join('')}<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button></div>`;
   }
   if (sel.k === 't') {
     const k = line.ticks[Number(sel.id)]; const m = k?.id && missions[k.id];
@@ -199,7 +199,7 @@ const bubble = (line, missions, day, sel) => {
 
 export const dayLine = (line, missions, day, sel = null, { sunOpen = false } = {}) => {
   const evs = [...line.passedEvents, ...line.events].sort((a, b) => a.start - b.start || b.end - a.end);
-  const next = nextOnLine(line);
+  const next = line.rel ? null : nextOnLine(line);
   const short = v => v.length > 15 ? `${v.slice(0, 14).trim()}…` : v;
   // La riga del prossimo impegno solo a nuvoletta chiusa: aperta lo dice già lei.
   const lead = next && !sel ? `${hm(next.start)} ${short(bareTitle(missions[next.id].title))} · ${inH(line.nowMin, next.start)}` : '';
@@ -215,7 +215,7 @@ export const dayLine = (line, missions, day, sel = null, { sunOpen = false } = {
       ${evs.map(e => { const m = missions[e.id]; return `<button class="dev fam-${FAMILY[missionContact(m)]}${e.done ? ' done' : ''}${line.nowMin >= e.start && line.nowMin < e.end ? ' live' : ''}${isSel('e', e.id) ? ' sel' : ''}" style="left:${pos(e.start)}%;width:${Math.max(2.2, pos(e.end) - pos(e.start))}%" data-act="lineSel" data-k="e" data-id="${esc(e.id)}" aria-label="${esc(`${hm(e.start)} ${bareTitle(m.title)}`)}"></button>`; }).join('')}
       ${line.timer ? `<button class="dtm${isSel('tm', 0) ? ' sel' : ''}" style="left:${pos(line.timer.start)}%;width:${Math.max(1.2, pos(line.nowMin) - pos(line.timer.start))}%" data-act="lineSel" data-k="tm" data-id="0" aria-label="${esc(t('o3.timer'))}"></button>` : ''}
       ${line.ticks.map((k, i) => `<button class="dtk fam-${FAMILY[missionContact(missions[k.id] || { contact: k.contact })] ?? 'making'}${fresh(k.t) ? ' fresh' : ''}${isSel('t', i) ? ' sel' : ''}" style="left:${pos(k.min)}%" data-act="lineSel" data-k="t" data-id="${i}" aria-label="${esc(`${hm24(k.min)} ${k.label}`)}"></button>`).join('')}
-      <span class="dnw" style="left:${pos(Math.max(LINE_FROM, Math.min(LINE_TO, line.nowMin)))}%"></span>
+      ${line.rel ? '' : `<span class="dnw" style="left:${pos(Math.max(LINE_FROM, Math.min(LINE_TO, line.nowMin)))}%"></span>`}
     </div>
     <div class="dhrs mono" aria-hidden="true">${[6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${pos(h * 60)}%">${h}</span>`).join('')}</div>
     ${bubble(line, missions, day, sel)}
@@ -293,3 +293,11 @@ const sunBar = (day, nowMin, open) => {
       <span class="dsxd mono">${esc(lenTxt)}</span>
     </div></div></div>`;
 };
+
+// "A motore acceso" (Pol, 25/12): l'avviso di chiusura cresce. Prima l'esagono fatto, poi il legame si allunga e si aggancia
+// la prossima sullo stesso filo: il suo esagono è Inizia, col bordo che si svuota col tempo.
+const LINK_ICO = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
+export const motoHtml = ({ xp, name, note = '', from, next = null, nextXp = 0, mins = 0, combo = 0, undo = true, extra = '' }) => `
+  <div class="mohd"><span class="mono">+${xp} XP</span><span>${esc(name)}${note ? ` <span class="mono">${esc(note)}</span>` : ''}</span><span class="mosp"></span>${extra ? `<button class="mob" data-act="toastAct">${esc(extra)}</button>` : ''}${undo ? `<button class="mob" data-act="undo">${t('undo')}</button>` : ''}</div>
+  <div class="mohex"><svg class="mok fam-${from}" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/><path class="mov" pathLength="1" d="M7.5 12.3l3 3 6-6.3"/></svg>${next ? `<span class="molk"><span class="moln"></span>${combo ? `<span class="mocm mono">${LINK_ICO}+${combo}</span>` : ''}</span><button class="mogo" data-act="start" data-id="${esc(next.id)}" aria-label="${esc(t('startThis', { v: next.title }))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="mobg" d="${HEX}"/><path class="morg" pathLength="100" d="${HEX}"/><path class="mopl" d="M10 8v8l6-4Z"/></svg></button>` : ''}</div>
+  ${next ? `<div class="motx"><button data-act="open" data-id="${esc(next.id)}"><b>${esc(next.title)}</b><span class="mono">${mins} min · +${nextXp} XP</span></button></div>` : ''}`;

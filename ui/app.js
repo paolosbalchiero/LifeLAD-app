@@ -31,7 +31,10 @@ import { storyPicks, chooseWeekStory } from '../core/index.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
 import { navIcon } from './today.js';
-import { nowCard, daySection, queueSection, contactTiles, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection } from './today.js';
+import { nowCard, daySection, queueSection, contactTiles, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection, motoHtml } from './today.js';
+import { createDaySwipe } from './dayswipe.js';
+import { daySummary, dayBody } from './agenda.js';
+import { dayView, dayBounds, dayLineOf, threadNext, flattenLog } from '../core/index.js';
 
 const COLLECTIONS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
 const CONFIG_KEY = 'lifelad.config';
@@ -55,6 +58,8 @@ let signOutArmed = false;
 let shownLad = null;
 let syncTimer = null;
 let lastUndo = null;
+// Giorno guardato in Oggi scorrendo la barra; null = oggi.
+let viewDay = null;
 let toastTimer = null;
 let celebrate = null;
 let current = null;
@@ -268,10 +273,10 @@ const ladHtml = (size, today) => {
   return { key: `${state}|${fam}|${celebrate?.at ?? ''}|${lang()}`, html: lad({ state, family: fam, anim, size, label: 'Lad' }) };
 };
 
-let swipe = null, paintLater = false, detail = null, nightDrag = false, health = null;
+let swipe = null, daySwipe = null, paintLater = false, detail = null, nightDrag = false, health = null;
 const paint = () => {
   if (view !== 'home' || !store) return;
-  if (swipe?.busy() || tileScroll || tileTouch || nightDrag || openPicker()) { paintLater = true; return; }
+  if (swipe?.busy() || daySwipe?.busy() || tileScroll || tileTouch || nightDrag || openPicker()) { paintLater = true; return; }
   const st = store.status;
   const $ = id => document.getElementById(id);
   if (!$('body')) return;
@@ -292,19 +297,22 @@ const paint = () => {
   if (!loaded) return;
   const today = buildToday({ ...snapshot(), days: store.all('days'), seasons: store.all('seasons'), nowMs: Date.now(), pin: getPin() });
   current = today;
+  const dayV = tab === 'today' && viewDay && viewDay !== today.day ? dayView({ ...snapshot(), days: store.all('days') }, viewDay, Date.now()) : null;
+  if (!dayV) viewDay = null;
   paintedMinute = Math.floor(Date.now() / 60000);
   // Ricercato (regole §10): tornando a 0 stelle il Lad lo dice.
   const backOnTrack = prevStars > 0 && today.wanted.stars === 0;
   prevStars = today.wanted.stars;
   if (backOnTrack) setTimeout(() => { showToast(t('o.backOnTrack')); replayLad(); }, 300);
-  $('day').textContent = dayTitle(today.day);
-  $('wantedSlot').innerHTML = wantedLine(today.wanted);
+  $('day').textContent = dayTitle(dayV?.day ?? today.day);
+  $('wantedSlot').innerHTML = dayV ? daySummary(dayV) : wantedLine(today.wanted);
   // Aperta da sola sul prossimo impegno; chiusa resta chiusa finché il prossimo impegno è lo stesso.
-  { const nx = nextOnLine(today.line); if (lineSel === null && nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true }; }
-  $('lineSlot').innerHTML = tab === 'today' ? dayLine(today.line, missions, today.day, lineSel, { sunOpen }) : '';
+  if (!dayV) { const nx = nextOnLine(today.line); if (lineSel === null && nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true }; }
+  $('lineSlot').innerHTML = tab === 'today' ? dayLine(dayV?.line ?? today.line, missions, dayV?.day ?? today.day, lineSel, { sunOpen }) : '';
   // Tono dell'ora tolto (Pol, 24/12): al suo posto l'arco delle ore di luce.
   const nowM = today.now ? missions[today.now.id] : null;
-  if (tab === 'today') {
+  if (dayV) $('body').innerHTML = dayBody(dayV, { missions, wanted: new Set(today.wanted.missions) });
+  else if (tab === 'today') {
     const now = Date.now();
     const waits = waitingList(missions, today.day, now);
     const days = store.all('days');
@@ -763,7 +771,10 @@ const doPlusGo = () => {
   }
   paint();
   const name = sm.contact ? t(`contact.${sm.contact}`) : '';
-  showToast(sm.kind === 'close' ? t('gained', { xp: sm.xp, name }) : sm.kind === 'time' ? t('timeLogged', { xp: sm.xp, n: sm.mins }) : sm.kind === 'start' ? t('plus.started', { v: sm.title })
+  const shut = sm.closedId && store.all('log');
+  const closeT = shut && flattenLog(shut).find(e => e.kind === 'mission' && e.missionId === sm.closedId)?.t;
+  if (sm.kind === 'close' && closeT) showMoto(r, sm.closedId, closeT);
+  else showToast(sm.kind === 'close' ? t('gained', { xp: sm.xp, name }) : sm.kind === 'time' ? t('timeLogged', { xp: sm.xp, n: sm.mins }) : sm.kind === 'start' ? t('plus.started', { v: sm.title })
     : sm.kind === 'step' ? t('plus.stepDone', { v: sm.title }) : t('plus.added', { v: sm.title }), r.undo);
 };
 
@@ -1065,7 +1076,8 @@ const doCheckin = skip => {
 };
 
 const goTab = next => {
-  if (next === tab && !contactId) return;
+  if (next === tab && !contactId) { if (viewDay) showDay(null); return; }
+  viewDay = null;
   if (tab === 'me' && history.state?.me) history.replaceState(null, '');
   tab = next;
   contactId = null;
@@ -1504,10 +1516,38 @@ const showToast = (text, undo = null, extra = null) => {
   if (!el) return;
   lastUndo = undo;
   toastFn = extra?.fn || null;
+  el.className = 'toast';
+  el.style.transition = el.style.transform = el.style.opacity = '';
   el.innerHTML = `<span>${esc(text)}</span>${extra || undo ? `<span class="tbtns">${extra ? `<button data-act="toastAct">${esc(extra.label)}</button>` : ''}${undo ? `<button data-act="undo">${t('undo')}</button>` : ''}</span>` : ''}`;
   el.classList.add('on');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.classList.remove('on'); lastUndo = null; }, undo ? 7000 : 3000);
+};
+
+// "A motore acceso" (Pol, 25/12): dopo una chiusura l'avviso mostra l'esagono fatto e, se c'è, la prossima sullo stesso filo.
+// Una proposta ignorata non torna per oggi. Le chiusure segnate a posteriori non propongono niente.
+const MOTO_MS = 12000;
+let motoSkip = { day: null, ids: [] };
+const showMoto = (r, id, at, extra = null) => {
+  const missions = store.all('missions'), m = missions[id], now = Date.now(), day = gameDay(now);
+  const name = t(`contact.${r.summary.contact}`);
+  const late = at < now - 60000 ? t('closedAt', { t: new Date(at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }) }) : '';
+  if (motoSkip.day !== day) motoSkip = { day, ids: [] };
+  const nx = !askQueue.length && now - at < 30 * 60000 ? threadNext({ ...snapshot(), days: store.all('days'), seasons: store.all('seasons') }, id, now, { skip: motoSkip.ids }) : null;
+  showToast('', r.undo, extra);
+  const el = document.getElementById('toast');
+  if (!el) return;
+  const next = nx && missions[nx.id];
+  if (next) motoSkip.ids.push(nx.id);
+  const note = [r.summary.combo ? `combo ×${r.summary.combo}` : '', late].filter(Boolean).join(' · ');
+  el.className = `toast moto fam-${familyOf(next || m) ?? 'making'}`;
+  el.style.setProperty('--moms', `${MOTO_MS}ms`);
+  el.innerHTML = motoHtml({ xp: r.summary.xp, name, note, from: familyOf(m) ?? 'making', next, nextXp: nx?.xp, mins: nx?.mins, combo: nx?.combo, undo: !!r.undo, extra: extra?.label });
+  el.classList.add('on');
+  if (!next) return;
+  clearTimeout(toastTimer);
+  const go = () => { if (!el.querySelector('.mogo')) return; el.classList.add('mogoing'); toastTimer = setTimeout(() => hideToast(el), MOTO_MS); };
+  toastTimer = setTimeout(go, motionOk() ? 700 : 0);
 };
 
 // Barra (Pol, 24/12, come l'app di Claude per iOS): solo icone; scorrendo il dito l'ovale lo segue, sopra il dito compare il nome,
@@ -1693,16 +1733,12 @@ const doCloseNow = (id, force = false, atNow = false) => {
     askTot = askQueue.length;
   }
   const fam = familyOf(store.all('missions')[id] || {});
-  const name = t(`contact.${r.summary.contact}`);
   celebrate = { family: fam, at: Date.now() };
   shownLad = null;
   paint();
   setTimeout(() => { celebrate = null; shownLad = null; paint(); }, 2600);
-  const msg = r.summary.combo ? t('gainedCombo', { xp: r.summary.xp, name, n: r.summary.combo }) : t('gained', { xp: r.summary.xp, name });
-  if (at !== Date.now() && at < Date.now() - 60000) {
-    const undo = r.undo;
-    showToast(`${msg} · ${t('closedAt', { t: new Date(at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }) })}`, r.undo, { label: t('markNow'), fn: () => { applyWrites(undoWrites(snapshot(), undo)); doCloseNow(id, force, true); } });
-  } else showToast(msg, r.undo);
+  const undo = r.undo;
+  showMoto(r, id, at, at < Date.now() - 60000 ? { label: t('markNow'), fn: () => { applyWrites(undoWrites(snapshot(), undo)); doCloseNow(id, force, true); } } : null);
 };
 
 // Missioni superate: la domanda dopo la chiusura, una alla volta, e le stesse risposte dal riquadro "Da sistemare".
@@ -1732,6 +1768,7 @@ const doStop = () => {
 
 const doStart = id => {
   setPin(id);
+  viewDay = null;
   const r = runAction(s => startTimer(s, id, Date.now()));
   if (r) window.scrollTo({ top: 0, behavior: 'smooth' });
 };
@@ -1832,6 +1869,8 @@ root.addEventListener('click', e => {
   if (el.dataset.act === 'closeSheet' && e.target.closest('[data-stop]') && !e.target.closest('.iconbtn')) return;
   const act = el.dataset.act;
   if (act !== 'signOut') signOutArmed = false;
+  // Inizia o la scheda dalla proposta: l'avviso ha finito.
+  if (el.closest('.moto') && ['start', 'open'].includes(act)) hideToast(el.closest('.moto'));
   if (act === 'lang') { setLang(el.dataset.lang); render(); }
   else if (act === 'begin') { view = 'step'; step = 1; error = ''; render(); }
   else if (act === 'back') { error = ''; if (step === 1) go(config ? 'home' : 'welcome'); else { step -= 1; render(); } }
@@ -1855,7 +1894,8 @@ root.addEventListener('click', e => {
   else if (act === 'openMe') openMe(srcOf(el));
   else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; if (!lineSel && k === 'e') lineSkip = id; paint(); }
   else if (act === 'sunToggle') { sunOpen = !sunOpen; document.querySelector('.dsx')?.classList.toggle('open', sunOpen); el.setAttribute('aria-expanded', String(sunOpen)); }
-  else if (act === 'dayAgenda') { agJumpTo = current?.day || null; goTab('agenda'); }
+  else if (act === 'dayNow') showDay(null);
+  else if (act === 'dayAgenda') { agJumpTo = viewDay || current?.day || null; goTab('agenda'); }
   else if (act === 'tile') tapTile(el.dataset.k);
   else if (act === 'weekStory') doWeekStory(el.dataset.name);
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
@@ -2059,6 +2099,41 @@ const swipeHint = () => {
 let hintTimer = null;
 addEventListener('scroll', () => { clearTimeout(hintTimer); if (!localStorage.getItem(SWHINT_KEY)) hintTimer = setTimeout(swipeHint, 700); }, { passive: true });
 setTimeout(swipeHint, 2500);
+
+// Scorrere tra i giorni dalla barra di Oggi (Pol, 25/12): dal primo giorno del registro a due mesi avanti.
+const showDay = (d, dir = 0) => {
+  const from = viewDay || current?.day;
+  viewDay = d && d !== current?.day ? d : null;
+  lineSel = null; lineSkip = null;
+  paint();
+  const body = document.getElementById('body');
+  const way = dir || Math.sign(Date.parse(viewDay || current.day) - Date.parse(from));
+  if (body && way && motionOk()) body.animate([{ opacity: 0, transform: `translateX(${way * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+};
+const dayAt = n => {
+  const st = snapshot(), d = addDays(viewDay || current.day, n), b = dayBounds(st, Date.now());
+  return d < b.from || d > b.to ? null : d;
+};
+daySwipe = createDaySwipe({
+  root,
+  slot: () => document.getElementById('lineSlot'),
+  canStart: () => view === 'home' && tab === 'today' && current && !appBusy(),
+  near: n => { const d = dayAt(n), st = { ...snapshot(), days: store.all('days') }; return d ? dayLine(d === current.day ? current.line : dayLineOf(st, d, Date.now()), st.missions, d) : null; },
+  peek: n => { document.getElementById('day').textContent = dayTitle(addDays(viewDay || current.day, n)); },
+  settle: n => showDay(dayAt(n), n),
+  done: () => paint()
+});
+addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.metaKey || e.altKey || e.ctrlKey || e.target.closest?.('input, textarea, select') || view !== 'home' || tab !== 'today' || !current || appBusy()) return;
+  const n = e.key === 'ArrowLeft' ? -1 : 1, d = dayAt(n);
+  if (d) showDay(d, n);
+});
+// Tornando nell'app dopo un po' si riparte da oggi.
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+  else if (viewDay && hiddenAt && Date.now() - hiddenAt > 5 * 60000) showDay(null);
+});
 
 createPull({
   canStart: target => view === 'home' && tab !== 'map' && !appBusy() && !target.closest('.mapw, .pillnav, .toast, input, textarea, select'),

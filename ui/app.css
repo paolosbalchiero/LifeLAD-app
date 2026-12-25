@@ -1453,3 +1453,47 @@ html { scroll-padding-top: 16px; }
 .nrow .dhx5 .on path { fill: var(--making-on); } .nrow .dhx5 .on text { fill: var(--making-container); }
 .ckhand .gl { width: 18px; height: 18px; }
 @media (prefers-reduced-motion: reduce) { .comb.fill .dhc.on, .dcal { animation: none !important; } }
+
+/* ---------- Scorrere tra i giorni dalla barra di Oggi (Pol, 25/12) ---------- */
+#lineSlot { position: relative; touch-action: pan-y; }
+.htl { touch-action: pan-y; }
+.head.dsw { overflow-x: clip; margin-inline: calc(-1 * var(--screen-side)); padding-inline: var(--screen-side); }
+.dnear { position: absolute; top: 0; width: 100%; pointer-events: none; }
+.dview { display: flex; flex-direction: column; gap: 22px; grid-column: 1 / -1; max-width: 640px; width: 100%; }
+.dvtop { display: flex; justify-content: flex-end; }
+.dvnow { display: inline-flex; align-items: center; gap: 2px; min-height: var(--min-touch-target); padding: 0 16px; border-radius: var(--radius-pill); background: var(--ink); color: var(--background); font-weight: 800; font-size: 14px; }
+.dvnow .chev { width: 16px; height: 16px; transform: rotate(-90deg); }
+.dvb { display: inline-flex; transform: rotate(180deg); }
+.dvsum { font-size: 13px; color: var(--secondary-ink); text-align: left; padding: 0; min-height: 34px; display: flex; align-items: center; }
+
+/* ---------- "A motore acceso" (Pol, 25/12): l'avviso di chiusura con gli esagoni ---------- */
+.toast.moto { display: block; background: var(--c); color: var(--o); border-radius: 26px; padding: 10px 16px 16px; max-width: 440px; box-shadow: 0 6px 26px rgb(0 0 0 / .28); }
+.mohd { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.mosp { flex: 1; }
+.toast .mob { background: none; color: inherit; padding: 0 6px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.mohex { display: flex; align-items: center; justify-content: center; }
+.mok { width: 84px; height: 84px; flex: none; z-index: 1; animation: moPop .45s cubic-bezier(.3, 1.7, .5, 1) both; }
+.mok path { fill: var(--k); stroke: var(--k); stroke-width: 1.1; stroke-linejoin: round; }
+.mok .mov { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 1; animation: moDraw .3s .2s ease-out both; }
+.molk { position: relative; display: grid; place-items: center; width: 0; height: 30px; margin: 0; opacity: 0; transition: width .38s cubic-bezier(.2, .9, .3, 1), margin .38s, opacity .15s; }
+.moln { position: absolute; left: 0; right: 0; top: 13px; height: 5px; background: var(--k); }
+.mocm { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: var(--radius-pill); background: var(--yellow); color: #16171A; font-size: 14px; white-space: nowrap; transform: scale(0); transition: transform .3s .25s cubic-bezier(.3, 1.7, .5, 1); }
+.mocm .gl { width: 14px; height: 14px; }
+.toast .mogo { width: 0; min-height: 0; height: 84px; padding: 0; background: none; border-radius: 0; flex: none; overflow: visible; opacity: 0; transform: scale(.4); transition: width .38s cubic-bezier(.2, .9, .3, 1), opacity .2s .15s, transform .4s .2s cubic-bezier(.3, 1.6, .5, 1); }
+.mogo svg { width: 84px; height: 84px; display: block; }
+.mobg { fill: var(--o); stroke: color-mix(in srgb, var(--o) 25%, var(--c)); stroke-width: 1.8; stroke-linejoin: round; }
+.morg { fill: none; stroke: var(--k); stroke-width: 1.8; stroke-linejoin: round; stroke-dasharray: 100 100; }
+.mopl { fill: var(--c); stroke: var(--c); stroke-width: 1; stroke-linejoin: round; }
+.motx { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .38s cubic-bezier(.2, .9, .3, 1), opacity .25s .2s; }
+.toast .motx button { overflow: hidden; min-height: 0; padding: 0; background: none; color: inherit; border-radius: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; }
+.motx b { font-size: 18px; font-weight: 800; line-height: 1.2; padding-top: 8px; }
+.motx .mono { font-size: 13px; }
+.toast.mogoing .molk { width: 88px; margin: 0 -7px; opacity: 1; }
+.toast.mogoing .mocm { transform: none; }
+.toast.mogoing .mogo { width: 84px; opacity: 1; transform: none; }
+.toast.mogoing .motx { grid-template-rows: 1fr; opacity: 1; }
+.toast.mogoing .morg { animation: moRing var(--moms) linear forwards; }
+@keyframes moPop { from { transform: scale(.3); opacity: 0; } }
+@keyframes moDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes moRing { to { stroke-dashoffset: 100; } }
+@media (prefers-reduced-motion: reduce) { .mok, .mok .mov { animation: none; } .molk, .mocm, .toast .mogo, .motx { transition: none; } }

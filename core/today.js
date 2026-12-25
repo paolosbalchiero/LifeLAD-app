@@ -54,9 +54,34 @@ export const startOnLine = (m, day) => {
   return date === addDays(day, 1) && min < 300 ? min + 1440 : null;
 };
 
+// La linea di un giorno: impegni con l'ora, tacche del fatto, notte; il timer e le scadenze vicine solo su oggi.
+// `rel`: -1 giorno passato, 0 oggi, 1 futuro.
+export const dayLineOf = ({ missions, log, days, game }, day, nowMs) => {
+  const today = gameDay(nowMs), rel = day < today ? -1 : day > today ? 1 : 0;
+  const lineMin = t => minuteOfDay(t) + (calendarDay(t) > day ? 1440 : 0);
+  const timer = !rel && game?.timer?.active ? game.timer : null;
+  const tomorrow = addDays(day, 1);
+  const onLine = Object.values(missions).filter(m => !m.dropped && startOnLine(m, day) != null)
+    .map(m => { const st = startOnLine(m, day); return { id: m.id, kind: 'event', start: st, end: st + (Number(m.mins) || 60), done: isDone(m, day) }; })
+    .sort((a, b) => a.start - b.start);
+  const hm = v => /^\d{1,2}:\d{2}$/.test(v || '') ? Number(v.split(':')[0]) * 60 + Number(v.split(':')[1]) : null;
+  const night = days?.[day] || {}, wake = hm(night.wake);
+  return {
+    rel,
+    events: onLine.filter(e => !e.done),
+    passedEvents: onLine.filter(e => e.done),
+    dues: rel ? [] : Object.values(missions).filter(m => m.type !== 'evento' && !m.repeat && !isDone(m, day) && (m.due === day || m.due === tomorrow))
+      .sort((a, b) => a.due.localeCompare(b.due)).map(m => ({ id: m.id, due: m.due })),
+    nowMin: rel < 0 ? 29 * 60 : rel > 0 ? -1 : lineMin(nowMs),
+    // Oggi dinamica (grill-me del 24/12): sulla barra anche quello che hai fatto, il timer acceso e la notte.
+    ticks: (log?.[day]?.entries || []).filter(e => e.kind === 'mission' && e.t).map(e => ({ id: e.missionId || null, t: e.t, min: lineMin(e.t), xp: e.xp || 0, contact: e.contact, label: e.label || '' })),
+    timer: timer ? { start: lineMin(timer.start), id: timer.missionId || null } : null,
+    night: wake != null ? { wake, bed: hm(night.bed) } : null
+  };
+};
+
 export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, days = {}, seasons = {}, nowMs, pin = null, rules = RULES }) => {
   const day = gameDay(nowMs);
-  const lineMin = t => minuteOfDay(t) + (calendarDay(t) > day ? 1440 : 0);
   const planDayId = calendarDay(nowMs);
   const nowMin = minuteOfDay(nowMs);
   const entries = flattenLog(log);
@@ -113,22 +138,7 @@ export const buildToday = ({ missions, log, game = {}, weeks = {}, places = {}, 
   const taken = [now?.id, ...picks];
   const must = !picks.length ? [] : [...queue.filter(id => !taken.includes(id)).map(id => ({ id, kind: 'queue', level: 0, why: { kind: 'queue' }, link: null })),
     ...mustDo({ ranked, missions, day, skip: [...taken, ...queue] }).map(r => ({ ...r, kind: 'main', link: null }))];
-  // La linea del giorno: impegni di oggi con l'ora, scadenze di oggi e domani.
-  const tomorrow = addDays(day, 1);
-  const onLine = Object.values(missions).filter(m => !m.dropped && startOnLine(m, day) != null)
-    .map(m => { const st = startOnLine(m, day); return { id: m.id, kind: 'event', start: st, end: st + (Number(m.mins) || 60), done: isDone(m, day) }; })
-    .sort((a, b) => a.start - b.start);
-  const line = {
-    events: onLine.filter(e => !e.done),
-    passedEvents: onLine.filter(e => e.done),
-    dues: Object.values(missions).filter(m => m.type !== 'evento' && !m.repeat && !isDone(m, day) && (m.due === day || m.due === tomorrow))
-      .sort((a, b) => a.due.localeCompare(b.due)).map(m => ({ id: m.id, due: m.due })),
-    nowMin: lineMin(nowMs),
-    // Oggi dinamica (grill-me del 24/12): sulla barra anche quello che hai fatto, il timer acceso e la notte.
-    ticks: (log?.[day]?.entries || []).filter(e => e.kind === 'mission' && e.t).map(e => ({ id: e.missionId || null, t: e.t, min: lineMin(e.t), xp: e.xp || 0, contact: e.contact, label: e.label || '' })),
-    timer: timer ? { start: lineMin(timer.start), id: timer.missionId || null } : null,
-    night: (() => { const d = days?.[day] || {}; const hm = v => /^\d{1,2}:\d{2}$/.test(v || '') ? Number(v.split(':')[0]) * 60 + Number(v.split(':')[1]) : null; const w = hm(d.wake); return w != null ? { wake: w, bed: hm(d.bed) } : null; })()
-  };
+  const line = dayLineOf({ missions, log, days, game }, day, nowMs);
   return {
     day, planDayId, nowMin, now, nowBlock, queue, items, timer, then, must, picks, line, ranked,
     wanted: off, urgent: w, activeToday,
@@ -191,7 +201,7 @@ export const startTimer = (state, id, nowMs, rand) => {
 };
 
 // Combo (regole §13): chiusa entro 30 minuti dalla chiusura precedente e legata a una delle missioni della serie.
-const comboPosition = (state, m, nowMs, rules) => {
+export const comboPosition = (state, m, nowMs, rules) => {
   const closes = flattenLog(state.log).filter(e => e.kind === 'mission' && e.t < nowMs).sort((a, b) => b.t - a.t);
   if (!closes.length || nowMs - closes[0].t > COMBO_WINDOW_MIN * MIN || closes[0].missionId === m.id) return 1;
   const run = [closes[0]];
