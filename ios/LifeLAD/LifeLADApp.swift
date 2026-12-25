@@ -1,7 +1,18 @@
 import SwiftUI
+import UserNotifications
+
+/// Il delegato delle notifiche va messo prima che l'app finisca di aprirsi, altrimenti il tocco
+/// su una notifica che apre l'app da chiusa si perde.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        MainActor.assumeIsolated { UNUserNotificationCenter.current().delegate = Bridge.shared }
+        return true
+    }
+}
 
 @main
 struct LifeLADApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var shell = WebShell()
 
     var body: some Scene {

@@ -1,0 +1,106 @@
+import UIKit
+import WebKit
+import UserNotifications
+
+/// Il ponte tra la pagina e iOS (docs/guscio.md, tappa 2). La pagina manda pochi messaggi a `lad`
+/// (ui/native.js): vibra, programma le notifiche, chiede cosa c'è in attesa. Niente dati personali restano qui:
+/// le notifiche hanno solo titolo, testo, ora e l'id della missione da aprire.
+@MainActor
+final class Bridge: NSObject, WKScriptMessageHandler {
+    /// Uno solo per tutta l'app: è anche il delegato delle notifiche, che va messo prima che l'app finisca di aprirsi.
+    static let shared = Bridge()
+    weak var web: WKWebView?
+    /// Toccata una notifica: la pagina apre la scheda di quella missione. Se l'app si è aperta proprio da lì
+    /// la pagina non c'è ancora: l'id aspetta finché qualcuno sa aprirlo.
+    var open: ((String) -> Void)? { didSet { if let id = waiting, let open { waiting = nil; open(id) } } }
+    private var waiting: String?
+
+    private let light = UIImpactFeedbackGenerator(style: .light)
+    private let done = UINotificationFeedbackGenerator()
+    private let center = UNUserNotificationCenter.current()
+    static let prefix = "lad."
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any], let k = body["k"] as? String else { return }
+        switch k {
+        case "haptic": haptic(body["s"] as? String ?? "tap")
+        case "notify": Task { await schedule(body["list"] as? [[String: Any]] ?? []) }
+        case "ask": Task { await answer(body["what"] as? String ?? "") }
+        default: break
+        }
+    }
+
+    // MARK: vibrazione
+
+    private func haptic(_ s: String) {
+        switch s {
+        case "done": done.notificationOccurred(.success)
+        case "warn": done.notificationOccurred(.warning)
+        default: light.impactOccurred()
+        }
+    }
+
+    // MARK: notifiche
+
+    /// Sostituisce tutte le notifiche di LifeLAD in attesa con l'elenco della pagina.
+    /// Il permesso si chiede la prima volta che c'è davvero qualcosa da ricordare, non all'apertura.
+    private func schedule(_ list: [[String: Any]]) async {
+        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.prefix) }
+        center.removePendingNotificationRequests(withIdentifiers: old)
+        guard !list.isEmpty, await allowed() else { return }
+        let now = Date()
+        for item in list {
+            guard let id = item["id"] as? String, let at = item["at"] as? Double, let title = item["title"] as? String else { continue }
+            let when = Date(timeIntervalSince1970: at)
+            guard when > now else { continue }
+            let c = UNMutableNotificationContent()
+            c.title = title
+            c.body = item["body"] as? String ?? ""
+            c.sound = .default
+            c.threadIdentifier = item["kind"] as? String ?? "lad"
+            if let m = item["missionId"] as? String { c.userInfo = ["m": m] }
+            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: when)
+            let req = UNNotificationRequest(identifier: Self.prefix + id, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
+            try? await center.add(req)
+        }
+    }
+
+    private func allowed() async -> Bool {
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: return true
+        case .notDetermined: return (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        default: return false
+        }
+    }
+
+    /// Per le prove: la pagina chiede cosa c'è in attesa e riceve l'elenco in `window.lad.reply`.
+    private func answer(_ what: String) async {
+        guard what == "pending" else { return }
+        let reqs = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(Self.prefix) }
+        let out = reqs.map { r -> [String: Any] in
+            let at = (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()?.timeIntervalSince1970 ?? 0
+            return ["id": String(r.identifier.dropFirst(Self.prefix.count)), "title": r.content.title, "body": r.content.body, "at": at]
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: out), let json = String(data: data, encoding: .utf8) else { return }
+        _ = try? await web?.evaluateJavaScript("window.lad && window.lad.reply(\(json))")
+    }
+}
+
+/// Le notifiche si vedono anche ad app aperta, e toccandole si apre la missione.
+/// Versione col completamento, chiamato sul thread principale: con quella `async` iOS la chiude da un thread
+/// secondario e UIKit si ferma (crash provato sul simulatore il 25/12).
+extension Bridge: UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping @Sendable (UNNotificationPresentationOptions) -> Void) {
+        DispatchQueue.main.async { completionHandler([.banner, .sound, .list]) }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
+        let m = response.notification.request.content.userInfo["m"] as? String
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if let m { if let open = self.open { open(m) } else { self.waiting = m } }
+            }
+            completionHandler()
+        }
+    }
+}

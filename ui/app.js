@@ -1,4 +1,5 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
+import { haptic, syncReminders, syncSoon } from './native.js';
 import { orderStory, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { searchBox, results, contactPage, listSheetHtml } from './missions.js';
@@ -168,7 +169,7 @@ const scheduleSync = () => {
   clearInterval(syncTimer);
   syncTimer = setInterval(() => { if (document.visibilityState === 'visible') store?.sync(); }, SYNC_MS);
 };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Promise.resolve(store?.sync()).then(healthBack); refreshMeteo(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Promise.resolve(store?.sync()).then(healthBack); refreshMeteo(); } else if (current) syncReminders(snapshot()); });
 
 const progressRow = n => `<div class="progress" aria-hidden="true">${[1, 2, 3].map(i =>
   `<svg viewBox="0 0 24 24" class="${i < n ? 'done' : i === n ? 'cur' : 'todo'}"><path d="M12 2 20.7 7v10L12 22 3.3 17V7Z"/></svg>`).join('')}</div>`;
@@ -334,6 +335,8 @@ const paint = () => {
   if (!loaded) return;
   const today = buildToday({ ...snapshot(), days: store.all('days'), seasons: store.all('seasons'), nowMs: Date.now(), pin: getPin() });
   current = today;
+  // Guscio nativo: l'elenco delle notifiche segue i dati (si rimanda solo se cambia).
+  syncSoon(snapshot);
   const dayV = tab === 'today' && viewDay && viewDay !== today.day ? dayView({ ...snapshot(), days: store.all('days') }, viewDay, Date.now()) : null;
   if (!dayV && tab === 'today') viewDay = null;
   paintedMinute = Math.floor(Date.now() / 60000);
@@ -1452,6 +1455,9 @@ root.addEventListener('change', e => {
 
 // ---------- Oggi dinamica (grill-me del 24/12) ----------
 let lineSel = null, lineSkip = null, nowEnter = false, meteo = meteoCached();
+// Vibrazione (solo nel guscio nativo, ui/native.js): più piena quando una cosa si chiude, leggera sugli altri tocchi veri.
+const HAPTIC_DONE = new Set(['close', 'settle', 'evDone', 'habit', 'ckSave']);
+const HAPTIC_TAP = new Set(['start', 'stop', 'step', 'undo', 'nav', 'tileFlip', 'resume', 'evNot', 'lineSel']);
 let tileOpen = null, tileStory = null, tileData = null, tileScroll = false, tileTouch = false, tileGo = false, meteoBusy = false, tilePrev = {};
 const refreshMeteo = (force = false) => loadMeteo(force).then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); return true; }).catch(() => false);
 refreshMeteo();
@@ -1673,7 +1679,7 @@ const ensureNav = () => {
     navBar.setAttribute('aria-label', 'LifeLAD');
     navBar.innerHTML = `<span class="nind" aria-hidden="true"></span><span class="nlab" aria-hidden="true"></span>${navItems('ni', tab)}`;
     document.body.appendChild(navBar);
-    navBar.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && !navBar.dataset.justScrubbed) goTab(b.dataset.tab); delete navBar.dataset.justScrubbed; });
+    navBar.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && !navBar.dataset.justScrubbed) { haptic(); goTab(b.dataset.tab); } delete navBar.dataset.justScrubbed; });
     navBar.addEventListener('touchstart', navStart, { passive: true });
     navBar.addEventListener('touchmove', navTouchMove, { passive: false });
     navBar.addEventListener('touchend', navEnd);
@@ -1727,7 +1733,8 @@ const navFrame = () => {
   g.ind.style.transform = `translate3d(${left}px,0,0)`;
   g.lab.style.transform = `translate3d(${Math.max(40, Math.min(g.width - 40, rel))}px,0,0) translateX(-50%)`;
   const i = Math.max(0, Math.min(NAV_TABS.length - 1, Math.floor((rel / g.width) * NAV_TABS.length)));
-  if (i !== navScrub.i) { navScrub.i = i; g.lab.textContent = t(`nav.${NAV_TABS[i]}`); }
+  // Nel guscio la vibrazione arriva anche mentre il dito scorre: un tocco a ogni schermata attraversata.
+  if (i !== navScrub.i) { navScrub.i = i; g.lab.textContent = t(`nav.${NAV_TABS[i]}`); haptic(); }
 };
 function navStart(e) {
   if (e.touches.length !== 1) return;
@@ -1796,7 +1803,7 @@ const toastEnd = () => {
   if (!toastDrag) return;
   const { el, dy } = toastDrag;
   toastDrag = null;
-  if (Math.abs(dy) > TOAST_AWAY) { el.style.transition = 'opacity .15s, transform .15s'; el.style.transform = `translate(-50%, ${dy > 0 ? 80 : -80}px)`; el.style.opacity = '0'; setTimeout(() => hideToast(el), 160); }
+  if (Math.abs(dy) > TOAST_AWAY) { haptic(); el.style.transition = 'opacity .15s, transform .15s'; el.style.transform = `translate(-50%, ${dy > 0 ? 80 : -80}px)`; el.style.opacity = '0'; setTimeout(() => hideToast(el), 160); }
   else { el.style.transition = el.style.transform = el.style.opacity = ''; }
 };
 root.addEventListener('touchend', toastEnd);
@@ -1978,6 +1985,7 @@ root.addEventListener('click', e => {
   if (!el || (e.target.closest('a[href]') && !el.matches('a'))) return;
   if (el.dataset.act === 'closeSheet' && e.target.closest('[data-stop]') && !e.target.closest('.iconbtn')) return;
   const act = el.dataset.act;
+  if (HAPTIC_DONE.has(act)) haptic('done'); else if (HAPTIC_TAP.has(act)) haptic();
   if (act !== 'signOut') signOutArmed = false;
   // Inizia o la scheda dalla proposta: l'avviso ha finito.
   if (el.closest('.moto') && ['start', 'open'].includes(act)) hideToast(el.closest('.moto'));

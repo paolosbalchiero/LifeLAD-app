@@ -10,6 +10,8 @@ final class WebShell: NSObject, ObservableObject {
     @Published private(set) var failed = false
     let web: WKWebView
     private let start: URL
+    private var ready = false
+    private var mission: String?
 
     override init() {
         let conf = WKWebViewConfiguration()
@@ -27,6 +29,8 @@ final class WebShell: NSObject, ObservableObject {
             conf.websiteDataStore.proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: 9))]
         }
         #endif
+        // Il ponte verso iOS (ui/native.js): vibrazione e notifiche.
+        conf.userContentController.add(Bridge.shared, name: "lad")
         self.start = start
         web = WKWebView(frame: .zero, configuration: conf)
         super.init()
@@ -37,10 +41,12 @@ final class WebShell: NSObject, ObservableObject {
         web.scrollView.backgroundColor = .clear
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.allowsLinkPreview = false
+        Bridge.shared.web = web
         #if DEBUG
         web.isInspectable = true
         #endif
         load()
+        Bridge.shared.open = { [weak self] id in self?.openMission(id) }
         #if DEBUG
         if let probe = env["LIFELAD_PROBE"] { Task { await report(probe) } }
         #endif
@@ -59,6 +65,13 @@ final class WebShell: NSObject, ObservableObject {
     func load() {
         failed = false
         web.load(URLRequest(url: start))
+    }
+
+    /// Da una notifica: la scheda della missione, come il link del widget (`#m=<id>`, ui/app.js readDeep).
+    func openMission(_ id: String) {
+        let safe = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        guard !safe.isEmpty else { return }
+        if ready { web.evaluateJavaScript("location.hash = 'm=\(safe)'") } else { mission = safe }
     }
 
     private func isOurs(_ url: URL) -> Bool {
@@ -82,7 +95,11 @@ extension WebShell: WKNavigationDelegate {
         return .cancel
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { failed = false }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        failed = false
+        ready = true
+        if let m = mission { mission = nil; openMission(m) }
+    }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         // Ricarica partita nel mezzo, o link che abbiamo mandato fuori (WebKit 102): non sono guasti.
