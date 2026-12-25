@@ -11,6 +11,8 @@ const HOLD = 'input, select, textarea, [data-nodrag]';
 const wide = () => matchMedia('(min-width: 900px)').matches;
 export const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// Il colore del velo sta in `--veil` e `--veil-a`: nero di solito, quello della pagina per il Personaggio.
+const tint = (veil, k) => { const s = getComputedStyle(veil); return `rgb(${s.getPropertyValue('--veil').trim()} / ${Math.max(0, k) * Number(s.getPropertyValue('--veil-a'))})`; };
 const dirOf = box => (box.parentElement.matches('[data-top]') ? -1 : 1);
 
 // Esce continuando alla velocità del dito e accelerando; lo sfondo si schiarisce insieme.
@@ -19,7 +21,7 @@ export const sheetOut = (box, { from = 0, speed = 0 } = {}) => new Promise(done 
   box.style.transition = `transform ${ms}ms ${ease}`;
   box.style.transform = `translateY(${end * dirOf(box)}px)`;
   box.parentElement.style.transition = `background-color ${ms}ms linear`;
-  box.parentElement.style.backgroundColor = 'rgb(0 0 0 / 0)';
+  box.parentElement.style.backgroundColor = tint(box.parentElement, 0);
   setTimeout(done, ms + 10);
 });
 
@@ -66,7 +68,7 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
       if (veil.matches('[data-top]')) box.animate([{ transform: 'translateY(-100%)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
       else if (source && source.top >= b.top && source.bottom <= b.bottom) grow(box, source);
       else box.animate([{ transform: wide() ? 'translateY(24px)' : 'translateY(100%)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
-      veil.animate([{ backgroundColor: 'rgb(0 0 0 / 0)' }, {}], { duration: 240 });
+      veil.animate([{ backgroundColor: tint(veil, 0) }, {}], { duration: 240 });
     }
     open = now;
   }).observe(root, { childList: true, subtree: true });
@@ -93,7 +95,8 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
     drag.pts = [...drag.pts.slice(-9), { y: drag.dy, t: e.timeStamp }];
     drag.box.style.transform = `translateY(${drag.dy * drag.dir}px)`;
     if (drag.box.matches('.msx')) drag.box.style.borderRadius = `${Math.min(28, drag.dy / 4)}px ${Math.min(28, drag.dy / 4)}px 0 0`;
-    drag.veil.style.backgroundColor = `rgb(0 0 0 / ${Math.max(0, .45 * (1 - drag.dy / 400))})`;
+    if (drag.dir < 0) drag.box.style.borderRadius = `0 0 ${Math.min(28, drag.dy / 3)}px ${Math.min(28, drag.dy / 3)}px`;
+    drag.veil.style.backgroundColor = tint(drag.veil, 1 - drag.dy / (drag.dir > 0 ? 400 : 700));
   }, { passive: false });
   const end = e => {
     if (!drag) return;
@@ -102,7 +105,7 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
     if (!on) return;
     const fast = dy / Math.max(1, e.timeStamp - t) > 0.5;
     if (e.type !== 'touchcancel' && (dy > DRAG_CLOSE || (fast && dy > 30))) { close(veil, { from: dy, speed: speedOf(pts, e.timeStamp) }); return; }
-    box.style.transition = 'transform .18s ease-out';
+    box.style.transition = box.parentElement.matches('[data-top]') ? 'transform .42s cubic-bezier(.3, 1.35, .5, 1), border-radius .3s' : 'transform .18s ease-out';
     box.style.transform = box.style.borderRadius = '';
     veil.style.backgroundColor = '';
   };
