@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import UserNotifications
+import WidgetKit
 
 /// Il ponte tra la pagina e iOS (docs/guscio.md, tappa 2). La pagina manda pochi messaggi a `lad`
 /// (ui/native.js): vibra, programma le notifiche, chiede cosa c'è in attesa. Niente dati personali restano qui:
@@ -28,6 +29,9 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         case "haptic": haptic(body["s"] as? String ?? "tap")
         case "notify": Task { await schedule(body["list"] as? [[String: Any]] ?? []) }
         case "ask": Task { await answer(body["what"] as? String ?? "") }
+        case "widget": widget(body["data"])
+        case "ticks": Task { await sendTicks() }
+        case "ticksDone": WidgetTicks.remove(body["ids"] as? [String] ?? []); WidgetCenter.shared.reloadAllTimelines()
         default: break
         }
     }
@@ -49,6 +53,21 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         case "prep": rigid.prepare(); light.prepare()
         default: light.impactOccurred()
         }
+    }
+
+    // MARK: widget (tappa 3)
+
+    /// I dati del widget dalla pagina: nel contenitore condiviso, poi il widget si ridisegna.
+    private func widget(_ data: Any?) {
+        guard let data, JSONSerialization.isValidJSONObject(data), let raw = try? JSONSerialization.data(withJSONObject: data) else { return }
+        if WidgetStore.write(raw) { WidgetCenter.shared.reloadAllTimelines() }
+    }
+
+    /// Le spunte fatte dal widget, alla pagina che le salva su GitHub (window.lad.ticks, ui/native.js).
+    private func sendTicks() async {
+        let list = WidgetTicks.all().map { ["id": $0.id, "m": $0.m, "s": $0.s, "t": $0.t] as [String: Any] }
+        guard let data = try? JSONSerialization.data(withJSONObject: list), let json = String(data: data, encoding: .utf8) else { return }
+        _ = try? await web?.evaluateJavaScript("window.lad && window.lad.ticks(\(json))")
     }
 
     // MARK: notifiche

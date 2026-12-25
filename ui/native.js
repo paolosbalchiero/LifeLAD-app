@@ -1,6 +1,6 @@
 // Ponte verso il guscio nativo (docs/guscio.md, tappa 2). Nel browser non c'è e l'app si comporta come sempre:
 // ogni funzione qui dentro, senza guscio, non fa niente. Il guscio risponde chiamando `window.lad.reply`.
-import { reminders } from '../core/index.js';
+import { reminders, widgetData } from '../core/index.js';
 
 const W = typeof window === 'undefined' ? {} : window;
 const post = W.webkit?.messageHandlers?.lad;
@@ -46,9 +46,34 @@ let timer = null;
 export const syncSoon = (state, nowMs) => {
   if (!post) return;
   clearTimeout(timer);
-  timer = setTimeout(() => syncReminders(typeof state === 'function' ? state() : state, nowMs), 400);
+  timer = setTimeout(() => { const st = typeof state === 'function' ? state() : state; syncReminders(st, nowMs); syncWidget(st, nowMs); }, 400);
 };
 
-// Risposte del guscio alla pagina (per ora solo le prove: quante notifiche sono in attesa).
-W.lad = { reply: () => {} };
+// ---------- widget (tappa 3) ----------
+// Gli stessi dati del widget di Claude (core/widget.js). Si mandano solo se cambiano (l'ora `at` non conta).
+let lastWidget = '';
+export const syncWidget = (state, nowMs = Date.now()) => {
+  if (!post) return null;
+  const data = widgetData(state, nowMs);
+  const sign = JSON.stringify({ ...data, at: null });
+  if (sign === lastWidget) return null;
+  lastWidget = sign;
+  send({ k: 'widget', data });
+  return data;
+};
+
+// Le spunte fatte dal widget (variante B scelta da Pol il 25/12): il widget le tiene nel contenitore condiviso,
+// la pagina le chiede all'apertura, le salva con la loro ora e dice al guscio quali ha fatto, che le toglie.
+// `apply(tick)` torna true se l'ha salvata (o se non c'era più niente da fare), false per riprovare più tardi.
+export const takeTicks = apply => {
+  if (!post) return;
+  W.lad.ticks = list => {
+    const done = (Array.isArray(list) ? list : []).filter(x => { try { return apply(x) !== false; } catch { return false; } }).map(x => x.id);
+    if (done.length) send({ k: 'ticksDone', ids: done });
+  };
+  send({ k: 'ticks' });
+};
+
+// Risposte del guscio alla pagina: `reply` per le prove (notifiche in attesa), `ticks` per le spunte del widget.
+W.lad = { reply: () => {}, ticks: () => {} };
 export const ask = (what, fn) => { W.lad.reply = fn; send({ k: 'ask', what }); };

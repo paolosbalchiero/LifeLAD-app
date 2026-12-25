@@ -94,4 +94,62 @@ final class ShellTests: XCTestCase {
         XCTAssert(title.waitForExistence(timeout: 10), "la scheda della missione non si apre")
         sleep(1); shot("scheda")
     }
+
+    /// Tappa 3: il widget sulla Home. Lo aggiunge come una persona (tieni premuto, Modifica, Aggiungi widget),
+    /// poi tocca il cerchio del passo. Serve il server di prova (Adesso: "Annaffiare le piante").
+    @MainActor func testWidget() throws {
+        try XCTSkipIf(env["LIFELAD_URL"] == nil, "serve il server di prova")
+        let app = XCUIApplication()
+        app.launchEnvironment["LIFELAD_URL"] = env["LIFELAD_URL"]
+        app.launch()
+        sleep(8)
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if board.alerts.firstMatch.exists { board.alerts.buttons.element(boundBy: 1).tap() }
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).press(forDuration: 1.6)
+        sleep(1); shot("modifica")
+        let edit = board.buttons["Edit"].firstMatch
+        if edit.waitForExistence(timeout: 4) { edit.tap(); sleep(1) }
+        shot("menu")
+        let addWidget = board.buttons.containing(NSPredicate(format: "label CONTAINS[c] 'Widget'")).firstMatch
+        XCTAssert(addWidget.waitForExistence(timeout: 4), "non trovo Aggiungi widget"); addWidget.tap()
+        sleep(2); shot("galleria")
+        let search = board.searchFields.firstMatch
+        if search.waitForExistence(timeout: 4) { search.tap(); search.typeText("LifeLAD"); sleep(2) }
+        shot("cerca")
+        let ours = board.cells.containing(NSPredicate(format: "label CONTAINS 'LifeLAD'")).firstMatch
+        let ours2 = board.buttons.containing(NSPredicate(format: "label CONTAINS 'LifeLAD'")).firstMatch
+        if ours.waitForExistence(timeout: 4) { ours.tap() } else if ours2.exists { ours2.tap() } else { XCTFail("LifeLAD non è nella galleria") }
+        sleep(2); shot("formati")
+        // Il medio: si scorre una volta a sinistra tra i formati.
+        board.swipeLeft(); sleep(1); shot("medio")
+        let add = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Add Widget'")).firstMatch
+        if add.waitForExistence(timeout: 4) { add.tap() } else { board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.905)).tap() }
+        sleep(2)
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap() // esce dalla modifica
+        sleep(3); shot("home")
+        let step = board.buttons.containing(NSPredicate(format: "label CONTAINS[c] 'Riempire'")).firstMatch
+        let any = board.otherElements.containing(NSPredicate(format: "label CONTAINS 'Annaffiare'")).firstMatch
+        XCTAssert(step.exists || any.exists, "il widget non mostra Adesso")
+        // Il cerchio del passo, in basso a sinistra nella scheda di Adesso: lo spunta senza aprire l'app.
+        let card = board.buttons.containing(NSPredicate(format: "label CONTAINS 'Annaffiare'")).firstMatch
+        XCTAssert(card.waitForExistence(timeout: 5), "non trovo la scheda di Adesso nel widget")
+        let f = card.frame
+        board.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.minX + 25, dy: f.maxY - 18)).tap()
+        sleep(3); shot("spuntato")
+        XCTAssert(app.state != .runningForeground, "toccando il cerchio si è aperta l'app")
+        // Aprendo l'app la spunta si salva e il widget passa al passo dopo.
+        app.activate(); sleep(7)
+        XCUIDevice.shared.press(.home); sleep(4); shot("dopo")
+        let next = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Bagnare il basilico'")).firstMatch
+        XCTAssert(next.waitForExistence(timeout: 8), "il widget non è passato al passo dopo")
+        // Toccando la scheda (non il cerchio) si apre l'app sulla scheda di quella missione.
+        let card2 = board.buttons.containing(NSPredicate(format: "label CONTAINS 'Annaffiare'")).firstMatch
+        board.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: card2.frame.midX + 40, dy: card2.frame.minY + 16)).tap()
+        XCTAssert(app.wait(for: .runningForeground, timeout: 8), "toccando la scheda l'app non si apre")
+        let sheet = app.webViews.buttons.containing(NSPredicate(format: "label CONTAINS[c] 'Spezzala'")).firstMatch
+        XCTAssert(sheet.waitForExistence(timeout: 8) || app.webViews.staticTexts["Contesto"].exists, "non si apre la scheda della missione")
+        sleep(1); shot("scheda dal widget")
+    }
 }

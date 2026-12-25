@@ -39,3 +39,4 @@ export * from './trend.js';
 export * from './follow.js';
 export * from './roads.js';
 export * from './reminders.js';
+export * from './widget.js';

@@ -21,7 +21,7 @@ const FAKE = `(() => {
   const missions = [
     doc('prova1', { title: 'Prova con Mario', contact: 'live', type: 'evento', when: rome(now + 17 * MIN), mins: 15, status: 'open', createdAt: now }),
     doc('pranzo1', { title: 'Pranzo da Bowser', contact: 'persone', type: 'evento', when: rome(now - 120 * MIN), mins: 60, status: 'open', createdAt: now }),
-    doc('piante1', { title: 'Annaffiare le piante', contact: 'casa', type: 'secondaria', mins: 15, status: 'open', createdAt: now }),
+    doc('piante1', { title: 'Annaffiare le piante', contact: 'casa', type: 'secondaria', mins: 15, status: 'open', createdAt: now, steps: [{ t: "Riempire l'annaffiatoio", min: 2 }, { t: 'Bagnare il basilico', min: 5 }] }),
     doc('pane1', { title: 'Comprare il pane', contact: 'casa', type: 'free', mins: 15, status: 'open', createdAt: now }),
     doc('bici1', { title: 'Riparare la bici di Yoshi', contact: 'making', type: 'secondaria', mins: 45, status: 'open', createdAt: now }),
   ];

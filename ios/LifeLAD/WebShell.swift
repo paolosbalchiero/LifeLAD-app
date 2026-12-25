@@ -11,7 +11,7 @@ final class WebShell: NSObject, ObservableObject {
     let web: WKWebView
     private let start: URL
     private var ready = false
-    private var mission: String?
+    private var pendingHash: String?
 
     override init() {
         let conf = WKWebViewConfiguration()
@@ -67,11 +67,19 @@ final class WebShell: NSObject, ObservableObject {
         web.load(URLRequest(url: start))
     }
 
-    /// Da una notifica: la scheda della missione, come il link del widget (`#m=<id>`, ui/app.js readDeep).
-    func openMission(_ id: String) {
-        let safe = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        guard !safe.isEmpty else { return }
-        if ready { web.evaluateJavaScript("location.hash = 'm=\(safe)'") } else { mission = safe }
+    /// Da una notifica: la scheda della missione.
+    func openMission(_ id: String) { openHash("m=" + id) }
+
+    /// Dal widget: lifelad://open#m=<id> (missione), #t=<schermata>, #d=<giorno>, come i link di ui/app.js readDeep.
+    func open(_ url: URL) {
+        guard url.scheme == "lifelad", let f = url.fragment else { return }
+        openHash(f)
+    }
+
+    /// Solo forme note e caratteri semplici: il testo finisce in uno script della pagina.
+    private func openHash(_ f: String) {
+        guard f.range(of: "^[mtd]=[A-Za-z0-9_-]{1,40}$", options: .regularExpression) != nil else { return }
+        if ready { web.evaluateJavaScript("location.hash = '\(f)'") } else { pendingHash = f }
     }
 
     private func isOurs(_ url: URL) -> Bool {
@@ -98,7 +106,7 @@ extension WebShell: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         failed = false
         ready = true
-        if let m = mission { mission = nil; openMission(m) }
+        if let h = pendingHash { pendingHash = nil; openHash(h) }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

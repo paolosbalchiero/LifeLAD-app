@@ -1,5 +1,6 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
-import { haptic, syncReminders, syncSoon } from './native.js';
+import { haptic, syncReminders, syncSoon, syncWidget, takeTicks } from './native.js';
+import { nextStep } from '../core/index.js';
 import { orderStory, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { searchBox, results, contactPage, listSheetHtml } from './missions.js';
@@ -160,7 +161,7 @@ const startStore = () => {
   files = createPrivateFiles({ github, storage: localStorage });
   store = createStore({ github, storage: localStorage, collections: COLLECTIONS, version: APP_VERSION });
   store.subscribe(() => paint());
-  const loaded = store.load().then(r => { pullHealth(); return r; });
+  const loaded = store.load().then(r => { pullHealth(); widgetTicks(); return r; });
   loadCatalog();
   return loaded;
 };
@@ -169,7 +170,20 @@ const scheduleSync = () => {
   clearInterval(syncTimer);
   syncTimer = setInterval(() => { if (document.visibilityState === 'visible') store?.sync(); }, SYNC_MS);
 };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Promise.resolve(store?.sync()).then(healthBack); refreshMeteo(); } else if (current) syncReminders(snapshot()); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Promise.resolve(store?.sync()).then(healthBack).then(widgetTicks); refreshMeteo(); } else if (current) { syncReminders(snapshot()); syncWidget(widgetState()); } });
+
+// Guscio nativo, tappa 3: i dati del widget (gli stessi della schermata Oggi) e le spunte fatte dal widget.
+const widgetState = () => ({ ...snapshot(), days: store.all('days') });
+// Una spunta del widget si salva solo se il passo è ancora quello che il widget mostrava: se intanto è cambiato
+// (fatto altrove, missione chiusa o tolta) non c'è più niente da fare e il guscio la dimentica.
+const widgetTicks = () => takeTicks(x => {
+  const m = store?.all('missions')[x?.m];
+  const st = m && nextStep(m);
+  if (!st || st.t !== x.s) return true;
+  const r = runAction(s => toggleStep(s, x.m, st.i, Number(x.t) || Date.now()));
+  if (r?.summary.xp) showToast(t('started', { xp: r.summary.xp }), r.undo);
+  return !!r;
+});
 
 const progressRow = n => `<div class="progress" aria-hidden="true">${[1, 2, 3].map(i =>
   `<svg viewBox="0 0 24 24" class="${i < n ? 'done' : i === n ? 'cur' : 'todo'}"><path d="M12 2 20.7 7v10L12 22 3.3 17V7Z"/></svg>`).join('')}</div>`;
@@ -335,8 +349,8 @@ const paint = () => {
   if (!loaded) return;
   const today = buildToday({ ...snapshot(), days: store.all('days'), seasons: store.all('seasons'), nowMs: Date.now(), pin: getPin() });
   current = today;
-  // Guscio nativo: l'elenco delle notifiche segue i dati (si rimanda solo se cambia).
-  syncSoon(snapshot);
+  // Guscio nativo: notifiche e widget seguono i dati (si rimandano solo se cambiano).
+  syncSoon(widgetState);
   const dayV = tab === 'today' && viewDay && viewDay !== today.day ? dayView({ ...snapshot(), days: store.all('days') }, viewDay, Date.now()) : null;
   if (!dayV && tab === 'today') viewDay = null;
   paintedMinute = Math.floor(Date.now() / 60000);

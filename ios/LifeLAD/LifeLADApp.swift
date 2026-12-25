@@ -15,6 +15,12 @@ struct LifeLADApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var shell = WebShell()
 
+    init() {
+        #if DEBUG
+        if let dir = ProcessInfo.processInfo.environment["LIFELAD_RENDER"] { MainActor.assumeIsolated { WidgetPreview.run(to: dir) }; exit(0) }
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -24,6 +30,8 @@ struct LifeLADApp: App {
             }
             // I margini del telefono e la tastiera li gestisce la pagina.
             .ignoresSafeArea()
+            // Toccando il widget: lifelad://open#m=<id> e simili.
+            .onOpenURL { shell.open($0) }
         }
     }
 }
