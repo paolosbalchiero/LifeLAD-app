@@ -1,4 +1,4 @@
-// Prepara map/transit.json (metro e tram per la Mappa, "Mezzi") dagli orari ufficiali del trasporto pubblico (GTFS) del
+// Prepara map/transit.json (metro, tram e autobus per la Mappa, "Mezzi") dagli orari ufficiali del trasporto pubblico (GTFS) del
 // Comune di Milano, ds929, CC BY 4.0. Si aggiorna spesso: i percorsi per foglio (ds532-ds539) restano indietro di mesi.
 // Uso: scaricare gtfs.zip da dati.comune.milano.it (ds929), poi   node tools/transit.mjs <gtfs.zip>
 import { writeFileSync } from 'node:fs';
@@ -44,8 +44,11 @@ const byNum = (a, b) => Number(a) - Number(b);
 
 let date = '';
 await table('feed_info', o => { date = o.feed_start_date.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3'); });
+// Autobus: le linee di giorno col numero. Fuori le notturne (N, NM), i bus di quartiere a chiamata (BdQ), le corse scolastiche e le navette dentro i cimiteri.
+const KIND = { 0: 'T', 1: 'M', 3: 'B' }, RANK = { M: 0, T: 1, B: 2 };
+const dayBus = o => /^\d+$/.test(o.route_short_name) && !/scolastica|\bcampo \d/i.test(o.route_long_name);
 const routes = {};
-await table('routes', o => { if (o.route_type === '0' || o.route_type === '1') routes[o.route_id] = { k: o.route_type === '1' ? 'M' : 'T', l: o.route_short_name, name: o.route_long_name, runs: 0, shapes: {} }; });
+await table('routes', o => { if (o.route_type in KIND && (o.route_type !== '3' || dayBus(o))) routes[o.route_id] = { k: KIND[o.route_type], l: o.route_short_name, name: o.route_long_name, runs: 0, shapes: {} }; });
 await table('trips', o => {
   const r = routes[o.route_id];
   if (!r) return;
@@ -89,8 +92,16 @@ for (const s of Object.values(shapeOf)) {
   }
 }
 console.log(`tracciati raddrizzati: ${broken.length} · fermata più lontana dal suo tracciato: ${Math.round(worst * 1000)} m`);
-if (worst > 0.15) { console.error('fermate fuori dai tracciati: non scrivo'); process.exit(1); }
+if (worst > 0.2) { console.error('fermate fuori dai tracciati: non scrivo'); process.exit(1); }
 
+// Nomi degli autobus: le abbreviazioni del Comune per esteso; tra parentesi solo note, salvo quando i due capi sono lo stesso comune.
+const LONG = [[/\bQ\.?\s?RE\b/g, 'QUARTIERE'], [/\bQ\.?\s?TO\b/g, 'QUARTO'], [/\bC\.\s?NA\b/g, 'CASCINA'], [/\bC GRANDA/g, "CA' GRANDA"], [/\bVARE'/g, 'VARÈ'], [/\bC\.\s?BOSCONE/g, 'CESANO BOSCONE'], [/\bPESCHIERA B\b\.?/g, 'PESCHIERA BORROMEO'], [/\bSESTO S\.\s?G\./g, 'SESTO SAN GIOVANNI'], [/\bS\.\s?DONATO/g, 'SAN DONATO'], [/\bS\.\s?GIULIANO M\b(\.\s?SE)?\.?/g, 'SAN GIULIANO MILANESE'], [/\bF\.\s?N\./g, 'FN'], [/\bPIEVE E\.?(?= |$)/g, 'PIEVE EMANUELE'], [/\bSETTIMO M\./g, 'SETTIMO MILANESE'], [/\bCUSANO M\./g, 'CUSANO MILANINO'], [/\bTREZZANO S\.\s?N\./g, 'TREZZANO']];
+const lineName = raw => {
+  const up = LONG.reduce((a, [re, v]) => a.replace(re, v), raw.replace(/Ã\s?/g, 'à').replace(/^\d+\/\s*/, '').toUpperCase());
+  const ends = up.replace(/\(([^)]*)(\)|$)/g, (_, x) => `(${x.replace(/\s*-\s*/g, ' ')})`).split(/\s*[-–]\s*/).map(x => x.trim()).filter(Boolean);
+  const bare = ends.map(x => x.replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').replace(/ E ?$/, '').trim());
+  return titleCase((new Set(bare).size < bare.length ? ends.map((x, i) => x.match(/\((.+?)\)/)?.[1].trim() || bare[i]) : bare).join(' – '));
+};
 // Una linea ha tanti percorsi quasi uguali: si tengono il più lungo e quelli che aggiungono strada (almeno 250 m a più di 25 m).
 const lineOf = r => {
   const all = r.shapes.map(s => { const c = s.pts.sort((a, b) => a[0] - b[0]).map(q => [q[1], q[2]]); return { s, c, p: c.map(q => project(...q)) }; }).map(o => ({ ...o, km: km(o.p) })).sort((a, b) => b.km - a.km);
@@ -105,13 +116,14 @@ const lineOf = r => {
   }
   const ends = o => o.s.seq.sort((a, b) => a[0] - b[0]).map(q => q[1]);
   const seq = ends(all[0]), name = r.k === 'M' ? `${info[seq[0]].name} – ${info[seq.at(-1)].name}` : r.name;
-  return { k: r.k, l: r.l, n: titleCase(name.replace(/\(.*?\)/g, '').replace(/\s*[-–]\s*/g, ' – ').trim().toUpperCase()), f: kept.map(o => enc(simplify(o.c))), seq, all: new Set(r.shapes.flatMap(s => s.seq.map(q => q[1]))) };
+  return { k: r.k, l: r.l, n: lineName(name), f: kept.map(o => enc(simplify(o.c))), seq, all: new Set(r.shapes.flatMap(s => s.seq.map(q => q[1]))) };
 };
-const lines = Object.values(routes).filter(r => r.shapes.length).sort((a, b) => (a.k === b.k ? byNum(a.l, b.l) : a.k === 'M' ? -1 : 1)).map(lineOf);
+const lines = Object.values(routes).filter(r => r.shapes.length).sort((a, b) => RANK[a.k] - RANK[b.k] || byNum(a.l, b.l)).map(lineOf);
 
-// Fermate: stesso nome per la metro; per il tram le due banchine a meno di 70 m con una linea in comune sono una fermata sola.
+// Fermate: stesso nome per la metro; in superficie le due banchine a meno di 70 m con una linea in comune sono una fermata sola,
+// anche tra tram e autobus (la fermata è del tram se ci passa un tram).
 const at = {};
-lines.forEach((l, i) => { for (const id of l.all) (at[`${l.k}|${id}`] ??= new Set()).add(i); });
+lines.forEach((l, i) => { for (const id of l.all) (at[`${l.k === 'M' ? 'M' : 'S'}|${id}`] ??= new Set()).add(i); });
 const stops = [], metro = {}, nodeOf = {};
 for (const [key, ls] of Object.entries(at)) {
   const [kind, id] = key.split('|'), { name, lo, la } = info[id], [x, y] = project(lo, la);
@@ -119,14 +131,15 @@ for (const [key, ls] of Object.entries(at)) {
   if (kind === 'M') { const n = titleCase(name.replace(/(\s+M\d)+$/i, '')); o = metro[n]; if (!o) metro[n] = { t: 'M', n, x: '', p: [x, y], lo, la, k: 1, ls: new Set(ls) }; nodeOf[key] = o || metro[n]; }
   else {
     o = stops.find(s => Math.hypot(s.p[0] - x, s.p[1] - y) < 0.07 && [...ls].some(l => s.ls.has(l)));
-    if (!o) stops.push({ t: 'T', ...stopName(name.toUpperCase()), p: [x, y], lo, la, k: 1, ls: new Set(ls) });
+    if (!o) stops.push({ ...stopName(name.toUpperCase()), p: [x, y], lo, la, k: 1, ls: new Set(ls) });
     nodeOf[key] = o || stops.at(-1);
   }
   if (o) { ls.forEach(l => o.ls.add(l)); o.k++; o.lo += (lo - o.lo) / o.k; o.la += (la - o.la) / o.k; o.p = project(o.lo, o.la); }
 }
 // Le fermate di ogni linea in ordine, da un capolinea all'altro: la sequenza del percorso più lungo.
+for (const s of stops) s.t = [...s.ls].some(l => lines[l].k === 'T') ? 'T' : 'B';
 const nodes = [...Object.values(metro), ...stops];
-for (const l of lines) { l.q = l.seq.map(id => nodes.indexOf(nodeOf[`${l.k}|${id}`])).filter((n, i, a) => n !== a[i - 1]); delete l.seq; delete l.all; }
+for (const l of lines) { l.q = l.seq.map(id => nodes.indexOf(nodeOf[`${l.k === 'M' ? 'M' : 'S'}|${id}`])).filter((n, i, a) => n !== a[i - 1]); delete l.seq; delete l.all; }
 const pos = (lo, la) => [Math.round((lo - O[0]) * 1e5), Math.round((la - O[1]) * 1e5)];
 const out = { src: 'Comune di Milano, ds929 (GTFS), CC BY 4.0', date, o: O, lines, stops: nodes.map(s => [s.t, s.n, s.x, ...pos(s.lo, s.la), [...s.ls].sort(byNum)]) };
 writeFileSync(new URL('../map/transit.json', import.meta.url), JSON.stringify(out));

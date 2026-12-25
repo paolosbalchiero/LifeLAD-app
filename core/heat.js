@@ -140,8 +140,18 @@ export const heatLines = (net, matches) => {
   return lines.sort((a, b) => a.lv - b.lv);
 };
 
+// La mappa arriva ai paesi intorno: si tagliano a pezzi solo le strade nei riquadri da 500 m toccati dai percorsi (e quelli accanto).
+const NEAR = 0.5;
+const nearStreets = (streets, tracks) => {
+  const seen = new Set();
+  for (const { f } of tracks) for (const [x, y] of resample(f)) seen.add(`${Math.floor(x / NEAR)},${Math.floor(y / NEAR)}`);
+  const on = new Set([...seen].flatMap(k => { const [a, b] = k.split(',').map(Number); return [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => `${a + i},${b + j}`)); }));
+  const near = ({ f }) => { for (let i = 0; i + 1 < f.length; i += 2) { const [x, y, X = x, Y = y] = f.subarray(i, i + 4); for (let a = Math.floor(Math.min(x, X) / NEAR); a <= Math.floor(Math.max(x, X) / NEAR); a++) for (let b = Math.floor(Math.min(y, Y) / NEAR); b <= Math.floor(Math.max(y, Y) / NEAR); b++) if (on.has(`${a},${b}`)) return true; } return false; };
+  return Object.fromEntries(LAYERS.map(k => [k, (streets[k] || []).filter(near)]));
+};
+
 // Le tre viste della Mappa: tutti, a piedi (camminate e corse), in bici.
 export const streetHeat = (streets, walks, rides) => {
-  const net = streetNet(streets), w = walks.map(o => matchTrack(net, o.f)), b = rides.map(o => matchTrack(net, o.f));
+  const net = streetNet(nearStreets(streets, [...walks, ...rides])), w = walks.map(o => matchTrack(net, o.f)), b = rides.map(o => matchTrack(net, o.f));
   return { all: heatLines(net, [...w, ...b]), w: heatLines(net, w), b: heatLines(net, b) };
 };

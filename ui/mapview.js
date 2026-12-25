@@ -1,16 +1,17 @@
 // Disegno della Mappa su canvas, due mappe in una (docs/design.md, "Mappa: Esplora e Mezzi"):
 // - Esplora: strade percorse accese (core/heat.js), macchie delle Scoperte, posti da vicino, metro leggera;
-// - Mezzi: metro e tram coi numeri, fermate, linea o fermata scelta accesa.
+// - Mezzi: metro, tram e autobus coi numeri, fermate, linea o fermata scelta accesa.
 // La città (il fondo) si disegna su un canvas più grande dello schermo e trascinando si sposta quello:
 // si ridisegna solo quando si esce dal bordo, quando cambia l'ingrandimento e a dito fermo. Trascina, pizzica, rotella.
 import { clusterPins, kindShown, lineTags, stopAt, lineAt } from '../core/index.js';
 import { PLACE_ICONS, HOME_ICON } from './placeicons.js';
 
 const MCOL = { M1: '--m-m1', M2: '--m-m2', M3: '--m-m3', M4: '--m-m4', M5: '--m-m5' };
-const VARS = ['bg', 'q', 'g', 'w', 'r', 'c', 'b', 'a', 'ac', 'p', 'l', 'trk', 'h1', 'h2', 'h3', 'h4', 'h5', 'm1', 'm2', 'm3', 'm4', 'm5', 'tr', 'trt'];
-const MIN_W = 0.35, MAX_W = 18;
+const VARS = ['bg', 'q', 'g', 'w', 'r', 'c', 'b', 'a', 'ac', 'p', 'l', 'trk', 'h1', 'h2', 'h3', 'h4', 'h5', 'm1', 'm2', 'm3', 'm4', 'm5', 'tr', 'trt', 'bus', 'bust'];
+const MIN_W = 0.35, MAX_W = 26;
 const MARGIN = 0.25;         // bordo del fondo, in frazioni di schermo per lato
 const TRAM_STOPS_FROM = 4;   // km nello schermo: da più lontano le fermate del tram non si vedono
+const BUS_FROM = 5, BUS_STOPS_FROM = 2.2; // autobus: insieme agli altri mezzi si vedono solo da vicino, da soli sempre
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const icons = new Map();
 const pathOf = d => icons.get(d) || icons.set(d, new Path2D(d)).get(d);
@@ -54,7 +55,11 @@ export const createMapView = (wrap, { onPick, onTransit, insets }) => {
     C = Object.fromEntries(VARS.map(k => [k, get(`--m-${k}`)]));
     Object.assign(C, { ink: get('--ink'), bgp: get('--background'), yellow: get('--yellow') });
   };
-  const lineCol = l => (l.k === 'M' ? C[l.id.toLowerCase()] : C.tr);
+  const lineCol = l => (l.k === 'M' ? C[l.id.toLowerCase()] : l.k === 'B' ? C.bus : C.tr);
+  // Un solo mezzo acceso: gli altri hanno i percorsi vuoti (onlyTransit).
+  const onlyBus = () => !data.transit?.lines.some(l => l.k !== 'B' && l.paths.length);
+  const lineShown = l => l.k !== 'B' || v.w <= BUS_FROM || onlyBus() || picked().includes(l.i);
+  const stopShown = o => o.k === 'M' || v.w <= (o.k === 'B' ? BUS_STOPS_FROM : TRAM_STOPS_FROM) || (data.line != null && o.lines.includes(data.line));
   const picked = () => (data.line != null ? [data.line] : data.stop ? data.stop.lines : []);
 
   // ---------- fondo ----------
@@ -78,8 +83,11 @@ export const createMapView = (wrap, { onPick, onTransit, insets }) => {
     x.fillRect(0, 0, cw, ch);
     x.setTransform(dpr * s, 0, 0, dpr * s, dpr * (BW / 2 - cx * s), dpr * (BH / 2 - cy * s));
     x.lineJoin = x.lineCap = 'round';
-    const poly = (arr, col) => { x.beginPath(); for (const o of arr) if (vis(o.b)) { trace(x, o.f); x.closePath(); } x.fillStyle = col; x.fill(); };
-    const line = (arr, col, wpx) => { x.beginPath(); for (const o of arr) if (vis(o.b)) trace(x, o.f); x.strokeStyle = col; x.lineWidth = wpx * px; x.stroke(); };
+    // Da lontano: niente punte tonde (costano) e niente pezzi più piccoli di un paio di pixel.
+    const far = z > 9, tiny = b => far && b[2] - b[0] < 2 * px && b[3] - b[1] < 2 * px;
+    if (far) { x.lineCap = 'butt'; x.lineJoin = 'bevel'; }
+    const poly = (arr, col) => { x.beginPath(); for (const o of arr) if (vis(o.b) && !tiny(o.b)) { trace(x, o.f); x.closePath(); } x.fillStyle = col; x.fill(); };
+    const line = (arr, col, wpx) => { x.beginPath(); for (const o of arr) if (vis(o.b) && !tiny(o.b)) trace(x, o.f); x.strokeStyle = col; x.lineWidth = wpx * px; x.stroke(); };
     const S = data.streets;
     poly(S.g, C.g);
     poly(S.w.filter(o => o.n === '~'), C.w);
@@ -87,21 +95,23 @@ export const createMapView = (wrap, { onPick, onTransit, insets }) => {
     line(S.r, C.r, 1.3);
     if (z < 9) line(S.p, C.p, z < 2 ? 6 : 2.5);
     if (z < 9) line(S.c, C.c, z < 1.5 ? 7 : z < 3 ? 3.5 : 1.6);
-    line(S.b, C.b, z < 1.5 ? 10 : z < 3 ? 5 : 2.4);
-    line(S.a, C.ac, z < 1.5 ? 15 : z < 3 ? 8 : 4.6);
-    line(S.a, C.a, z < 1.5 ? 12 : z < 3 ? 6 : 3.4);
+    line(S.b, C.b, z < 1.5 ? 10 : z < 3 ? 5 : z < 13 ? 2.4 : 1.1);
+    line(S.a, C.ac, z < 1.5 ? 15 : z < 3 ? 8 : z < 13 ? 4.6 : 3);
+    line(S.a, C.a, z < 1.5 ? 12 : z < 3 ? 6 : z < 13 ? 3.4 : 2);
+    x.lineJoin = x.lineCap = 'round';
     const L = data.transit?.lines || [];
     if (data.mode === 'transit') {
       const sel = picked(), quiet = sel.length > 0, wide = z < 3;
       const other = L.filter(l => !sel.includes(l.i)), mine = L.filter(l => sel.includes(l.i));
-      const metro = other.filter(l => l.k === 'M'), tram = other.filter(l => l.k === 'T');
+      const metro = other.filter(l => l.k === 'M'), tram = other.filter(l => l.k === 'T'), bus = other.filter(l => l.k === 'B' && lineShown(l));
       x.globalAlpha = quiet ? (data.line != null ? 0.18 : 0.32) : 1;
+      if (bus.length) line(bus.flatMap(l => l.paths), C.bus, z < 2 ? 2.4 : z < 8 ? 1.4 : 0.9);
       for (const l of metro) line(l.paths, C.bg, wide ? 9 : 7);
       for (const l of metro) line(l.paths, lineCol(l), wide ? 6 : 4.5);
       line(tram.flatMap(l => l.paths), C.tr, z < 2 ? 3 : z < 8 ? 1.8 : 1.2);
       x.globalAlpha = 1;
       for (const l of mine) line(l.paths, C.bg, 9);
-      for (const l of mine) line(l.paths, data.line != null && l.k === 'T' ? C.trk : lineCol(l), l.k === 'M' ? 6 : data.line != null ? 5 : 4);
+      for (const l of mine) line(l.paths, data.line != null && l.k !== 'M' ? C.trk : lineCol(l), l.k === 'M' ? 6 : data.line != null ? 5 : 4);
     } else {
       x.globalAlpha = 0.28;
       for (const l of L) if (l.k === 'M') line(l.paths, lineCol(l), z < 3 ? 4 : 3);
@@ -252,14 +262,14 @@ export const createMapView = (wrap, { onPick, onTransit, insets }) => {
       x.globalAlpha = mine ? 1 : 0.3;
       x.beginPath();
       if (st.k === 'M') { const r = z < 3 ? 6 : z < 8 ? 3.6 : 2.4; x.roundRect(X - r, Y - r, 2 * r, 2 * r, r / 2); x.lineWidth = z < 8 ? 2.2 : 1.6; x.strokeStyle = lineCol(tr.lines[st.lines.find(i => sel.includes(i)) ?? st.lines[0]]); }
-      else { x.arc(X, Y, z < 2 ? 4.5 : z < TRAM_STOPS_FROM ? 3 : 2.4, 0, Math.PI * 2); x.lineWidth = z < 2 ? 2.2 : 1.5; x.strokeStyle = one ? C.trk : C.tr; }
+      else { x.arc(X, Y, z < 2 ? 4.5 : z < TRAM_STOPS_FROM ? 3 : 2.4, 0, Math.PI * 2); x.lineWidth = z < 2 ? 2.2 : 1.5; x.strokeStyle = one ? C.trk : st.k === 'B' ? C.bus : C.tr; }
       x.fillStyle = C.bgp; x.fill(); x.stroke();
       x.globalAlpha = 1;
     };
     const seen = [];
     for (const st of tr.stops) {
-      if (st.k === 'T' && z > TRAM_STOPS_FROM && !(one && st.lines.includes(one.i))) continue;
-      if (st.k === 'T' && sel.length && !st.lines.some(i => sel.includes(i))) continue;
+      if (!stopShown(st)) continue;
+      if (st.k !== 'M' && sel.length && !st.lines.some(i => sel.includes(i))) continue;
       const [X, Y] = toS(st.p);
       if (!inside(X, Y, 10)) continue;
       dot(st, X, Y);
@@ -272,8 +282,8 @@ export const createMapView = (wrap, { onPick, onTransit, insets }) => {
     }
     if (data.home) { const [X, Y] = toS(data.home); if (inside(X, Y, 20)) { drawHome(x, X, Y); free(X - 18, Y - 18, 36, 36); } }
     // Numeri delle linee: posti fissi per scatto d'ingrandimento, così trascinando non ballano.
-    const step = 2 ** (Math.round(Math.log2(1 / s) * 2) / 2), key = `${step}|${sel.join()}`;
-    if (tagCache.key !== key || tagCache.tr !== tr) tagCache = { key, tr, list: lineTags((sel.length ? tr.lines.filter(l => sel.includes(l.i)) : tr.lines), step, { every: one ? 260 : 190, gap: 34 }) };
+    const step = 2 ** (Math.round(Math.log2(1 / s) * 2) / 2), withBus = sel.length || z <= BUS_FROM || onlyBus(), key = `${step}|${sel.join()}|${withBus}`;
+    if (tagCache.key !== key || tagCache.tr !== tr) tagCache = { key, tr, list: lineTags((sel.length ? tr.lines.filter(l => sel.includes(l.i)) : tr.lines.filter(l => withBus || l.k !== 'B')), step, { every: one ? 260 : 190, gap: 34 }) };
     x.textAlign = 'center'; x.textBaseline = 'middle';
     x.font = '500 13px "DM Mono", monospace';
     for (const { i, p } of tagCache.list) {
@@ -281,9 +291,9 @@ export const createMapView = (wrap, { onPick, onTransit, insets }) => {
       if (!inside(X, Y, 20)) continue;
       const w = Math.max(20, x.measureText(l.id).width + 10);
       if (!free(X - w / 2, Y - 10, w, 20)) continue;
-      const lit = one && l.k === 'T';
+      const lit = one && l.k !== 'M';
       x.beginPath(); x.roundRect(X - w / 2, Y - 10, w, 20, 6); x.fillStyle = lit ? C.trk : lineCol(l); x.fill(); x.lineWidth = 1.5; x.strokeStyle = C.bgp; x.stroke();
-      x.fillStyle = lit || l.id === 'M3' ? '#141518' : l.k === 'M' ? '#fff' : C.trt; x.fillText(l.id, X, Y + 1);
+      x.fillStyle = lit || l.id === 'M3' ? '#141518' : l.k === 'M' ? '#fff' : l.k === 'B' ? C.bust : C.trt; x.fillText(l.id, X, Y + 1);
       shownTags.push({ i, X, Y, w });
     }
     x.textAlign = 'start';
@@ -323,10 +333,10 @@ export const createMapView = (wrap, { onPick, onTransit, insets }) => {
       if (!tr) return;
       const tagged = shownTags.find(o => Math.abs(o.X - x) < o.w / 2 + 6 && Math.abs(o.Y - y) < 16);
       if (tagged) return onTransit({ line: tagged.i });
-      const stops = tr.stops.filter(o => o.k === 'M' || v.w <= TRAM_STOPS_FROM || (data.line != null && o.lines.includes(data.line)));
+      const stops = tr.stops.filter(stopShown);
       const st = stopAt({ stops }, m, 20 / s);
       if (st) return onTransit({ stop: st });
-      const l = lineAt(tr, m, 14 / s);
+      const l = lineAt({ lines: tr.lines.filter(lineShown) }, m, 14 / s);
       return onTransit(l ? { line: l.i } : null);
     }
     let best = null, bd = 24;

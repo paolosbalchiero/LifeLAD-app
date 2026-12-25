@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { prepTransit, stopName, titleCase, stopAt, lineAt, nearStops, stopsOf, lineTags, pickKind, kindShown, clusterPins, footMin, project } from '../core/index.js';
+import { prepTransit, stopName, titleCase, stopAt, lineAt, nearStops, stopsOf, lineTags, pickKind, kindShown, clusterPins, footMin, project, onlyTransit } from '../core/index.js';
 
 test('stop names of the city data become readable', () => {
   assert.deepEqual(stopName('V.le Coni Zugna, 62 prima di C.so Colombo'), { n: 'Viale Coni Zugna', x: 'Corso Colombo' });
@@ -63,17 +63,35 @@ test('pins that would cover each other become one, home first', () => {
   assert.deepEqual(g.map(o => [o.home, o.list.map(p => p.id)]), [[true, ['h', 'a']], [false, ['b']]]);
 });
 
-test('the published network is whole: 5 metro lines, 17 trams, every stop on a line that exists', () => {
+test('the published network is whole: 5 metro lines, 17 trams, buses by day, every stop on a line that exists', () => {
   const tj = JSON.parse(readFileSync(new URL('../map/transit.json', import.meta.url), 'utf8'));
   const tr = prepTransit(tj);
   assert.equal(tr.lines.filter(l => l.k === 'M').length, 5);
   assert.equal(tr.lines.filter(l => l.k === 'T').length, 17);
+  // Autobus: solo linee di giorno col numero (niente notturne, a chiamata, scolastiche).
+  const bus = tr.lines.filter(l => l.k === 'B');
+  assert.ok(bus.length > 100 && bus.every(l => /^\d+$/.test(l.num)), String(bus.length));
+  assert.ok(tr.lines.every(l => l.name && !/Ã|\(|undefined/.test(l.name)), 'nomi');
   // I tracciati sono a Milano e lunghi quanto una linea vera (nel file di dicembre 2026 erano ridotti a un punto).
-  for (const l of tr.lines) { const [x0, y0, x1, y1] = l.paths[0].b; assert.ok(Math.hypot(x1 - x0, y1 - y0) > 1.5 && Math.abs(x0) < 20 && Math.abs(y0) < 20, l.id); }
-  for (const l of tr.lines) assert.ok(stopsOf(tr, l.i).length > 5, l.id);
+  for (const l of tr.lines) { const [x0, y0, x1, y1] = l.paths[0].b; assert.ok(Math.hypot(x1 - x0, y1 - y0) > 1.5 && Math.abs(x0) < 25 && Math.abs(y0) < 25, l.id); }
+  for (const l of tr.lines) assert.ok(stopsOf(tr, l.i).length > (l.k === 'B' ? 1 : 5), l.id);
   for (const s of tr.stops) {
-    assert.ok(s.n && s.lines.length && s.lines.every(i => tr.lines[i]?.k === s.k), s.n);
+    assert.ok(s.n && s.lines.length && s.lines.some(i => tr.lines[i]?.k === s.k) && s.lines.every(i => (tr.lines[i].k === 'M') === (s.k === 'M') && (s.k === 'T' || tr.lines[i].k === s.k)), s.n);
     // La fermata sta davvero sulla sua linea.
-    assert.ok(s.lines.some(i => lineAt({ lines: [tr.lines[i]] }, s.p, 0.12)), `${s.n} lontana dalla linea`);
+    assert.ok(s.lines.some(i => lineAt({ lines: [tr.lines[i]] }, s.p, s.k === 'B' ? 0.2 : 0.12)), `${s.n} lontana dalla linea`);
   }
+});
+
+test('buses: a stop shared with the tram stays one, "Bus" keeps only buses, the nearest metro is never lost', () => {
+  const net = prepTransit({
+    date: '2026-01-01', o: [9.19, 45.4642],
+    lines: [{ k: 'M', l: '1', n: 'A – B', f: [[0, 0, 5000, 0]] }, { k: 'T', l: '7', n: 'C – D', f: [[0, 2000, 5000, 0]] }, ...['50', '61', '94'].map(l => ({ k: 'B', l, n: 'E – F', f: [[0, 2000, 5000, 0]] }))],
+    stops: [['M', 'Uno', '', 0, 0, [0]], ['T', 'Due', '', 100, 2000, [1, 2]], ['B', 'Tre', '', 200, 2000, [3]], ['B', 'Quattro', '', 300, 2000, [4]]]
+  });
+  assert.equal(net.lines[2].id, '50');
+  const bus = onlyTransit(net, 'B');
+  assert.deepEqual(bus.stops.map(s => [s.n, s.k, s.lines]), [['Due', 'B', [2]], ['Tre', 'B', [3]], ['Quattro', 'B', [4]]]);
+  assert.deepEqual(bus.lines.map(l => l.paths.length), [0, 0, 1, 1, 1]);
+  assert.deepEqual(nearStops(net, at(100, 2000), 3).map(o => o.s.n), ['Due', 'Tre', 'Uno']);
+  assert.deepEqual(nearStops(bus, at(100, 2000), 2).map(o => o.s.n), ['Due', 'Tre']);
 });

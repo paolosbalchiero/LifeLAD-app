@@ -542,11 +542,11 @@ html.ask-open .toast { top: max(14px, env(safe-area-inset-top)); bottom: auto; }
 
 /* ---------- Mappa: Esplora e Mezzi, a tutto schermo col foglio (docs/design.md) ---------- */
 .mapw { --m-bg: #e9e9e7; --m-g: #d5dbd2; --m-w: #c9d6dd; --m-r: #b9b9b5; --m-c: #ffffff; --m-b: #ffffff; --m-a: #ffffff; --m-ac: #c4c4bf; --m-p: #f2f2f0; --m-l: #6b6b68; --m-trk: #FF5B14; --m-h1: #ff9a63; --m-h2: #ff6a24; --m-h3: #e8430a; --m-h4: #b82a06; --m-h5: #7a1704; }
-.mapw, .mpsheet { --m-m1: #d63a2f; --m-m2: #3a8f4c; --m-m3: #e0ac1e; --m-m4: #1f3f8f; --m-m5: #8b62a8; --m-tr: #3d4048; --m-trt: #ffffff; }
+.mapw, .mpsheet { --m-m1: #d63a2f; --m-m2: #3a8f4c; --m-m3: #e0ac1e; --m-m4: #1f3f8f; --m-m5: #8b62a8; --m-tr: #3d4048; --m-trt: #ffffff; --m-bus: #0c7f8c; --m-bust: #ffffff; }
 .mapw.mz { --m-bg: #efefed; --m-g: #e6e9e3; --m-w: #dbe4e8; --m-r: #dcdcd8; --m-c: #f8f8f7; --m-b: #fafaf9; --m-ac: #e2e2de; --m-p: #f4f4f2; }
 @media (prefers-color-scheme: dark) {
   .mapw { --m-bg: #121212; --m-g: #1c221d; --m-w: #1b2429; --m-r: #333333; --m-c: #262626; --m-b: #303030; --m-a: #3a3a3a; --m-ac: #464646; --m-p: #222222; --m-l: #8f8f8b; --m-h1: #b53d0d; --m-h2: #f0560f; --m-h3: #ff8a1f; --m-h4: #ffc23d; --m-h5: #fff3c4; }
-  .mapw, .mpsheet { --m-m4: #5470d0; --m-tr: #d6d6d0; --m-trt: #141518; }
+  .mapw, .mpsheet { --m-m4: #5470d0; --m-tr: #d6d6d0; --m-trt: #141518; --m-bus: #3fb4c2; --m-bust: #141518; }
   .mapw.mz { --m-bg: #121212; --m-g: #171a18; --m-w: #1b2429; --m-r: #222222; --m-c: #1b1b1c; --m-b: #202021; --m-a: #272729; --m-ac: #272729; --m-p: #19191a; }
 }
 .mapw { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--m-bg); }
@@ -594,6 +594,7 @@ html.ask-open .toast { top: max(14px, env(safe-area-inset-top)); bottom: auto; }
 .mlns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 58%; }
 .mlns.wrap { justify-content: flex-start; max-width: none; gap: 8px; }
 .mln { min-width: 38px; height: 38px; padding: 0 8px; border-radius: 10px; display: inline-grid; place-items: center; font-family: var(--font-mono); font-size: 16px; background: var(--m-tr); color: var(--m-trt); }
+.mln.bus { background: var(--m-bus); color: var(--m-bust); }
 .mln.m1 { background: var(--m-m1); color: #fff; }
 .mln.m2 { background: var(--m-m2); color: #fff; }
 .mln.m3 { background: var(--m-m3); color: #141518; }

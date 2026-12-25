@@ -26,7 +26,7 @@ export const mapSkeleton = () => `<section class="mapw" id="mapW"><canvas aria-l
 
 export const mapSeg = mode => ['explore', 'transit'].map(k => `<button class="${mode === k ? 'on' : ''}" data-act="mapMode" data-k="${k}" aria-pressed="${mode === k}">${t(`map.mode.${k}`)}</button>`).join('');
 // Mezzi: quali considerare. Toccandone uno restano solo quelli, ritoccandolo tornano tutti.
-export const transitLegend = kind => ['all', 'M', 'T'].map(k => `<button class="${kind === k ? 'on' : ''}" data-act="mtk" data-k="${k}" aria-pressed="${kind === k}">${t(`map.tk.${k}`)}</button>`).join('');
+export const transitLegend = kind => ['all', 'M', 'T', 'B'].map(k => `<button class="${kind === k ? 'on' : ''}" data-act="mtk" data-k="${k}" aria-pressed="${kind === k}">${t(`map.tk.${k}`)}</button>`).join('');
 export const mapLegend = kinds => [`<button class="mall${kinds === 'all' ? ' on' : ''}" data-act="mk" data-k="all" aria-pressed="${kinds === 'all'}">${t('map.all')}</button>`,
   ...PLACE_GROUPS.map(g => { const on = kinds !== 'all' && kinds.includes(g); return `<button class="${on ? 'on' : ''}" data-act="mk" data-k="${g}" aria-pressed="${on}" aria-label="${esc(t(`map.g.${g}`))}">${pathSvg(PLACE_ICONS[g])}</button>`; })].join('');
 // Scarpa: tutte le strade, solo a piedi, solo in bici, nessuna.
@@ -70,14 +70,15 @@ export const exploreSheet = ({ out, ctx, outAll, ex, qi, ...rest }) => {
 };
 
 // ---------- foglio di Mezzi ----------
-const lineChip = (l, on = false) => `<button class="mln${l.k === 'M' ? ` m${l.num}` : ''}${on ? ' on' : ''}" data-act="mline" data-i="${l.i}" aria-pressed="${on}" aria-label="${esc(`${l.id} ${l.name}`)}">${esc(l.id)}</button>`;
+const lineCls = l => (l.k === 'M' ? ` m${l.num}` : l.k === 'B' ? ' bus' : '');
+const lineChip = (l, on = false) => `<button class="mln${lineCls(l)}${on ? ' on' : ''}" data-act="mline" data-i="${l.i}" aria-pressed="${on}" aria-label="${esc(`${l.id} ${l.name}`)}">${esc(l.id)}</button>`;
 const chipsOf = (tr, s, on) => `<span class="mlns">${s.lines.map(i => lineChip(tr.lines[i], i === on)).join('')}</span>`;
 const stopRow = (tr, s, min) => `<div class="mstop"><button data-act="mstop" data-i="${s.i}"><b>${esc(s.n)}</b><span class="mono muted">${[s.x, min ? `${min}′` : ''].filter(Boolean).map(esc).join(' · ')}</span></button>${chipsOf(tr, s)}</div>`;
 const shutBtn = () => `<button class="iconbtn" data-act="mnone" aria-label="${t('close')}">${glyph.close}</button>`;
 // `on`: gli stessi mezzi, ma solo quelli scelti (metro, tram): valgono per le fermate vicine e l'elenco delle linee.
 export const transitSheet = ({ tr, on = tr, from, stop, line }) => {
   if (!tr) return { peek: '', side: '' };
-  const near = nearStops(on, from, 7), all = `<section class="blk"><div class="mlns wrap">${on.lines.filter(l => l.paths.length).map(l => lineChip(l, l.i === line)).join('')}</div></section>`;
+  const near = nearStops(on, from, 7), all = [['M', 'T'], ['B']].map(ks => on.lines.filter(l => ks.includes(l.k) && l.paths.length)).filter(ls => ls.length).map(ls => `<section class="blk"><div class="mlns wrap">${ls.map(l => lineChip(l, l.i === line)).join('')}</div></section>`).join('');
   if (stop) {
     const u = mapsPlace({ lat: stop.at.lat.toFixed(5), lon: stop.at.lon.toFixed(5) }, stop.n);
     return {
@@ -89,7 +90,7 @@ export const transitSheet = ({ tr, on = tr, from, stop, line }) => {
   if (line != null) {
     const l = tr.lines[line], list = stopsOf(tr, line);
     return {
-      peek: `<div class="mthead"><span class="mln big${l.k === 'M' ? ` m${l.num}` : ' on'}">${esc(l.id)}</span><span class="pc"><b class="mbig s">${esc(l.name)}</b><span class="mono muted">${t('map.stopsN', { n: list.length })}</span></span>${shutBtn()}</div>`,
+      peek: `<div class="mthead"><span class="mln big${l.k === 'M' ? lineCls(l) : ' on'}">${esc(l.id)}</span><span class="pc"><b class="mbig s">${esc(l.name)}</b><span class="mono muted">${t('map.stopsN', { n: list.length })}</span></span>${shutBtn()}</div>`,
       side: `<section class="blk">${list.map(s => stopRow(tr, { ...s, lines: s.lines.filter(i => i !== line) })).join('')}</section>`
     };
   }

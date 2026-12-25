@@ -1,4 +1,4 @@
-// Mappa, "Mezzi" (grill-me del 24/12, docs/design.md): metro e tram. Solo calcoli.
+// Mappa, "Mezzi" (grill-me del 24/12, docs/design.md): metro, tram e autobus (25/12). Solo calcoli.
 // map/transit.json nasce da tools/transit.mjs con i dati aperti del Comune di Milano.
 import { project } from './map.js';
 
@@ -75,6 +75,11 @@ export const nearStops = (tr, [x, y], n = 6) => {
     out.push({ ...o, min: footMin(o.km) });
     if (out.length >= n) break;
   }
+  // Con gli autobus le fermate vicine sono tante: la metro più vicina c'è sempre, in fondo.
+  if (out.length >= n && !out.some(o => o.s.k === 'M')) {
+    const m = tr.stops.filter(s => s.k === 'M').map(s => ({ s, km: Math.hypot(s.p[0] - x, s.p[1] - y) })).sort((a, b) => a.km - b.km)[0];
+    if (m) out.splice(-1, 1, { ...m, min: footMin(m.km) });
+  }
   return out;
 };
 // Le fermate di una linea, in ordine da un capolinea all'altro (sequenza ufficiale, una direzione).
@@ -140,7 +145,7 @@ export const clusterPins = (pins, reach) => {
   return out;
 };
 
-// Mezzi da considerare (Pol, 25/12): tutti, solo metro ('M') o solo tram ('T'). Le linee spente restano al loro
+// Mezzi da considerare (Pol, 25/12): tutti, solo metro ('M'), tram ('T') o autobus ('B'). Le linee spente restano al loro
 // posto ma senza percorso, così i numeri con cui si chiamano non cambiano.
 const onlyCache = new WeakMap();
 export const onlyTransit = (tr, kind) => {
@@ -149,6 +154,6 @@ export const onlyTransit = (tr, kind) => {
   return memo[kind] ??= {
     ...tr,
     lines: tr.lines.map(l => (l.k === kind ? l : { ...l, paths: [] })),
-    stops: tr.stops.map(s => ({ ...s, lines: s.lines.filter(i => tr.lines[i].k === kind) })).filter(s => s.lines.length)
+    stops: tr.stops.map(s => ({ ...s, k: kind, lines: s.lines.filter(i => tr.lines[i].k === kind) })).filter(s => s.lines.length)
   };
 };

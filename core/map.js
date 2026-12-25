@@ -63,9 +63,10 @@ const inQuarter = (q, [x, y]) => x >= q.b[0] && x <= q.b[2] && y >= q.b[1] && y 
 export const quarterAt = (quarters, pt) => quarters.find(q => inQuarter(q, pt)) || null;
 
 // tracks.json (Salute di Apple, personale): { giorno: [{t, a, min, km, p:[[lat, lon]…]}] }.
-// Contano le camminate e le corse fatte per lo più a Milano.
+// Contano le camminate e le corse fatte per lo più dentro la mappa (Milano e dintorni, da lifelad-v63).
 const WALK = ['Walking', 'Running'], RIDE = ['Cycling'];
-export const inMilan = ([la, lo]) => la > 45.38 && la < 45.54 && lo > 9.04 && lo < 9.29;
+export const MAP_AREA = { s: 45.36, w: 8.98, n: 45.63, e: 9.42 };
+export const inMilan = ([la, lo]) => la > MAP_AREA.s && la < MAP_AREA.n && lo > MAP_AREA.w && lo < MAP_AREA.e;
 const milanTracks = (tracks, kinds) => {
   const out = [];
   for (const [d, list] of Object.entries(tracks || {})) {

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { project, prepStreets, prepQuarters, quarterAt, milanWalks, exploration, mapPins, outsideMissions, placeMissions, placeLinks, placeType, fromHome } from '../core/index.js';
 import { createPrivateFiles } from '../store/index.js';
 import { fakeGitHub, memoryStorage } from '../test-support/fake-github.js';
@@ -111,4 +112,13 @@ test('private files: downloaded once, again when sha changes, cached copy offlin
   assert.equal(await pf.get('programma/foto.jpg'), null);
   await pf.clear();
   assert.equal(caches.m.size, 0);
+});
+
+test('the published city reaches the towns around, in the same format, without too much weight', () => {
+  const raw = readFileSync(new URL('../map/streets.json', import.meta.url), 'utf8'), st = prepStreets(JSON.parse(raw));
+  assert.ok(raw.length < 6e6, `${raw.length}`);
+  const inside = ([lo, la]) => { const [x, y] = project(lo, la); return ['a', 'b', 'c'].some(k => st[k].some(o => o.b[0] < x + 0.5 && o.b[2] > x - 0.5 && o.b[1] < y + 0.5 && o.b[3] > y - 0.5)); };
+  // Duomo, Rho, Monza, San Giuliano, Settimo, Segrate, Assago, Garbagnate: comuni, non indirizzi.
+  for (const c of [[9.19, 45.464], [9.04, 45.53], [9.27, 45.58], [9.29, 45.395], [9.055, 45.477], [9.295, 45.49], [9.125, 45.405], [9.075, 45.575]]) assert.ok(inside(c), String(c));
+  for (const k of ['a', 'b', 'c', 'p', 'w', 'g', 'r']) assert.ok(st[k].length > 100, k);
 });
