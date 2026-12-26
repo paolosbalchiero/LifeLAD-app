@@ -60,8 +60,8 @@ test('findMissions: text in title, notes, steps; filters', () => {
   assert.deepEqual(findMissions(state(), T0, { done: true, q: 'bolletta' }), ['b1']);
 });
 
-test('storyPicks: followed storylines first, then moving, then still', () => {
+test('storyPicks: moving, then still; followed storylines no longer count (26/12)', () => {
   const s = { ...state(), game: { follow: { stories: ['Conti', 'Sparita'] } } };
-  assert.deepEqual([storyPicks(s, T0).follow, storyPicks(s, T0).list.map(x => x.name)], [['Conti'], ['Conti', 'EP', 'Lavoro']]);
-  assert.deepEqual(storyPicks(state(), T0).follow, [], 'nothing followed');
+  assert.deepEqual(storyPicks(s, T0).follow, []);
+  assert.deepEqual(storyPicks(s, T0).list.map(x => x.name), storyPicks(state(), T0).list.map(x => x.name));
 });

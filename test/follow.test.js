@@ -7,10 +7,12 @@ const DAY = '2026-01-21', at = hm => Date.parse(`${DAY}T${hm}:00+01:00`);
 const M = (id, x = {}) => ({ id, title: id, contact: 'studio', type: 'secondaria', mins: 30, energy: 2, status: 'open', createdAt: 1, ...x });
 const base = (x = {}) => ({ missions: { a: M('a', { story: 'Disco' }), b: M('b', { story: 'Disco', prereqId: 'a' }), c: M('c', { story: 'Regno', contact: 'lavoro' }), n: M('n', { story: 'Regno', need: { when: '18:00-23:00' } }), d: M('d', { story: 'Pista' }), e: M('e', { story: 'Torta' }), z: M('z') }, log: {}, places: {}, days: {}, ...x, game: { follow: { stories: ['Disco', 'Regno'] }, ...x.game } });
 
-test('chiede una missione tra le storyline seguite, solo quelle che oggi si possono fare', () => {
+test('Missione di oggi: le prime 3 storyline per data, solo con quello che oggi si può fare (seguite tolte, 26/12)', () => {
   const ask = storyAsk(base(), at('09:00'));
-  assert.deepEqual(ask.map(s => [s.name, s.ids]), [['Disco', ['a']], ['Regno', ['c', 'n']]]);
-  assert.equal(storyAsk({ ...base(), game: {} }, at('09:00')), null, 'non ne segui nessuna');
+  assert.deepEqual(ask.map(s => [s.name, s.ids]), [['Disco', ['a']], ['Pista', ['d']], ['Regno', ['c', 'n']]]);
+  const s = base(); s.missions.e.due = '2026-01-25';
+  assert.deepEqual(storyAsk(s, at('09:00')).map(x => x.name), ['Torta', 'Disco', 'Pista'], 'prima la data più vicina');
+  assert.deepEqual(storyAsk({ ...base(), game: {} }, at('09:00')).map(x => x.name), ['Disco', 'Pista', 'Regno'], 'le seguite non contano');
 });
 test('a posto se scelta, pescata o lavorata; una pescata di altro non basta', () => {
   const now = at('10:00');

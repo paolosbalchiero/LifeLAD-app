@@ -4,8 +4,8 @@ import { nextStep } from '../core/index.js';
 import { orderStory, storyPage, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { searchBox, results, contactPage, listSheetHtml } from './missions.js';
-import { missionsHero, missionsStick, missionsPage, playNews } from './roads.js';
-import { roadsBoard, roadsNews, roadsSeen } from '../core/index.js';
+import { missionsHero, missionsStick, missionsPage } from './roads.js';
+import { missionsNow } from '../core/index.js';
 import { agendaPage, moveHtml } from './agenda.js';
 import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, milanRides, streetHeat, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
@@ -434,10 +434,9 @@ const paintSearch = () => {
   q.addEventListener('input', () => { query = q.value; resLimit = 30; paintResults(); });
 };
 
-// Missioni (grill-me del 25/12): strade, alveare, sciolte, contatti. Quello che non cambia non si ridisegna,
-// così una strada che scorre sotto il dito non torna indietro.
-const ROADS_KEY = 'lifelad.roads';
+// Missioni: cosa posso fare ora (grill-me critico del 26/12, docs/design.md). Quello che non cambia non si ridisegna.
 const setHtml = (el, html) => { if (el.shown === html) return false; el.shown = html; el.innerHTML = html; return true; };
+let ngDone = false; // nel gruppo aperto, le fatte della storyline
 const paintMissions = today => {
   const body = document.getElementById('body');
   if (body.dataset.k !== '*') {
@@ -446,22 +445,12 @@ const paintMissions = today => {
     paintSearch();
   }
   const st = snapshot(), now = Date.now(), top = document.getElementById('mtop');
-  const b = roadsBoard(st, now, today.ranked.map(r => r.id));
-  const ctx = { missions: st.missions, nowMs: now, day: today.day, picks: new Set(picksOf(st.game, today.day)), names: st.game.names?.stories || {} };
+  const ctx = { missions: st.missions, nowMs: now, day: today.day, doneOpen: ngDone };
   setHtml(document.getElementById('mhd'), missionsHero({ lensOpen }));
-  setHtml(document.getElementById('mstick'), missionsStick(b));
-  setHtml(top, missionsPage(b, ctx, { open: roadOpen, more: stillOpen, lead: settleBox(toSettle(st), st.missions) }));
+  setHtml(document.getElementById('mstick'), missionsStick());
+  setHtml(top, missionsPage(missionsNow(st, now), ctx, { open: roadOpen, lead: settleBox(toSettle(st), st.missions) }));
   paintResults();
   stickMissions();
-  // Cosa è cambiato dall'ultima volta che l'hai guardata: si vede solo se niente la copre.
-  if (document.visibilityState !== 'visible' || openId || placeOpen || meShown() || lensOpen) return;
-  let seen = null;
-  try { seen = JSON.parse(localStorage.getItem(ROADS_KEY)); } catch {}
-  const news = roadsNews(b.roads, seen, st.missions), next = JSON.stringify(roadsSeen(b.roads, st.missions));
-  if (next === JSON.stringify(seen)) return;
-  localStorage.setItem(ROADS_KEY, next);
-  if (!Object.keys(news).length || !motionOk()) return;
-  playNews(top, news);
 };
 // La testata sottile compare quando quella grande è uscita dallo schermo.
 const stickMissions = () => {
@@ -2181,8 +2170,13 @@ root.addEventListener('click', e => {
   else if (act === 'moreOut') { outAll = true; paint(); }
   else if (act === 'morePlace') { topCard().all = true; paintSheet(); }
   else if (act === 'person') openPerson(el.dataset.p, el.dataset.k);
-  else if (act === 'road') { roadOpen = roadOpen === el.dataset.s ? null : el.dataset.s; paint(); }
-  else if (act === 'toRoad') { const c = [...document.querySelectorAll('.roadc')].find(x => x.dataset.road === el.dataset.s); if (c) window.scrollTo({ top: c.getBoundingClientRect().top + scrollY - 84, behavior: motionOk() ? 'smooth' : 'auto' }); }
+  else if (act === 'road') {
+    roadOpen = roadOpen === el.dataset.s ? null : el.dataset.s; ngDone = false; paint();
+    // Il gruppo aperto resta in vista: la sua testata sale sotto la barra se era più in basso.
+    const g = roadOpen && [...document.querySelectorAll('[data-act="road"]')].find(x => x.dataset.s === roadOpen)?.closest('.ng, .ngi');
+    if (g && g.getBoundingClientRect().top < 70) window.scrollTo({ top: g.getBoundingClientRect().top + scrollY - 84, behavior: motionOk() ? 'smooth' : 'auto' });
+  }
+  else if (act === 'ngDone') { ngDone = !ngDone; paint(); }
   else if (act === 'lens') setLens(!lensOpen);
   else if (act === 'pickGo') doPick(el.dataset.id);
   else if (act === 'placeCard') openPlace('p', el.dataset.id);
@@ -2191,7 +2185,6 @@ root.addEventListener('click', e => {
   else if (act === 'morePeople') { peopleAll = true; paint(); }
   else if (act === 'filter') { filters[el.dataset.f] = !filters[el.dataset.f]; resLimit = 30; paintSearch(); paintResults(); }
   else if (act === 'moreRes') { resLimit += 50; paintResults(); }
-  else if (act === 'moreStill') { stillOpen = !stillOpen; paint(); }
   else if (act === 'moreStory') { openStories.add(el.dataset.s); paint(); }
   else if (act === 'showClosed') { showClosed = !showClosed; paint(); }
   else if (act === 'cardBack') backCard();

@@ -59,8 +59,8 @@ const hours = h => `${h.toLocaleString(loc())}h`;
 const time = ms => new Date(ms).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 const pct = f => `<span class="mono">${f}</span>`;
 
-// Pagine della tessera storyline: quella vuota (se non ne segui nessuna), poi le storyline.
-export const storyPages = d => d.follow.length ? d.stories : [null, ...d.stories];
+// Pagine della tessera storyline: le storyline (seguite tolte il 26/12); quella vuota se non ce n'è nessuna.
+export const storyPages = d => d.stories.length ? d.stories : [null];
 
 const face = (ico, num) => `${ico}<b>${num}</b>`;
 const storyFace = (s, i) => s
@@ -79,8 +79,8 @@ const PANEL = {
   bo: d => `<span class="tph"><b>${hours(d.sleepH)}</b>${d.energy != null ? dots(d.energy) : ''}</span>
     <span class="tpr">${d.bed && d.wake ? pct(`${d.bed} → ${d.wake}`) : ''}${d.energy != null ? pct(t('tl.energy', { n: d.energy })) : ''}${d.steps != null ? pct(t('tl.steps', { n: d.steps.toLocaleString(loc()) })) : ''}</span>`,
   sy: d => {
-    const s = d.stories.find(x => x.name === d.storyName), on = d.follow.includes(s.name);
-    return `<span class="tph"><b>${esc(s.name)}</b>${followBtn(s.name, on)}</span>
+    const s = d.stories.find(x => x.name === d.storyName);
+    return `<span class="tph"><b>${esc(s.name)}</b></span>
     ${hexes(s.done, s.total)}
     ${s.nextId ? `<button class="tnext" data-act="open" data-id="${esc(s.nextId)}"><span aria-hidden="true">→</span><span>${esc(s.next)}</span></button>` : ''}`;
   }

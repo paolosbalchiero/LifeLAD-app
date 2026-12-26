@@ -49,7 +49,7 @@ export const storylines = (state, nowMs) => allStorylines(state, nowMs).filter(s
 // Tessera della storyline in Oggi (grill-me del 24/12): prima quelle seguite (core/follow.js), poi quelle in movimento, poi le altre.
 export const STORY_PICKS = 6;
 export const storyPicks = (state, nowMs) => {
-  const b = missionsBoard(state, nowMs), all = [...b.moving, ...b.still], names = state.game?.follow?.stories || [];
+  const b = missionsBoard(state, nowMs), all = [...b.moving, ...b.still], names = []; // seguite tolte (26/12)
   const first = names.map(n => all.find(s => s.name === n)).filter(Boolean);
   return { follow: first.map(s => s.name), list: [...first, ...all.filter(s => !names.includes(s.name))].slice(0, STORY_PICKS) };
 };

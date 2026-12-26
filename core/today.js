@@ -86,7 +86,8 @@ export const buildToday = ({ missions, log, game: game0 = {}, places = {}, days 
   const day = gameDay(nowMs);
   const planDayId = calendarDay(nowMs);
   // La missione della giornata (la prima pescata di una storyline seguita) sta in cima alle pescate.
-  const names = game0.follow?.stories || [], star = storyPickOf({ missions, game: game0 }, names, day);
+  // Seguite tolte (26/12): vale la prima pescata di una storyline qualsiasi.
+  const names = [...new Set(Object.values(missions).map(m => m.story).filter(Boolean))], star = storyPickOf({ missions, game: game0 }, names, day);
   const game = star ? { ...game0, picks: { ...game0.picks, ids: [star, ...game0.picks.ids.filter(id => id !== star)] } } : game0;
   const nowMin = minuteOfDay(nowMs);
   const entries = flattenLog(log);
@@ -109,7 +110,7 @@ export const buildToday = ({ missions, log, game: game0 = {}, places = {}, days 
   const ranked = rankNext({
     missions, day, calDay: planDayId, nowMs, nowMin, offIds: off.missions,
     mainId: game.plan?.day === day ? game.plan.missionId || '' : '',
-    followed: names,
+    followed: [],
     energy: Number(days[day]?.energy) || null,
     exclude: timer?.missionId ? [timer.missionId] : []
   });

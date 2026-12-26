@@ -2,7 +2,7 @@
 // a destra entra nella giornata di oggi (o ne esce). La riga si sposta, le caselle stanno in un vassoio accanto: il disegno delle righe non cambia.
 import { haptic } from './native.js';
 
-const ROWS = '.mrow[data-id], .arow[data-id], .srow[data-id], .lcard[data-id]';
+const ROWS = '.mrow[data-id], .arow[data-id], .srow[data-id], .lcard[data-id], .nwr[data-id]';
 const CELL = 64;        // larghezza di una casella
 const AXIS = 10;        // quanto muoversi prima di capire se si scorre la pagina o si trascina la riga
 const FULL = 0.6;       // parte della riga da superare perché valga Fatta

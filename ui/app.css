@@ -1736,88 +1736,40 @@ html { scroll-padding-top: 16px; }
 .rmq b { flex: 1; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rmq .mono { font-size: 12px; opacity: .8; }
 
-/* Missioni come archivio (grill-me del 26/12/2026): rami come linee della metro che salgono nella main quest. */
-.tuc { --tline: color-mix(in srgb, var(--k) 72%, transparent); cursor: default; }
-.tuc .roadh { align-items: center; }
-.tuh { min-width: 0; flex: 1; display: block; text-align: left; color: inherit; }
-.tuw { padding: 2px 12px 6px 16px; }
-.tum { display: grid; grid-template-columns: auto minmax(0, 1fr) 36px; align-items: center; min-height: 46px; gap: 6px; }
-.tumd { display: flex; align-items: center; }
-.tumt { min-width: 0; display: flex; align-items: baseline; gap: 8px; text-align: left; color: inherit; }
-.tumt b { font-size: 15px; font-weight: 800; line-height: 1.15; }
-.tumt .mono { font-size: 12px; white-space: nowrap; opacity: .8; }
-.tum .tuj { position: relative; align-self: stretch; display: grid; place-items: center; }
-.tum:not(.alone) .tuj::after { content: ''; position: absolute; left: 16.5px; width: 3px; top: 50%; bottom: 0; background: var(--tline); }
-.tuq { position: relative; z-index: 1; width: 34px; height: 34px; display: grid; place-items: center; color: var(--c); background: var(--k); clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); }
-.tuq .ic { width: 17px; height: 17px; }
-.tur { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 36px; grid-template-rows: 14px 44px; }
-.tul { grid-area: 1 / 1; min-width: 0; font-size: 11.5px; font-weight: 700; line-height: 14px; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tux { grid-area: 2 / 1; min-width: 0; display: flex; align-items: flex-start; gap: 3px; padding: 4px 6px 0 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
-  background: linear-gradient(var(--tline), var(--tline)) 0 16.5px / 100% 3px no-repeat local; }
-.tux::-webkit-scrollbar { display: none; }
-.tur .tuj { grid-area: 1 / 2 / 3 / 3; position: relative; }
-.tur .tuj::before { content: ''; position: absolute; left: 0; top: 0; width: 19.5px; height: 33.5px; box-sizing: border-box; border: solid var(--tline); border-width: 0 3px 3px 0; border-bottom-right-radius: 13px; }
-.tur:not(.last) .tuj::after { content: ''; position: absolute; left: 16.5px; width: 3px; top: 0; bottom: 0; background: var(--tline); }
-.tud { flex: none; width: 15px; height: 15px; margin: 10.5px -2px 0 0; }
-.tud svg { width: 100%; height: 100%; fill: var(--k); stroke: var(--c); stroke-width: 1.5; }
-.tume { flex: none; height: 28px; display: grid; place-items: center; margin: 0 1px; }
-.tume .lad { width: 24px; height: auto; }
-.tup { position: relative; flex: none; width: 28px; height: 40px; display: grid; justify-items: center; align-content: start; color: var(--o); }
-.tup > * { grid-area: 1 / 1; }
-.tup svg { width: 28px; height: 28px; overflow: visible; fill: var(--c); stroke: color-mix(in srgb, var(--o) 55%, transparent); stroke-width: 1.6; stroke-linejoin: round; }
-.tup.hot svg { stroke: var(--o); stroke-width: 3.4; }
-.tup i { line-height: 0; margin-top: 7px; opacity: .8; } .tup i .gl { width: 13px; height: 13px; }
-.tup em { margin-top: 28px; font-style: normal; font-size: 9px; line-height: 11px; white-space: nowrap; font-weight: 600; }
-.lhv { padding-bottom: 18px; }
-.lhx > span { gap: 1px; justify-items: center; }
-.lhx .hdial { width: 14px; height: 14px; }
-.lhx b { font-size: 11.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.lhx i { font-size: 10px; font-weight: 600; }
-.lhx.hot .rgt { stroke: var(--o); stroke-width: 1.1; }
-.lpk { position: absolute; top: 10%; right: 14%; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--k); color: var(--c); text-decoration: none; }
-.lpk .gl { width: 12px; height: 12px; }
-.lct { color: var(--c); }
-.lct .lcth { width: 114%; height: auto; margin: 0 -7%; fill: var(--k); }
-.lct > span { gap: 2px; justify-items: center; }
-.lct .ic { width: 22px; height: 22px; }
-.lct i { font-size: 12px; }
-.hvgap { visibility: hidden; }
-.lhx b:has(+ i) { -webkit-line-clamp: 2; }
-/* v80: alveare completo, ripetibili e impegni, In Oggi nella scheda, Lad che festeggia. */
-.hvx.hvf { opacity: .55; }
-.hvx.hvk .gl { width: 14px; height: 14px; }
-.hvm .gl { width: 15px; height: 15px; vertical-align: -2px; }
-.lhh { font-size: 11px; font-weight: 700; }
-.tuqd { background: none; clip-path: none; width: 40px; height: 40px; }
-.tuqd .lad { width: 34px; height: auto; }
-.tup .lpk { top: -4px; right: -6px; width: 15px; height: 15px; } .tup .lpk .gl { width: 10px; height: 10px; }
-/* Pagina della storyline a linee (grill-me del 26/12/2026). */
-.splw { --tline: color-mix(in srgb, var(--k) 72%, transparent); margin-top: 14px; }
-.splw .spmain { grid-template-columns: auto minmax(0, 1fr) auto auto 44px; }
-.spmd0 { display: flex; }
-.spmain .splj { position: relative; align-self: stretch; display: grid; place-items: center; }
-.spmain:not(.alone) .splj::after { content: ''; position: absolute; left: 20.5px; width: 3px; top: 50%; bottom: 0; background: var(--tline); }
-.splw .spmi { position: relative; z-index: 1; width: 40px; height: 40px; display: grid; place-items: center; background: var(--k); clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); }
-.splw .spmi .ic { width: 20px; height: 20px; fill: var(--c); color: var(--c); }
-.splr { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 44px; grid-template-rows: 18px auto; }
-.spll { grid-area: 1 / 1; font-size: 12.5px; font-weight: 700; line-height: 18px; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.splx { grid-area: 2 / 1; min-width: 0; display: flex; align-items: flex-start; gap: 6px; padding: 4px 6px 10px 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
-  background: linear-gradient(var(--tline), var(--tline)) 0 22.5px / 100% 3px no-repeat local; }
-.splx::-webkit-scrollbar { display: none; }
-.splr .splj { grid-area: 1 / 2 / 3 / 3; position: relative; }
-.splr .splj::before { content: ''; position: absolute; left: 0; top: 0; width: 23.5px; height: 43.5px; box-sizing: border-box; border: solid var(--tline); border-width: 0 3px 3px 0; border-bottom-right-radius: 14px; }
-.splr:not(.last) .splj::after { content: ''; position: absolute; left: 20.5px; width: 3px; top: 0; bottom: 0; background: var(--tline); }
-.spsd { flex: none; width: 18px; height: 18px; margin: 15px -3px 0 0; }
-.spsd svg { width: 100%; height: 100%; fill: var(--k); stroke: var(--c); stroke-width: 1.5; }
-.spme { flex: none; margin-top: 6px; } .spme .lad { width: 30px; height: auto; }
-.spst { flex: none; width: 66px; display: grid; justify-items: center; align-content: start; gap: 3px; color: var(--o); text-align: center; }
-.spsm { position: relative; width: 40px; height: 40px; display: grid; place-items: center; }
-.spsm > * { grid-area: 1 / 1; }
-.spsm svg { width: 40px; height: 40px; overflow: visible; fill: var(--c); stroke: color-mix(in srgb, var(--o) 55%, transparent); stroke-width: 1.5; stroke-linejoin: round; }
-.spst.hot .spsm svg { stroke: var(--o); stroke-width: 3.2; }
-.spsm i { line-height: 0; opacity: .8; } .spsm i .gl { width: 15px; height: 15px; }
-.spsm .lpk { top: -4px; right: -6px; }
-.spst b { font-size: 11.5px; font-weight: 700; line-height: 1.15; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.spst em { font-style: normal; font-size: 10px; font-weight: 600; }
-.splx .spplus { flex: none; margin-top: 8px; }
-[data-pick] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* Missioni: cosa posso fare ora (grill-me critico del 26/12/2026). Stile delle righe dell'app, niente esagoni. */
+.ngs { display: grid; gap: 8px; }
+.ng { min-width: 0; border-radius: var(--radius-card); background: var(--c); color: var(--o); padding: 4px 16px 4px; }
+.ngh { width: 100%; min-height: 48px; display: grid; grid-template-columns: minmax(0, 1fr) auto 18px; gap: 8px; align-items: center; text-align: left; color: inherit; }
+.ngh b { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 800; line-height: 1.2; min-width: 0; }
+.ngh .ic { width: 18px; height: 18px; flex: none; fill: currentColor; }
+.ngh .ngc { width: 18px; height: 18px; opacity: .55; transition: transform .2s; }
+.ng.open .ngh .ngc { transform: rotate(180deg); }
+.ng1 .ngh { grid-template-columns: auto minmax(0, 1fr) auto; }
+.ngt { min-width: 0; font-size: 15px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ngl, .ngbl, .ngdl, .ngbs, .ngis { list-style: none; margin: 0; padding: 0; }
+.nwr { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; line-height: 1.25; border-top: 1px solid color-mix(in srgb, var(--o) 10%, transparent); cursor: pointer; background: var(--c); }
+.nwr > span:first-child { min-width: 0; }
+.nwr .mono { flex: none; }
+.nwr.off { color: color-mix(in srgb, var(--o) 50%, transparent); }
+.ngmore button { min-height: 36px; width: 100%; text-align: left; color: inherit; opacity: .7; }
+.ngv { padding-bottom: 6px; }
+.ngmq { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.ngmt { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; text-align: left; color: inherit; font-size: 15px; opacity: .8; }
+.ngplus { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--o); background: color-mix(in srgb, var(--o) 10%, transparent); }
+.ngplus .gl { width: 16px; height: 16px; }
+.ngbs { display: grid; gap: 10px; margin-top: 4px; }
+.ngbh { width: 100%; min-height: 36px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; text-align: left; color: inherit; }
+.ngbh b { font-size: 15px; font-weight: 800; }
+.ngbh.off b { opacity: .5; }
+.ngbl { margin-left: 4px; padding-left: 14px; border-left: 2.5px solid var(--k); }
+.ngbl .nwr:first-child { border-top: 0; }
+.ngdn { min-height: 40px; display: flex; align-items: center; gap: 6px; color: inherit; opacity: .75; }
+.ngdn .gl { width: 14px; height: 14px; }
+.ngis { margin-top: 18px; }
+.ngi > button { width: 100%; min-height: 48px; display: grid; grid-template-columns: 4px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; text-align: left; color: var(--secondary-ink); border-bottom: 1px solid var(--line); }
+.ngi b { font-size: 15px; font-weight: 700; color: var(--ink); opacity: .6; min-width: 0; }
+.ngbar { width: 4px; height: 22px; border-radius: 2px; background: var(--k); opacity: .5; }
+.ngf .ngbar { background: var(--secondary-ink); }
+.ngi .gl { width: 13px; height: 13px; vertical-align: -1px; }
+.ngip, .ngf .ngl { padding: 4px 16px 6px; margin: 6px 0 8px; border-radius: var(--radius-card); background: var(--c); color: var(--o); }
+.ngf .nwr { background: transparent; }
