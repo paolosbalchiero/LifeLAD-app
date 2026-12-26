@@ -1,5 +1,5 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
-import { haptic, syncReminders, syncSoon, syncWidget, takeTicks } from './native.js';
+import { haptic, syncReminders, syncSoon, syncWidget, takeTicks, readHealth, inShell } from './native.js';
 import { nextStep } from '../core/index.js';
 import { orderStory, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
@@ -973,6 +973,15 @@ const HEALTH_URL = 'shortcuts://run-shortcut?name=LifeLAD%20Salute';
 const pullHealth = async () => {
   const h = health;
   if (!h || store?.status.state !== 'ready') return false;
+  // Nel guscio Salute si legge direttamente (tappa 4): niente Comando rapido né file in dati/salute.
+  if (inShell) {
+    const text = await readHealth();
+    if (!text || h !== health) return false;
+    const parsed = parseHealth(text), writes = mergeHealth(store.all('days'), parsed, todayIso());
+    applyWrites(writes);
+    creditWorkouts(Object.keys(parsed));
+    return true;
+  }
   try {
     const names = Object.keys(await h.github.listDir(HEALTH_DIR)).filter(n => n.endsWith('.txt')).sort();
     const last = names.at(-1);
@@ -996,7 +1005,16 @@ const creditWorkouts = list => {
   }
   if (xp) showToast(`${t('tr.train')} +${xp} XP`);
 };
-const askHealth = () => {
+const askHealth = async () => {
+  // Nel guscio non c'è niente da aprire: si legge Salute e si dice com'è andata.
+  if (inShell) {
+    if (!health || health.busy) return;
+    health.busy = true; paint();
+    const ok = await pullHealth();
+    health.busy = false; paint();
+    showToast(t(ok ? 'dt.got' : 'dt.none'));
+    return;
+  }
   localStorage.setItem(HEALTH_ASK, String(Date.now()));
   location.href = HEALTH_URL;
 };

@@ -5,5 +5,8 @@
 	<!-- Contenitore condiviso tra app e widget (gratuito con l'account Apple, docs/guscio.md). -->
 	<key>com.apple.security.application-groups</key>
 	<array><string>group.$(LIFELAD_ID)</string></array>
+	<!-- Salute letta dal guscio al posto del Comando rapido (docs/guscio.md, tappa 4). Solo lettura. -->
+	<key>com.apple.developer.healthkit</key><true/>
+	<key>com.apple.developer.healthkit.access</key><array/>
 </dict>
 </plist>

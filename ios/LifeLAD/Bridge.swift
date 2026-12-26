@@ -30,6 +30,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         case "notify": Task { await schedule(body["list"] as? [[String: Any]] ?? []) }
         case "ask": Task { await answer(body["what"] as? String ?? "") }
         case "widget": widget(body["data"])
+        case "health": Task { await sendHealth() }
         case "ticks": Task { await sendTicks() }
         case "ticksDone": WidgetTicks.remove(body["ids"] as? [String] ?? []); WidgetCenter.shared.reloadAllTimelines()
         default: break
@@ -68,6 +69,15 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         let list = WidgetTicks.all().map { ["id": $0.id, "m": $0.m, "s": $0.s, "t": $0.t] as [String: Any] }
         guard let data = try? JSONSerialization.data(withJSONObject: list), let json = String(data: data, encoding: .utf8) else { return }
         _ = try? await web?.evaluateJavaScript("window.lad && window.lad.ticks(\(json))")
+    }
+
+    // MARK: Salute (tappa 4)
+
+    /// Gli ultimi giorni di Salute alla pagina, nel testo del Comando rapido (window.lad.health, ui/native.js).
+    private func sendHealth() async {
+        let text = await Health.read()
+        let arg = text.flatMap { try? String(data: JSONSerialization.data(withJSONObject: [$0]), encoding: .utf8) }.map { String($0.dropFirst().dropLast()) } ?? "null"
+        _ = try? await web?.evaluateJavaScript("window.lad && window.lad.health(\(arg))")
     }
 
     // MARK: notifiche

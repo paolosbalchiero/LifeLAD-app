@@ -74,6 +74,14 @@ export const takeTicks = apply => {
   send({ k: 'ticks' });
 };
 
+// ---------- Salute (tappa 4) ----------
+// Il guscio legge Salute e torna il testo del Comando rapido (core/health.js parseHealth); null se non può.
+export const readHealth = (timeout = 20000) => !post ? Promise.resolve(null) : new Promise(resolve => {
+  const t = setTimeout(() => resolve(null), timeout);
+  W.lad.health = text => { clearTimeout(t); resolve(typeof text === 'string' ? text : null); };
+  send({ k: 'health' });
+});
+
 // Risposte del guscio alla pagina: `reply` per le prove (notifiche in attesa), `ticks` per le spunte del widget.
-W.lad = { reply: () => {}, ticks: () => {} };
+W.lad = { reply: () => {}, ticks: () => {}, health: () => {} };
 export const ask = (what, fn) => { W.lad.reply = fn; send({ k: 'ask', what }); };

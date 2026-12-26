@@ -152,4 +152,34 @@ final class ShellTests: XCTestCase {
         XCTAssert(sheet.waitForExistence(timeout: 8) || app.webViews.staticTexts["Contesto"].exists, "non si apre la scheda della missione")
         sleep(1); shot("scheda dal widget")
     }
+
+    /// Tappa 4: Salute letta dal guscio. Il foglio dei permessi è di iOS e un test non lo tocca: qui il guscio consegna
+    /// un testo già fatto (LIFELAD_HEALTH_TEXT, stesso formato del Comando rapido) e si prova tutto il resto: la notte
+    /// 23:40-7:10 nella tessera, l'allenamento di forza di ieri che chiude una volta la missione "Allenamento".
+    @MainActor func testSalute() throws {
+        try XCTSkipIf(env["LIFELAD_URL"] == nil, "serve il server di prova")
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "Europe/Rome"); f.dateFormat = "yyyy-MM-dd"
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = f.timeZone
+        let today = f.string(from: Date()), yesterday = f.string(from: cal.date(byAdding: .day, value: -1, to: Date())!)
+        let text = ["S|Core|\(yesterday)T23:40|\(today)T01:10", "S|Deep|\(today)T01:10|\(today)T02:30", "S|REM|\(today)T02:30|\(today)T03:20",
+                    "S|Awake|\(today)T03:20|\(today)T03:30", "S|Core|\(today)T03:30|\(today)T06:00", "S|REM|\(today)T06:00|\(today)T07:10",
+                    "P|9300|\(yesterday)T00:00", "K|540|\(yesterday)T00:00", "R|57|\(yesterday)T00:00",
+                    "W|Strength|\(yesterday)T18:00|\(yesterday)T18:50"].joined(separator: "\n")
+        let app = XCUIApplication()
+        app.launchEnvironment["LIFELAD_URL"] = env["LIFELAD_URL"]
+        app.launchEnvironment["LIFELAD_HEALTH_TEXT"] = text
+        app.launch()
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if board.alerts.firstMatch.waitForExistence(timeout: 10) { board.alerts.buttons.element(boundBy: 1).tap() } // notifiche
+        // All'apertura il guscio legge già Salute: la riga "Richiedi dati sonno" sparisce e la tessera mostra la notte.
+        let sleepTile = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '7,3'")).firstMatch
+        XCTAssert(sleepTile.waitForExistence(timeout: 15), "la notte non è arrivata (tessera senza 7,3 h)")
+        XCTAssertFalse(app.webViews.buttons["Richiedi dati sonno"].exists, "la riga della notte è rimasta")
+        XCTAssert(app.wait(for: .runningForeground, timeout: 1), "si è aperta un'altra app (il Comando rapido?)")
+        shot("salute arrivata")
+        // L'allenamento di forza conta: chiude una volta la missione settimanale (avviso "+XP").
+        let trained = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'XP' AND (label CONTAINS[c] 'allenament' OR label CONTAINS[c] 'train')")).firstMatch
+        XCTAssert(trained.waitForExistence(timeout: 8), "l'allenamento non ha chiuso la missione")
+        shot("allenamento")
+    }
 }

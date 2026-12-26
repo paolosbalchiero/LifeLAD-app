@@ -19,6 +19,7 @@
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>NSLocationWhenInUseUsageDescription</key><string>Per mostrarti sulla mappa e avvisarti vicino a una Scoperta. La posizione resta sul telefono.</string>
 	<key>NSCameraUsageDescription</key><string>Per la foto di una Scoperta.</string>
+	<key>NSHealthShareUsageDescription</key><string>Sonno, passi, calorie attive, battiti a riposo e allenamenti degli ultimi giorni, per il check-in e la missione degli allenamenti. Vanno solo nei tuoi dati privati.</string>
 	<!-- Il widget apre l'app con lifelad://open#m=<id> (#t=, #d=): i link web non aprono un'app installata così. -->
 	<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>LifeLAD</string><key>CFBundleURLSchemes</key><array><string>lifelad</string></array></dict></array>
 	<!-- Il contenitore condiviso col widget (Shared/WidgetModel.swift). -->
