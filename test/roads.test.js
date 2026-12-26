@@ -1,7 +1,7 @@
 // Missioni rifatta (core/roads.js): strade, altre, sciolte, novità dall'ultima visita.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { roadsBoard, roadsNews, roadsSeen, shadowAt, toggleFollow } from '../core/index.js';
+import { roadsBoard, roadsNews, roadsSeen, shadowAt, toggleFollow, branchStrips, hotDate, looseHive } from '../core/index.js';
 
 const DAY = 864e5, at = d => Date.parse(`${d}T10:00:00+01:00`), NOW = at('2026-01-21'); // mercoledì
 const M = (id, x = {}) => ({ id, title: id, contact: 'studio', type: 'secondaria', mins: 30, status: 'open', createdAt: at('2026-01-01'), ...x });
@@ -62,12 +62,32 @@ test('sciolte: per durata, solo quelle senza storyline e fattibili adesso', () =
   assert.deepEqual(roadsBoard(s, NOW, ['c', 'a', 'b', 'd']).loose, [['a'], ['b'], ['c']]);
 });
 
-test('novità: il Lad cammina e il lucchetto salta una volta sola', () => {
+test('novità: la chiusa scivola tra le fatte, il Lad salta, il lucchetto salta una volta sola', () => {
   const s = mk([M('a1', { story: 'Regno' }), M('a2', { story: 'Regno', prereqId: 'a1' }), M('a3', { story: 'Regno', prereqId: 'a2' })], { game: { follow: { stories: ['Regno'] } } });
-  const before = roadsBoard(s, NOW).roads, seen = roadsSeen(before);
+  const before = roadsBoard(s, NOW).roads, seen = roadsSeen(before, s.missions);
   assert.deepEqual(roadsNews(before, null, s.missions), {}, 'la prima volta fermo');
   Object.assign(s.missions.a1, { status: 'done', doneAt: NOW });
   const now = roadsBoard(s, NOW).roads;
-  assert.deepEqual(roadsNews(now, seen, s.missions), { Regno: { walk: 1, freed: ['a2'] } });
-  assert.deepEqual(roadsNews(now, roadsSeen(now), s.missions), {});
+  assert.deepEqual(roadsNews(now, seen, s.missions), { Regno: { walk: 1, closed: ['a1'], freed: ['a2'] } });
+  assert.deepEqual(roadsNews(now, roadsSeen(now, s.missions), s.missions), {});
+});
+
+test('archivio: rami a strisce, fatte nel loro ramo, impellenti solo per data, sciolte per contatto', () => {
+  const s = mk([
+    M('mq', { story: 'Regno', main: true, boss: true }),
+    M('t1', { story: 'Regno', to: 'mq', tappa: true }),
+    M('b1', { story: 'Regno', to: 't1', status: 'done', doneAt: NOW - 5e6 }),
+    M('b2', { story: 'Regno', to: 't1', due: '2026-12-27' }),
+    M('c1', { story: 'Regno', to: 'mq' }),
+    M('old', { story: 'Regno', status: 'done', doneAt: NOW - 9e6 }),
+    M('l1', { contact: 'casa' }), M('l2', { contact: 'studio', due: '2027-03-01' })
+  ]);
+  const b = branchStrips(s.missions, 'Regno', '2026-12-26');
+  assert.equal(b.main, 'mq');
+  assert.deepEqual(b.done, ['old'], 'senza ramo sta davanti alla main quest');
+  assert.deepEqual(b.strips.find(x => x.head === 't1'), { head: 't1', done: ['b1'], open: ['b2', 't1'] });
+  assert.ok(b.strips.some(x => x.head === 'c1'));
+  assert.equal(hotDate(s.missions.b2, '2026-12-26'), '2026-12-27');
+  assert.equal(hotDate(s.missions.l2, '2026-12-26'), null);
+  assert.deepEqual(looseHive(s.missions).map(g => g.c), ['studio', 'casa']);
 });
