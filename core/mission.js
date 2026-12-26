@@ -1,7 +1,9 @@
 // La scheda missione (docs/design.md, tavola 5 D): cosa mostrare e le azioni che non stanno in Oggi.
 import { gameDay } from './dates.js';
-import { isBlocked, isDone, unlockAt, chunkOf, unmarkRepeat } from './missions.js';
-import { linker, RULES } from './planner.js';
+import { isBlocked, isDone, isWaiting, restsToday, unlockAt, chunkOf, unmarkRepeat } from './missions.js';
+import { isLater } from './phase.js';
+import { needNow } from './next.js';
+import { linker, splitNames, RULES } from './planner.js';
 import { closeXp, estimate } from './rules.js';
 import { comboXp } from './xp.js';
 import { wanted } from './wanted.js';
@@ -31,16 +33,41 @@ export const storyOf = (missions, m, day = gameDay(Date.now())) => {
 };
 
 // Già che ci sei: le missioni legate come nelle catene del planner (regole §13), le più legate prima.
-export const linkedFor = ({ missions, places = {} }, m, day, { rules = RULES, max = 3 } = {}) => {
+// Solo quelle che si possono fare subito dopo (Pol, 26/12): non bloccate, contando come chiuse questa e quelle
+// già proposte prima nella catena; niente in attesa, rimandate o a riposo. Fare un passo verso est non sblocca l'Everest.
+// Quello che questa missione ti mette intorno (persone, session; in un impegno le sue persone): basta a coprire il bisogno di un'altra.
+// Una missione che chiede qualcuno o una session si propone solo se questa ti ci porta già (Pol, 26/12:
+// fissare la session al telefono non ti mette in studio con chi suona).
+const lowName = v => String(v).trim().toLowerCase();
+const around = m => {
+  const needs = [m.need, ...(m.steps || []).filter(s => !s.done).map(s => s.need)].filter(Boolean);
+  const ev = m.type === 'evento' ? splitNames(m.people) : [];
+  return { with: new Set([...needs.flatMap(n => n.with || []), ...ev].map(lowName)), session: needs.some(n => n.session) || (m.type === 'evento' && (m.ctx || []).includes('session')) };
+};
+const covered = (x, here) => {
+  const n = needNow(x) || {};
+  return (n.with || []).every(w => here.with.has(lowName(w))) && (!n.session || here.session) && !n.cond;
+};
+
+export const linkedFor = ({ missions, places = {} }, m, day, { rules = RULES, max = 3, nowMs = Date.now() } = {}) => {
   const { links, score } = linker({ rules, places });
-  return Object.values(missions)
-    .filter(x => x.id !== m.id && !isDone(x, day) && !x.sos && x.type !== 'evento')
-    .map(x => ({ x, l: links(m, x) }))
+  const here = around(m);
+  // "già con X" solo se questa ti mette davvero con X; altrimenti conta il legame successivo.
+  const withHere = l => { if (l.people && !here.with.has(lowName(l.people))) { const { people, ...rest } = l; return rest; } return l; };
+  const ranked = Object.values(missions)
+    .filter(x => x.id !== m.id && !isDone(x, day) && !x.sos && !x.dropped && x.type !== 'evento' && !isWaiting(x) && !restsToday(x, day) && !isLater(x, nowMs))
+    .map(x => ({ x, l: withHere(links(m, x)) }))
     .map(o => ({ ...o, kind: rules.chain.order.find(k => k in o.l) }))
     .filter(o => o.kind)
-    .sort((a, b) => score(b.l) - score(a.l) || estimate(a.x) - estimate(b.x))
-    .slice(0, max)
-    .map((o, i) => ({ id: o.x.id, link: { kind: o.kind, value: o.l[o.kind] }, xp: closeXp(o.x), combo: comboXp(i + 2) }));
+    .sort((a, b) => score(b.l) - score(a.l) || estimate(a.x) - estimate(b.x));
+  const after = { ...missions, [m.id]: { ...m, status: 'done', doneAt: nowMs } }, out = [];
+  for (const o of ranked) {
+    if (out.length >= max) break;
+    if (isBlocked(o.x, after, nowMs) || !covered(o.x, here)) continue;
+    after[o.x.id] = { ...o.x, status: 'done', doneAt: nowMs };
+    out.push(o);
+  }
+  return out.map((o, i) => ({ id: o.x.id, link: { kind: o.kind, value: o.l[o.kind] }, xp: closeXp(o.x), combo: comboXp(i + 2) }));
 };
 
 export const missionView = (state, id, nowMs, opts = {}) => {
@@ -51,7 +78,7 @@ export const missionView = (state, id, nowMs, opts = {}) => {
   const steps = m.steps || [];
   const done = isDone(m, day);
   const w = wanted(missions, flattenLog(log), day);
-  const linked = done ? [] : linkedFor(state, m, day, opts);
+  const linked = done ? [] : linkedFor(state, m, day, { nowMs, ...opts });
   const queue = game.picks?.day === day ? game.picks.ids || [] : [];
   return {
     id, day, done,

@@ -149,6 +149,7 @@ import { missionView, reopenMission, togglePick, unlockMission, blockReason } fr
 test('missionView: steps, story, linked missions, queue, timer', () => {
   const s = base();
   s.missions.a.story = 'EP'; s.missions.c.story = 'EP'; s.missions.c.createdAt = 1; s.missions.a.createdAt = 2;
+  s.missions.a.need = { with: ['Mario'] };
   s.game = { picks: { day: DAY, ids: ['a'] }, timer: { active: true, missionId: 'a', start: T0 } };
   const v = missionView(s, 'a', T0);
   assert.equal(v.current, 0);
@@ -160,6 +161,27 @@ test('missionView: steps, story, linked missions, queue, timer', () => {
   assert.ok(v.running);
   assert.deepEqual(missionView(s, 'x', T0).blocked, { kind: 'prereq', id: 'a', title: 'Mix del brano' });
   assert.deepEqual(blockReason({ prereqText: 'Arriva il pacco' }, {}, T0), { kind: 'text', text: 'Arriva il pacco' });
+});
+
+// Pol, 26/12: "Già che ci sei" proponeva la chiusura dell'EP dopo un solo pezzo, e roba da fare insieme a qualcuno
+// dopo una telefonata. Si propone solo quello che si può fare subito dopo, con chi hai già intorno.
+test('already there: only what can be done right after, with who is already around', () => {
+  const sess = { with: ['Mario'], session: true };
+  const M = (id, extra) => ({ id, title: id, contact: 'studio', type: 'secondaria', mins: 30, status: 'open', story: 'Disco', people: 'Mario', ctx: ['session'], ...extra });
+  const s = { log: {}, game: {}, places: {}, missions: {
+    boss: M('boss', { main: true, boss: true, need: sess }),
+    one: M('one', { to: 'boss', need: sess }),
+    two: M('two', { to: 'boss', need: sess }),
+    mix: M('mix', { to: 'two', need: sess }),
+    master: M('master', { to: 'mix', need: sess }),
+    luigi: M('luigi', { to: 'boss', need: { with: ['Wario'] }, people: 'Mario, Wario' }),
+    call: M('call', { to: 'two', ctx: ['tel'], need: undefined }),
+    ask: { id: 'ask', title: 'Chiedere a Mario le date', contact: 'persone', type: 'free', mins: 10, status: 'open', people: 'Mario' }
+  } };
+  const ids = id => missionView(s, id, T0).linked.map(o => o.id);
+  assert.deepEqual(ids('one'), ['master', 'call', 'ask'], 'not the boss nor two: they still wait for other branches; not Wario: he is not in the session');
+  assert.deepEqual(ids('master'), ['one', 'mix', 'call'], 'mix opens once master is done; two still waits for call');
+  assert.deepEqual(ids('call'), [], 'a phone call does not put you in the session, nor "already with Mario"');
 });
 
 test('reopen removes the last close and its combo, undo puts them back', () => {

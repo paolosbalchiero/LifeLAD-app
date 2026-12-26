@@ -1747,6 +1747,8 @@ html { scroll-padding-top: 16px; }
 .ng1 .ngh { grid-template-columns: auto minmax(0, 1fr) auto; }
 .ngt { min-width: 0; font-size: 15px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ngl, .ngbl, .ngdl, .ngbs, .ngis { list-style: none; margin: 0; padding: 0; }
+/* Una riga trascinata resta dentro la sua lista (Pol, 26/12): né lei né le caselle escono dalla scheda. */
+.ngl, .ngbl, .ngdl { overflow: clip; }
 .nwr { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; line-height: 1.25; border-top: 1px solid color-mix(in srgb, var(--o) 10%, transparent); cursor: pointer; background: var(--c); }
 .nwr > span:first-child { min-width: 0; }
 .nwr .mono { flex: none; }
