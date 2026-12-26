@@ -1188,9 +1188,12 @@ html { scroll-padding-top: 16px; }
 .dbar { position: relative; height: 30px; margin-top: 4px; }
 .dtrk { position: absolute; inset: 0; border-radius: 9px; background: var(--neutral); }
 .dnight { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 9px 0 0 9px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 22%, transparent) 0 4px, color-mix(in srgb, var(--ink) 12%, transparent) 4px 8px); }
-.dev { position: absolute; top: 3px; bottom: 3px; border-radius: 7px; background: var(--k); min-width: 8px; padding: 0; transition: transform .15s; }
-.dev.done { opacity: .35; }
-.dev.live { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--k); animation: devLive 2s ease-in-out infinite; }
+.dev { position: absolute; top: 3px; bottom: 3px; border-radius: 7px; background: var(--k); min-width: 8px; padding: 0; transition: transform .15s;
+  /* Leggero rilievo (Pol, 26/12): due impegni attaccati si distinguono senza spazio vuoto. */
+  --relief: inset 0 1px 0 rgb(255 255 255 / .18), inset 1px 0 0 rgb(255 255 255 / .1), inset -1px 0 0 rgb(0 0 0 / .2), inset 0 -1px 0 rgb(0 0 0 / .12);
+  box-shadow: var(--relief); }
+.dev.done, .dev.past { opacity: .4; }
+.dev.live { opacity: 1; filter: brightness(1.18); animation: devLive 2s ease-in-out infinite; }
 .dev.sel, .dtk.sel, .dtm.sel { outline: 2px solid var(--ink); outline-offset: 2px; }
 .dtm { position: absolute; top: 9px; bottom: 9px; border-radius: 6px; padding: 0; background: repeating-linear-gradient(90deg, var(--ink) 0 6px, color-mix(in srgb, var(--ink) 55%, transparent) 6px 12px); background-size: 24px 100%; animation: dtmRun 1.2s linear infinite; }
 .dtk { position: absolute; top: -5px; width: 10px; height: 10px; margin-left: -5px; padding: 0; border-radius: 50%; background: var(--k); border: 2px solid var(--background); }
