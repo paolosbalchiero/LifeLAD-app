@@ -44,6 +44,8 @@ export const timerXp = minutes => minutes >= 15 ? Math.floor(minutes / 15) * 5 :
 // §5
 export const START_XP = 10;
 export const RUSH_XP = 20;
+// Ramo chiuso (Pol, 26/12/2026): una missione-tappa si chiude da sola quando i suoi rami sono chiusi.
+export const BRANCH_XP = 20;
 export const RUSH_WINDOW_MIN = 45;
 
 // §6: dal livello n al n+1 servono 100 · n XP.

@@ -1,7 +1,7 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
 import { haptic, syncReminders, syncSoon, syncWidget, takeTicks, readHealth, inShell } from './native.js';
 import { nextStep } from '../core/index.js';
-import { orderStory, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine } from '../core/index.js';
+import { orderStory, storyPage, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
 import { searchBox, results, contactPage, listSheetHtml } from './missions.js';
 import { missionsHero, missionsStick, missionsPage, placeRoads, forgetRoads, playNews } from './roads.js';
@@ -37,6 +37,7 @@ import { tilesStrip, tilePanel, storyPages, loadMeteo, meteoCached, meteoFresh }
 import { storyPicks } from '../core/index.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
+import { storyPageHtml } from './storypage.js';
 import { navIcon } from './today.js';
 import { nowCard, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection, motoHtml } from './today.js';
 import { createDaySwipe } from './dayswipe.js';
@@ -1310,6 +1311,7 @@ const cardHtml = c => {
     const st = snapshot();
     return sheetHtml({ m, v: missionView(st, c.id, Date.now()), missions, places: st.places, timer: st.game.timer?.active ? st.game.timer : null, tab: sheetTab, splitUrl: claudeUrl(t('sheet.splitQ', { v: m.title, id: m.id })) });
   }
+  if (c.k === 's') { const day = gameDay(Date.now()); return storyPageHtml({ p: storyPage(missions, c.id, day, Date.now(), c.m), missions, day, all: !!c.all }); }
   if (c.k === 'k') return FAMILY[c.id] ? listSheetHtml(t(`contact.${c.id}`), contactPage(contactBoard(snapshot(), c.id, Date.now()), rowCtx(current), { showClosed, family: FAMILY[c.id], top: c.id === 'persone' ? personeTop() : '' })) : null;
   if (c.k === 'x') return listSheetHtml(t(`ctx.${c.id}`), `<h2 class="stitle">${esc(t(`ctx.${c.id}`))}</h2><section class="blk">${results(findMissions(snapshot(), Date.now(), { q: '', ctx: c.id }), rowCtx(current), { limit: 999, asked: true })}</section>`);
   if (c.k === 'c') {
@@ -1327,6 +1329,7 @@ const cardHtml = c => {
 // Il nome sulla freccia: la scheda a cui si torna.
 const cardName = c => {
   if (c.k === 'm') { const m = store.all('missions')[c.id]; return m?.short || m?.title || ''; }
+  if (c.k === 's') return c.id;
   if (c.k === 'u') return peopleIndex(store.all('network'), store.all('missions')).people.get(c.id)?.name || '';
   if (c.k === 'k' || c.k === 'x') return t(`${c.k === 'k' ? 'contact' : 'ctx'}.${c.id}`);
   if (c.k === 'c') return t('map.discovery');
@@ -1384,6 +1387,8 @@ const backCard = (fromHistory = false) => {
   slideCard(-1);
   if (fromHistory) guard();
 };
+// La pagina della storyline ad albero (26/12): una scheda del sentiero, sopra la missione da cui si arriva.
+const openStoryPage = (name, from) => { if (name) openCard({ k: 's', id: name, m: from || null }, sheetFrom); };
 const openSheet = (id, view = 'steps') => { if (store?.all('missions')[id]) openCard({ k: 'm', id, view }, sheetFrom); };
 
 // Scheda che cresce dalla riga toccata e ci torna chiudendo (grill-me del 24/12): ritaglio animato (clip-path), niente ridisegni.
@@ -2102,11 +2107,12 @@ root.addEventListener('click', e => {
   else if (act === 'undo') doUndo();
   else if (act === 'moreDay') { dayOpen = true; paint(); }
   else if (act === 'open') { if (!openId) sheetFrom = srcOf(el); openSheet(el.dataset.id); }
-  else if (act === 'openStory') { if (!openId) sheetFrom = srcOf(el); openSheet(el.dataset.id, 'story'); }
-  else if (act === 'storyName') { const id = storyMission(el.dataset.s); if (id) { if (!openId) sheetFrom = srcOf(el); openSheet(id, 'story'); } }
+  else if (act === 'openStory') { const m = store.all('missions')[el.dataset.id]; if (m?.story) { if (!trails[tab].length) sheetFrom = srcOf(el); openStoryPage(m.story, m.id); } }
+  else if (act === 'storyName') { if (!trails[tab].length) sheetFrom = srcOf(el); openStoryPage(el.dataset.s, storyMission(el.dataset.s)); }
+  else if (act === 'storyFold') { const c = topCard(); if (c) { c.all = !c.all; paintSheet(); } }
   else if (act === 'ctxList') openCtx(el.dataset.k);
   else if (act === 'placeMap') showOnMap(el.dataset.id);
-  else if (act === 'storyToggle') { topCard().view = sheetTab === 'story' && !el.closest('.kv') ? 'steps' : 'story'; paintSheet(); if (el.closest('.kv')) document.querySelector('#sheetSlot .msheet')?.scrollTo({ top: 0, behavior: motionOk() ? 'smooth' : 'auto' }); }
+  else if (act === 'storyToggle') { const m = store.all('missions')[openId]; if (m?.story) openStoryPage(m.story, m.id); }
   else if (act === 'nav') goTab(el.dataset.tab);
   else if (act === 'day') pickDay(el.dataset.day);
   else if (act === 'showLog') { showLog = !showLog; paint(); }
@@ -2128,7 +2134,7 @@ root.addEventListener('click', e => {
   else if (act === 'plusOpen' && !el.dataset.day && !el.dataset.c && !el.dataset.story) { plusPick = true; paintPick(); }
   else if (act === 'pickShut') { plusPick = false; setTimeout(paintPick); }
   else if (act === 'plusQuick') { plusPick = false; paintPick(); openPlus({}); }
-  else if (act === 'plusOpen') openPlus({ contact: el.dataset.c || null, day: el.dataset.day || null, story: el.dataset.story || '' }, el.dataset.label || '');
+  else if (act === 'plusOpen') openPlus({ contact: el.dataset.c || null, day: el.dataset.day || null, story: el.dataset.story || '', to: el.dataset.to || '' }, el.dataset.label || '');
   else if (act === 'plusShut') closePlus();
   else if (act === 'edit') openEdit(el.dataset.id || openId, el.dataset.row);
   else if (plus && act === 'plusEdit') { plus.view = 'edit'; plus.which = false; plus.swap = true; const row = el.dataset.row || null; plus.open = null; paintPlus(); if (row) requestAnimationFrame(() => toggleRow('.prow', row, 'open')); }

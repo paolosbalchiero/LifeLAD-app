@@ -12,6 +12,7 @@ import { offTrack } from './ontrack.js';
 import { storyPickOf } from './follow.js';
 import { rankNext, pickThen, reachable, mustDo, LEVEL } from './next.js';
 import { isLater } from './phase.js';
+import { openKids, tappaCloses } from './tree.js';
 
 const MIN = 60000;
 export const THEN_N = 3;
@@ -248,7 +249,7 @@ export const closeMission = (state, id, nowMs, { rand, rules = RULES, force = fa
   const m = missions[id];
   const day = gameDay(nowMs);
   if (!m || isDone(m, day)) return null;
-  if (isBlocked(m, missions, nowMs) && !anyway && !(force && missions[m.prereqId] && missions[m.prereqId].status !== 'done')) return null;
+  if (isBlocked(m, missions, nowMs) && !anyway && !(force && ((missions[m.prereqId] && missions[m.prereqId].status !== 'done') || openKids(missions, id).length))) return null;
   const writes = [], added = [], prevMissions = { [id]: strip(m) };
   const tm = state.game?.timer;
   let prevTimer;
@@ -299,6 +300,12 @@ export const closeMission = (state, id, nowMs, { rand, rules = RULES, force = fa
         writes.push({ coll: 'missions', id: x.id, data: { ...base, status: 'open', doneAt: null }, message: `Riaperta: ${x.title}` });
       }
     }
+  }
+  // Ramo finito: le tappe sopra si chiudono da sole (solo alla chiusura vera, non per le ripetibili).
+  if (!m.repeat && !m.again) {
+    const tc = tappaCloses(missions, [id], nowMs, ms => newId('e', ms, rand));
+    writes.push(...tc.writes); added.push(...tc.added); Object.assign(prevMissions, tc.prev);
+    bonus += tc.added.reduce((s, e) => s + e.xp, 0);
   }
   writes.push({ ...appendLog(state, day, added), message: `Chiusa: ${m.title} +${xp + bonus} XP` });
   return result({ writes, added, day, prevMissions, prevTimer, summary: { kind: 'close', xp: xp + bonus + (added[0].kind === 'time' ? added[0].xp : 0), close: xp, combo: pos >= 2 ? pos : 0, contact: missionContact(m) } });

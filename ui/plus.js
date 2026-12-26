@@ -1,5 +1,5 @@
 // Il + e Modifica (tavola 10: anteprima A, la matita apre le righe B; scelta di Pol il 22/12). Solo disegno.
-import { FAMILY, LAD_CONTACTS, LAD_TO_OLD, OLD_TO_LAD, missionContact, estimate, closeXp, calendarDay, minuteOfDay, isWaitStep } from '../core/index.js';
+import { FAMILY, LAD_CONTACTS, LAD_TO_OLD, OLD_TO_LAD, missionContact, estimate, closeXp, calendarDay, minuteOfDay, isWaitStep, below, orderStory } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { esc, dm } from './today.js';
@@ -143,6 +143,14 @@ export const editHtml = (p, { missions, today, stories, xp, places = {} }) => {
     seg('weight', [[1, t('plus.w1')], [2, t('plus.w2')], [3, t('plus.w3')]], d.weight), p.open === 'weight'));
   if (isNew && d.kind !== 'time') {
     rows.push(rowHtml('story', t('plus.r.story'), esc(d.story || '—'), `<input class="pinp" type="text" list="plusStories" data-f="story" value="${esc(d.story)}" autocomplete="off"><datalist id="plusStories">${stories.map(s => `<option value="${esc(s)}">`).join('')}</datalist>`, p.open === 'story'));
+    // Porta a (albero, 26/12): una missione aperta della stessa storyline, non sé stessa né un suo ramo.
+    if (d.story) {
+      const no = d.missionId ? below(missions, d.missionId) : new Set();
+      const opts = orderStory(Object.values(missions).filter(x => x.story === d.story && x.status !== 'done' && x.id !== d.missionId && !no.has(x.id)), today);
+      const to = missions[d.to];
+      rows.push(rowHtml('to', t('st.leadsTo'), esc(to ? to.short || to.title : '—'),
+        `<div class="pquick">${[['', t('st.none')], ...opts.map(x => [x.id, x.short || x.title])].map(([v, l]) => `<button class="${(d.to || '') === v ? 'on' : ''}" data-act="plusSet" data-f="to" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>`, p.open === 'to'));
+    }
     rows.push(rowHtml('people', t('plus.r.people'), esc(d.people || '—'), `<input class="pinp" type="text" data-f="people" value="${esc(d.people)}" autocomplete="off">`, p.open === 'people'));
     const at = places[d.placeId];
     rows.push(rowHtml('place', t('plus.r.place'), esc(at ? (at.branch ? `${at.name} · ${at.branch}` : at.name) : '—'),

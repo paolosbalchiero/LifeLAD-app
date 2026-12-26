@@ -3,6 +3,7 @@
 import { calendarDay, gameDay } from './dates.js';
 import { closeXp, missionContact } from './rules.js';
 import { newId } from './today.js';
+import { tappaCloses, openKids } from './tree.js';
 
 const strip = ({ id, ...data }) => data;
 const dateOf = m => (m.when || '').slice(0, 10) || m.due || '';
@@ -18,6 +19,7 @@ export const supersededBy = (missions, by, atMs) => {
   const out = [];
   const p = by.prereqId && missions[by.prereqId];
   if (live(p) && !keptAfter(p, atMs)) out.push({ id: p.id, by: by.id, why: 'prereq' });
+  for (const k of openKids(missions, by.id)) if (live(k) && !keptAfter(k, atMs) && !out.some(o => o.id === k.id)) out.push({ id: k.id, by: by.id, why: 'prereq' });
   if (by.story) {
     for (const x of Object.values(missions)) {
       if (x.id === by.id || x.story !== by.story || !live(x) || out.some(o => o.id === x.id) || keptAfter(x, atMs)) continue;
@@ -74,13 +76,17 @@ export const absorbMission = (state, id, byId, nowMs, rand) => {
 };
 
 // Non serviva: si archivia senza XP (resta nella storyline, barrata e segnata).
-export const dropMission = (state, id, nowMs) => {
+export const dropMission = (state, id, nowMs, rand = Math.random) => {
   const m = state.missions[id];
   if (!live(m)) return null;
+  const tc = tappaCloses(state.missions, [id], nowMs, ms => newId('e', ms, rand));
+  const day = gameDay(nowMs);
+  const doc = state.log?.[day];
+  const log = tc.added.length ? { coll: 'log', id: day, data: { ...(doc ? strip(doc) : {}), entries: [...(doc?.entries || []), ...tc.added] } } : null;
   return {
-    writes: [{ coll: 'missions', id, data: { ...strip(m), status: 'done', doneAt: nowMs, dropped: true }, message: `Non serviva: ${m.title}` }],
-    summary: { kind: 'drop' },
-    undo: { missions: { [id]: strip(m) } }
+    writes: [{ coll: 'missions', id, data: { ...strip(m), status: 'done', doneAt: nowMs, dropped: true }, message: `Non serviva: ${m.title}` }, ...tc.writes, ...(log ? [{ ...log, message: tc.writes[0].message }] : [])],
+    summary: { kind: 'drop', xp: tc.added.reduce((s, e) => s + e.xp, 0) },
+    undo: { missions: { [id]: strip(m), ...tc.prev }, ...(log ? { day, ids: tc.added.map(e => e.id) } : {}) }
   };
 };
 

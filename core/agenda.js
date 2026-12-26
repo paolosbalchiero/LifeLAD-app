@@ -84,7 +84,7 @@ export const agendaBoard = (state, nowMs, { month = 0 } = {}) => {
       ready: (m.steps || []).map((s, i) => ({ i, t: s.t, min: Number(s.min) || 0, done: !!s.done })).filter(s => !s.done),
       // Da chiudere prima: il prerequisito aperto e le missioni aperte della sua storyline.
       before: Object.values(state.missions)
-        .filter(x => x.id !== m.id && x.type !== 'evento' && live(x) && (x.id === m.prereqId || (m.story && x.story === m.story)))
+        .filter(x => x.id !== m.id && x.type !== 'evento' && live(x) && (x.id === m.prereqId || x.to === m.id || (m.story && x.story === m.story)))
         .sort((a, b) => (a.due || '9').localeCompare(b.due || '9') || (a.createdAt || 0) - (b.createdAt || 0))
         .map(x => x.id),
       links: [...(m.links || []), ...(m.link ? [{ u: m.link }] : [])].map(l => l.u).filter(u => /^https?:\/\//.test(u || ''))

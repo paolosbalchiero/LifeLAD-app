@@ -3,6 +3,7 @@
 import { gameDay } from './dates.js';
 import { closeMission, toggleStep, startTimer, newId } from './today.js';
 import { closeXp, timerXp, OLD_TO_LAD } from './rules.js';
+import { below } from './tree.js';
 
 export const LAD_TO_OLD = Object.fromEntries(Object.entries(OLD_TO_LAD).map(([o, n]) => [n, o]));
 const WEIGHT_TYPE = { 1: 'free', 2: 'secondaria', 3: 'storia' };
@@ -12,7 +13,7 @@ const strip = ({ id, ...data }) => data;
 // La bozza vuota, con il contesto dell'ingresso (contatto, giorno, storyline).
 export const emptyDraft = (ctx = {}) => ({
   kind: 'new', missionId: null, step: -1, title: '', contact: ctx.contact || null, at: null, mins: null,
-  day: ctx.day || null, time: null, event: false, weight: 2, story: ctx.story || '', people: '', placeId: '', links: [], notes: '', closeToo: false
+  day: ctx.day || null, time: null, event: false, weight: 2, story: ctx.story || '', to: ctx.to || '', people: '', placeId: '', links: [], notes: '', closeToo: false
 });
 
 // Dalla lettura della frase alla bozza.
@@ -45,7 +46,7 @@ export const draftFromMission = m => ({
   mins: Number(m.mins) || null, event: m.type === 'evento',
   day: m.type === 'evento' ? (m.when || '').slice(0, 10) || null : m.due || null,
   time: m.type === 'evento' ? (m.when || '').slice(11, 16) || null : null,
-  weight: m.weight || TYPE_WEIGHT[m.type] || 2, story: m.story || '', people: m.people || '', placeId: m.placeId || '',
+  weight: m.weight || TYPE_WEIGHT[m.type] || 2, story: m.story || '', to: m.to || '', people: m.people || '', placeId: m.placeId || '',
   links: (m.links || []).filter(l => l?.u), notes: m.notes || '', steps: (m.steps || []).map(s => ({ ...s }))
 });
 
@@ -55,7 +56,8 @@ const newMissionDoc = (d, nowMs) => ({
   steps: [], notes: d.notes || '', links: d.links || [],
   due: !d.event && d.day ? d.day : '', when: d.event && d.day ? `${d.day}T${d.time || '09:00'}` : '',
   status: 'open', repeat: '', prereqId: '', prereqText: '', boss: false, meta: false, createdAt: nowMs,
-  ...(d.placeId ? { placeId: d.placeId } : {})
+  ...(d.placeId ? { placeId: d.placeId } : {}),
+  ...(d.to && d.story ? { to: d.to } : {})
 });
 
 // XP che la bozza darebbe (per l'anteprima).
@@ -158,6 +160,10 @@ export const updateMission = (state, id, d) => {
   if (m.plan && (data.due || '') !== (m.due || '')) Object.assign(data, { plan: '', planAt: '' });
   if ((d.placeId ?? m.placeId ?? '') !== (m.placeId || '')) data.placeId = d.placeId;
   if ('weight' in m) data.weight = d.event ? 'E' : d.weight;
+  // Porta a (albero, 26/12): solo una missione della stessa storyline, mai sé stessa né uno dei suoi rami.
+  const to = d.to ?? m.to ?? '';
+  const ok = to && state.missions[to] && to !== id && state.missions[to].story === data.story && !below(state.missions, id).has(to);
+  if (ok) data.to = to; else delete data.to;
   return { writes: [{ coll: 'missions', id, data, message: `Modificata: ${data.title}` }], undo: { day: null, ids: [], missions: { [id]: strip(m) } }, summary: { kind: 'edit', title: data.title } };
 };
 

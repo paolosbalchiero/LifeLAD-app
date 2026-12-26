@@ -4,6 +4,7 @@ import { linker, RULES } from './planner.js';
 import { comboXp } from './xp.js';
 import { URGENT_MAX, needNow } from './next.js';
 import { FAMILY, missionContact, estimate, closeXp } from './rules.js';
+import { openKids } from './tree.js';
 
 // Il filo: sbloccata da quella appena chiusa, stessa persona, posto, contesto o storyline (come il planner), o stessa famiglia.
 // Prima la sbloccata, poi i legami veri (persona, posto, storyline, famiglia) e solo in mancanza lo stesso contesto ("al
@@ -19,7 +20,7 @@ export const threadNext = (state, closedId, nowMs, { skip = [], rules = RULES } 
   const fam = m => FAMILY[missionContact(m)];
   const best = ranked.map((r, i) => ({ r, i, m: state.missions[r.id] }))
     .filter(({ r, m }) => !r.solo && m.id !== closedId && !skip.includes(m.id) && estimate(m) <= room && (!inside || needNow(m)?.session || needNow(m)?.with))
-    .map(x => { const l = links(from, x.m), kin = fam(x.m) === fam(from); return { ...x, freed: x.m.prereqId === closedId, real: kin || 'people' in l || 'place' in l || 'story' in l, s: score(l) + (kin ? 2 : 0) }; })
+    .map(x => { const l = links(from, x.m), kin = fam(x.m) === fam(from); return { ...x, freed: x.m.prereqId === closedId || (x.m.id === from.to && !openKids(state.missions, x.m.id).some(k => k.id !== closedId)), real: kin || 'people' in l || 'place' in l || 'story' in l, s: score(l) + (kin ? 2 : 0) }; })
     .filter(x => x.freed || x.s > 0)
     .sort((a, b) => b.freed - a.freed || b.real - a.real || (b.r.level <= URGENT_MAX) - (a.r.level <= URGENT_MAX) || b.s - a.s || a.i - b.i)[0];
   if (!best) return null;

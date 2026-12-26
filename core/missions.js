@@ -1,4 +1,5 @@
 import { gameDay, weekStart } from './dates.js';
+import { openKids } from './tree.js';
 
 export const DURATION = { free: 15, secondaria: 45, storia: 60, evento: 60 };
 export const WAIT_RX = /^(attendere|aspettare|aspetta|attendi)\b|in attesa|risposta d/i;
@@ -44,6 +45,8 @@ export const unlockAt = (m, missions) => {
 export const isBlocked = (m, missions, nowMs) => {
   const p = m.prereqId && missions[m.prereqId];
   if (p && p.status !== 'done') return true;
+  // Albero (26/12): aspetta i rami aperti; una tappa non ha lavoro suo e si chiude da sola.
+  if (m.tappa || openKids(missions, m.id).length) return true;
   if (unlockAt(m, missions) > nowMs) return true;
   return !!(m.prereqText && !m.unlocked);
 };

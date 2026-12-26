@@ -1,6 +1,6 @@
 // Scheda missione (docs/design.md, tavola 5, alternativa D). Solo disegno: le azioni le fa app.js.
 import { personChips } from './people.js';
-import { gameDay, FAMILY, missionContact, estimate, closeXp, isWaitStep, mapsSearch } from '../core/index.js';
+import { gameDay, FAMILY, missionContact, estimate, closeXp, isWaitStep, mapsSearch, pathUp } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { hoursBadge, tagTo, esc, dm, HEX, tag, whenLabel, metaLine, linkWhy } from './today.js';
@@ -13,6 +13,7 @@ const blockLine = (b, day) => {
   if (!b) return '';
   const text = b.kind === 'prereq' ? t('sheet.blockedPrereq', { v: b.title })
     : b.kind === 'time' ? t('sheet.blockedTime', { v: hm(b.at) })
+    : b.kind === 'tappa' ? t('st.tappa')
     : t('sheet.blockedText', { v: b.text });
   return `<div class="lockline">${glyph.lock}<span>${esc(text)}</span>${b.kind === 'text' ? `<button class="unl" data-act="unlock">${t('sheet.unlock')}</button>` : b.kind === 'prereq' ? `<button class="unl" data-act="open" data-id="${esc(b.id)}">${t('sheet.open')}</button>` : ''}</div>`;
 };
@@ -49,15 +50,6 @@ const stepsList = (m, v) => {
   }).join('')}</ol>`;
 };
 
-const storyList = (missions, m, v) => `<div class="sech"><h3>${esc(v.story.name)}</h3><span class="mono muted">${t('sheet.ofN', { a: v.story.done, b: v.story.list.length })}</span></div>
-  <button class="more addin" data-act="plusOpen" data-story="${esc(v.story.name)}" data-c="${esc(m.contact)}" data-label="${esc(t('plus.ctxStory', { v: v.story.name }))}">${glyph.plus}<span>${esc(t('plus.newIn', { v: v.story.name }))}</span></button>
-  <ol class="story">${v.story.list.map(id => {
-    const x = missions[id];
-    const me = id === m.id;
-    const side = me ? `<span class="mono">${t('sheet.thisOne')}</span>` : x.dropped ? `<span class="mono muted">${t('sheet.dropped')}</span>` : x.status === 'done' && x.doneAt ? `<span class="mono muted">${dm(gameDay(x.doneAt))}</span>` : x.when || x.due ? `<span class="mono muted">${dm(x.when || x.due)}</span>` : '<span></span>';
-    return `<li class="${x.status === 'done' ? 'd' : me ? 'me' : ''} fam-${FAMILY[missionContact(x)]}"${me ? '' : ` data-act="open" data-id="${esc(id)}"`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg><span>${esc(x.title)}</span>${side}</li>`;
-  }).join('')}</ol>`;
-
 const notesBlock = m => {
   const links = [...(m.links || []), ...(m.link ? [{ t: m.link, u: m.link }] : [])].filter(l => /^https?:\/\//.test(l.u || ''));
   if (!links.length && !m.notes) return '';
@@ -93,8 +85,21 @@ const linkedBlock = (missions, v) => !v.linked.length ? '' : `<section class="bl
 
 // Scheda rifatta (grill-me del 24/12, docs/design.md): tutta colorata della famiglia, a tutto schermo;
 // testata → esagoni della storyline → fila di azioni → passi → note e contesto; Inizia e Fatta fissi in fondo.
+// Albero (26/12): la strada fino alla main quest, "questa › a cosa porta › … › main quest"; tocco: l'albero.
+const roadStrip = (missions, m, v) => {
+  const up = pathUp(missions, m.id).filter(id => missions[id].story === m.story);
+  if (up.length < 2) return '';
+  const nm = x => esc(x.short || x.title);
+  const last = missions[up.at(-1)];
+  return `<button class="mstory mroad" data-act="storyToggle" aria-label="${esc(t('sheet.storyOpen'))}">
+    <span class="msn">${esc(v.story.name)}</span>
+    <span class="mrw">${up.slice(1).map((id, i, a) => `<span class="mrs${i === a.length - 1 ? ' mrm' : ''}">${i === a.length - 1 && last.main ? icon('boss', 'ic') : ''}${nm(missions[id])}</span>`).join(`<i>›</i>`)}</span>
+    ${glyph.chev}</button>`;
+};
 const storyStrip = (missions, m, v, open) => {
   if (!v.story.name) return '';
+  const road = roadStrip(missions, m, v);
+  if (road) return road;
   const list = v.story.list, me = list.indexOf(m.id), MAX = 10;
   const from = list.length <= MAX ? 0 : Math.max(0, Math.min(list.length - MAX, me - 4));
   const part = list.slice(from, from + MAX);
@@ -129,7 +134,6 @@ const stepsBlock = (m, v, splitUrl) => {
 export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl }) => {
   const c = missionContact(m);
   const fam = FAMILY[c];
-  const storyOpen = tab === 'story' && v.story.name;
   return `<div class="veil msheet-veil mxv" data-act="shut"><div class="msheet msx fam-${fam}" role="dialog" aria-modal="true" aria-label="${esc(m.title)}" data-act="noop">
     <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="shut" aria-label="${t('close')}">${glyph.close}</button></div>
     <header class="mxhead">
@@ -138,8 +142,7 @@ export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl }) => {
       ${metaLine(m)}
       ${blockLine(v.blocked, v.day)}
     </header>
-    ${storyStrip(missions, m, v, !!storyOpen)}
-    ${storyOpen ? `<section class="blk mstl">${storyList(missions, m, v)}</section>` : ''}
+    ${storyStrip(missions, m, v, false)}
     ${actionRow(m, v)}
     ${v.done ? '' : hoursBadge(m)}
     ${stepsBlock(m, v, splitUrl)}

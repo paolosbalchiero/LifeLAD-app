@@ -136,7 +136,7 @@ export const rankNext = ({ missions, day, calDay = day, nowMs, nowMin, offIds = 
     if (ev.type !== 'evento' || !ev.when || ev.when.slice(0, 10) !== calDay || isDone(ev, day) || eventStart(ev) <= nowMin) continue;
     for (const m of Object.values(missions)) {
       if (m.id === ev.id || m.type === 'evento') continue;
-      if (m.id === ev.prereqId || (ev.story && m.story === ev.story && m.due && m.due <= day)) {
+      if (m.id === ev.prereqId || m.to === ev.id || (ev.story && m.story === ev.story && m.due && m.due <= day)) {
         if (!before.has(m.id) || eventStart(ev) < eventStart(missions[before.get(m.id)])) before.set(m.id, ev.id);
       }
     }

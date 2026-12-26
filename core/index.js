@@ -38,5 +38,6 @@ export * from './workouts.js';
 export * from './trend.js';
 export * from './follow.js';
 export * from './roads.js';
+export * from './tree.js';
 export * from './reminders.js';
 export * from './widget.js';

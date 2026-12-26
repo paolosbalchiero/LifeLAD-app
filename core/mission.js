@@ -7,6 +7,7 @@ import { comboXp } from './xp.js';
 import { wanted } from './wanted.js';
 import { flattenLog } from './progress.js';
 import { orderStory } from './story.js';
+import { openKids } from './tree.js';
 
 const strip = ({ id, ...data }) => data;
 
@@ -14,6 +15,9 @@ const strip = ({ id, ...data }) => data;
 export const blockReason = (m, missions, nowMs) => {
   const p = m.prereqId && missions[m.prereqId];
   if (p && p.status !== 'done') return { kind: 'prereq', id: p.id, title: p.title };
+  const k = openKids(missions, m.id)[0];
+  if (k) return { kind: 'prereq', id: k.id, title: k.short || k.title };
+  if (m.tappa) return { kind: 'tappa' };
   const at = unlockAt(m, missions);
   if (at > nowMs) return { kind: 'time', at };
   if (m.prereqText && !m.unlocked) return { kind: 'text', text: m.prereqText };
@@ -59,7 +63,7 @@ export const missionView = (state, id, nowMs, opts = {}) => {
     story: storyOf(missions, m, day),
     linked,
     comboMax: linked.length ? closeXp(m) + linked.slice(0, 2).reduce((s, o) => s + o.xp + o.combo, 0) : 0,
-    unlocks: Object.values(missions).filter(x => x.prereqId === id && x.status !== 'done').map(x => x.id),
+    unlocks: [...Object.values(missions).filter(x => x.prereqId === id && x.status !== 'done').map(x => x.id), ...(m.to && missions[m.to] && missions[m.to].status !== 'done' ? [m.to] : [])],
     inQueue: queue.includes(id),
     running: !!(game.timer?.active && game.timer.missionId === id)
   };

@@ -32,9 +32,12 @@ const panel = (s, { missions, picks }) => {
   const [a, ...rest] = s.moves.map(id => missions[id]), lock = missions[s.locked[0]];
   // Adesso niente si può fare: la prossima si vede lo stesso, senza Inizia.
   const small = a ? rest : [missions[s.next]].filter(m => m && m !== lock);
+  // Albero (26/12): la main quest della storyline, con la sua data.
+  const mq = s.ids.map(id => missions[id]).find(m => m?.main && m.status !== 'done');
   return `<div class="rpan" data-act="noop">
     ${a ? `<div class="rbig"><button class="rgo" data-act="start" data-id="${esc(a.id)}" aria-label="${esc(t('startThis', { v: a.title }))}">${glyph.play}</button><button class="rbt" data-act="open" data-id="${esc(a.id)}"><b>${short(a)}</b>${min(a)}</button>${addBtn(a, picks, 'radd')}</div>` : ''}
     ${small.length ? `<div class="rsm">${small.map(m => `<button data-act="open" data-id="${esc(m.id)}"><b>${short(m)}</b>${min(m)}</button>`).join('')}</div>` : ''}
+    ${mq ? `<button class="rmq" data-act="openStory" data-id="${esc(mq.id)}">${icon('boss', 'ic')}<b>${short(mq)}</b>${mq.aim || mq.due || mq.when ? `<span class="mono">${dm(mq.aim || mq.due || mq.when)}</span>` : ''}</button>` : ''}
     <div class="rft">${lock ? `<button class="rlk mono" data-act="open" data-id="${esc(lock.id)}">${glyph.lock}<span>${short(lock)}</span></button>` : '<span class="rlk"></span>'}${followBtn(s.name, s.followed)}<button class="rcnt mono" data-act="openStory" data-id="${esc(s.next || s.ids[0])}" aria-label="${esc(`${s.name}: ${s.done}/${s.total}`)}">${s.done}/${s.total}${glyph.chev}</button></div>
   </div>`;
 };
