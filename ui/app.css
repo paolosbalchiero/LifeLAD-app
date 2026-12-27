@@ -1189,8 +1189,7 @@ html { scroll-padding-top: 16px; }
 .dtrk { position: absolute; inset: 0; border-radius: 9px; background: var(--neutral); }
 .dnight { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 9px 0 0 9px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 22%, transparent) 0 4px, color-mix(in srgb, var(--ink) 12%, transparent) 4px 8px); }
 .dev { position: absolute; top: 3px; bottom: 3px; border-radius: 7px; background: var(--k); min-width: 8px; padding: 0; transition: transform .15s;
-  /* Leggero rilievo (Pol, 26/12): due impegni attaccati si distinguono senza spazio vuoto. */
-  --relief: inset 0 1px 0 rgb(255 255 255 / .18), inset 1px 0 0 rgb(255 255 255 / .1), inset -1px 0 0 rgb(0 0 0 / .2), inset 0 -1px 0 rgb(0 0 0 / .12);
+  /* Leggero rilievo (Pol, 26/12): due impegni attaccati si distinguono senza spazio vuoto. --relief è in fondo al file. */
   box-shadow: var(--relief); }
 .dev.done, .dev.past { opacity: .4; }
 .dev.live { opacity: 1; filter: brightness(1.18); animation: devLive 2s ease-in-out infinite; }
@@ -1888,3 +1887,10 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 .agmenu button { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .agmenu .gl { width: 20px; height: 20px; }
 .aggrid[hidden] { display: none; }
+
+/* Rilievo leggero su tutte le tessere (Pol, 27/12/2026): come le barre degli impegni nella linea del giorno
+   e le etichette del Calendario di iOS. Luce sopra e a sinistra, ombra sotto e a destra, appena accennate.
+   :where() non pesa: gli stati che hanno già un loro box-shadow (scelto, acceso, in pausa) restano come sono. */
+:root { --relief: inset 0 1px 0 rgb(255 255 255 / .5), inset 1px 0 0 rgb(255 255 255 / .22), inset -1px 0 0 rgb(0 0 0 / .07), inset 0 -1px 0 rgb(0 0 0 / .1), 0 1px 2px rgb(0 0 0 / .06); }
+@media (prefers-color-scheme: dark) { :root { --relief: inset 0 1px 0 rgb(255 255 255 / .14), inset 1px 0 0 rgb(255 255 255 / .06), inset -1px 0 0 rgb(0 0 0 / .22), inset 0 -1px 0 rgb(0 0 0 / .3), 0 1px 2px rgb(0 0 0 / .3); } }
+:where(.bigcard, .now, .tile, .tile3, .tpanel, .lcard, .ncard, .ask, .hc, .brief, .brc, .ng, .lvc, .spnow, .ptile, .pgr, .pgp, .tro, .trbig, .trt, .mseason, .dte, .dday2, .moreday, .mv, .pex, .rbadge, .chip, .pill, .pill2, .play, .lens, .more, .agtoday, .agplus, .settle .strow, .pquick button, .epick button, .offb button, .agmenu button, .seg button.on, .pseg button.on, .tabs button.on) { box-shadow: var(--relief); }
