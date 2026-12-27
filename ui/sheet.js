@@ -4,7 +4,7 @@ import { gameDay, FAMILY, missionContact, estimate, closeXp, isWaitStep, mission
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { hoursBadge, tagTo, esc, dm, HEX, tag, whenLabel, metaLine, linkWhy } from './today.js';
-import { timerClock } from './today.js';
+import { timerClock, sinceBtn } from './today.js';
 
 const linkify = text => esc(text).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https?:\/\//, '').slice(0, 40)}</a>`);
 const hm = ms => new Date(ms).toLocaleTimeString(lang() === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
@@ -36,7 +36,7 @@ const buttons = (m, v, timer) => {
   if (v.blocked) return '';
   return `<div class="btns">${v.running
     ? `<button class="go" data-act="stop"><span class="mono clk" id="sheetClock">${timerClock(timer)}</span><span>${t('stop')}</span></button>`
-    : `<button class="go" data-act="start" data-id="${esc(m.id)}">${glyph.play}<span>${t('start')}</span></button>`}
+    : `<button class="go" data-act="start" data-id="${esc(m.id)}">${glyph.play}<span>${t('start')}</span></button>`}${sinceBtn(m, timer)}
     <button class="done" data-act="close" data-id="${esc(m.id)}">${glyph.check}<span>${t('done')}</span></button></div>`;
 };
 

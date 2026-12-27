@@ -204,17 +204,31 @@ export const stopTimer = (state, nowMs, rand) => {
   return result({ writes, added, day, prevTimer: strip(tm), summary: { kind: 'time', mins: te.mins, xp: te.entry?.xp ?? 0 } });
 };
 
-export const startTimer = (state, id, nowMs, rand) => {
+// Quando è cominciato un impegno già in corso (Pol, 27/12): l'appuntamento di oggi non ancora chiuso, anche se va oltre la
+// fine prevista, o un lavoro con l'ora messa da Pol finché dura. null se non è cominciato o il timer parte già da lì.
+export const begunAt = (m, nowMs, timer = null) => {
+  const day = gameDay(nowMs);
+  if (!m || m.dropped || isDone(m, day)) return null;
+  const now = minuteOfDay(nowMs) + (calendarDay(nowMs) > day ? 1440 : 0), plan = /^(\d{2}):(\d{2})$/.exec(m.plan === day ? m.planAt || '' : '');
+  let s = startOnLine(m, day);
+  if (s == null && m.type !== 'evento' && plan) { s = Number(plan[1]) * 60 + Number(plan[2]); if (s < 300) s += 1440; if (now >= s + estimate(m)) return null; }
+  if (s == null || now <= s) return null;
+  const ms = Math.floor(nowMs / MIN) * MIN - (now - s) * MIN;
+  return timer?.active && timer.missionId === m.id && timer.start <= ms + MIN ? null : ms;
+};
+
+// `from`: il timer parte da prima (l'inizio dell'impegno). Un altro timer acceso si ferma lì, se era partito prima.
+export const startTimer = (state, id, nowMs, rand, from = nowMs) => {
   const m = state.missions[id];
   const tm = state.game?.timer;
-  if (!m || (tm?.active && tm.missionId === id)) return null;
+  if (!m || (tm?.active && tm.missionId === id && from >= tm.start)) return null;
   const day = gameDay(nowMs);
   const writes = [], added = [];
-  if (tm?.active) {
-    const te = timeEntry(state, nowMs, rand);
+  if (tm?.active && tm.missionId !== id) {
+    const te = timeEntry(state, tm.start < from ? from : nowMs, rand);
     if (te.entry) added.push(te.entry);
   }
-  writes.push({ coll: 'game', id: 'timer', data: { active: true, contact: m.contact, missionId: id, meta: !!m.meta, start: nowMs }, message: `Timer: ${m.title}` });
+  writes.push({ coll: 'game', id: 'timer', data: { active: true, contact: m.contact, missionId: id, meta: !!m.meta, start: from }, message: `Timer: ${m.title}` });
   if (added.length) writes.push({ ...appendLog(state, day, added), message: `Tempo: ${added[0].label}` });
   return result({ writes, added, day, prevTimer: tm ? strip(tm) : { active: false }, summary: { kind: 'start' } });
 };
@@ -283,7 +297,11 @@ export const closeMission = (state, id, nowMs, { rand, rules = RULES, force = fa
     added.push({ id: newId('e', nowMs + 3, rand), t: nowMs + 3, kind: 'bonus', tag: 'rush', missionId: id, contact: m.contact, xp: RUSH_XP, label: `Al volo: ${m.title}` });
     bonus += RUSH_XP;
   }
-  const next = m.repeat ? markRepeat(strip(m), nowMs) : m.again ? { ...strip(m), lastRun: nowMs } : { ...strip(m), status: 'done', doneAt: nowMs };
+  // Appuntamento seguito col timer dall'inizio: la durata vera prende il posto di quella prevista (gli XP restano della stima).
+  const evStart = prevTimer ? startOnLine(m, day) : null;
+  const real = evStart == null ? 0 : minuteOfDay(nowMs) + (calendarDay(nowMs) > day ? 1440 : 0) - evStart;
+  const begun = real >= 5 && Math.abs((nowMs - prevTimer.start) / MIN - real) <= 15;
+  const next = m.repeat ? markRepeat(strip(m), nowMs) : m.again ? { ...strip(m), lastRun: nowMs } : { ...strip(m), ...(begun ? { mins: real } : {}), status: 'done', doneAt: nowMs };
   writes.push({ coll: 'missions', id, data: next, message: `Chiusa: ${m.title}` });
   if (Array.isArray(m.spawn)) {
     const lab = new Date(nowMs).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'Europe/Rome' });

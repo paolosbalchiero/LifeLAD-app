@@ -24,7 +24,7 @@ import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft,
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { briefCard, askBox, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
-import { streakInfo, seasonView, trophies, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing } from '../core/index.js';
+import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
@@ -1704,7 +1704,7 @@ let lineSel = null, lineSkip = null, nowEnter = false, meteo = meteoCached();
 // Aprire una scheda o cambiare pagina non vibra: su iOS la navigazione è muta.
 const HAPTIC = {
   close: 'done', settle: 'done', evDone: 'done', habit: 'done', ckSave: 'done',
-  start: 'rigid', resume: 'rigid', stop: 'soft', discard: 'soft',
+  start: 'rigid', startSince: 'rigid', resume: 'rigid', stop: 'soft', discard: 'soft',
   step: 'tap', undo: 'tap', evNot: 'tap', idkOpen: 'tap',
   durLess: 'tick', durMore: 'tick', durOk: 'tap',
   lineSel: 'tick', tileFlip: 'tick', briefTab: 'tick', askTab: 'tick', sunToggle: 'tick', nav: 'rigid'
@@ -2127,7 +2127,9 @@ const eventEndMs = m => {
 const doCloseNow = (id, force = false, atNow = false) => {
   const m0 = store.all('missions')[id];
   const end = eventEndMs(m0);
-  const at = !atNow && end && Date.now() > end ? end : Date.now();
+  // Col timer ancora acceso è durato davvero fino a adesso.
+  const tm = store.all('game').timer, live = tm?.active && tm.missionId === id;
+  const at = !atNow && !live && end && Date.now() > end ? end : Date.now();
   const r = runAction(s => closeMission(s, id, at, { force }));
   if (!r) return;
   const by = store.all('missions')[id];
@@ -2169,10 +2171,13 @@ const doStop = () => {
   showToast(r.summary.mins >= 1 ? t('timeLogged', { xp: r.summary.xp, n: r.summary.mins }) : t('tooShort'), r.undo);
 };
 
-const doStart = id => {
+const hmRome = ms => new Date(ms).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
+const doStart = (id, since = false) => {
   setPin(id);
   viewDay = null;
-  const r = runAction(s => startTimer(s, id, Date.now()));
+  const from = since ? begunAt(store.all('missions')[id], Date.now(), store.all('game').timer) : null;
+  const r = runAction(s => startTimer(s, id, Date.now(), undefined, from ?? undefined));
+  if (r && from != null) showToast(t('o3.since', { t: hmRome(from) }), r.undo);
   if (r) window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 
@@ -2306,6 +2311,7 @@ root.addEventListener('click', e => {
   else if (act === 'settle') doSettle(el.dataset.how, el.dataset.id, el.dataset.by);
   else if (act === 'askSkip') { askQueue.shift(); paintAsk(); }
   else if (act === 'start') { if (idk.sheet) closeIdk(); doStart(el.dataset.id); }
+  else if (act === 'startSince') { if (idk.sheet) closeIdk(); doStart(el.dataset.id, true); }
   else if (act === 'resume') { const r = runAction(s => resumeWait(s, el.dataset.id, Date.now())); if (r) { setPin(el.dataset.id); showToast(t('o.resumed', { v: r.summary.title }), r.undo); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
   else if (act === 'discard') { const r = runAction(s => discardTimer(s)); if (r) showToast(t('o.dropped'), r.undo); }
   else if (act === 'habit') doHabit(el.dataset.h);

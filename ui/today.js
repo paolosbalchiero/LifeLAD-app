@@ -1,5 +1,5 @@
 // Home "Oggi" (docs/design.md, tavola 4, alternativa D): solo disegno, nessuna scrittura.
-import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, calendarDay, minuteOfDay, nextOnLine, isBlocked } from '../core/index.js';
+import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, calendarDay, minuteOfDay, nextOnLine, begunAt, isBlocked } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 
@@ -53,6 +53,14 @@ const stepBlock = m => {
   </div>`;
 };
 
+// L'impegno è già in corso: accanto a Inizia, il timer che parte da quando è cominciato (Pol, 27/12).
+export const sinceBtn = (m, timer) => {
+  const at = begunAt(m, Date.now(), timer);
+  if (at == null) return '';
+  const v = new Date(at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: TZ_ROME });
+  return `<button class="done since" data-act="startSince" data-id="${esc(m.id)}" aria-label="${esc(t('startSince', { v }))}">${glyph.play}<span class="mono">${v}</span></button>`;
+};
+
 export const nowCard = (m, { day, timer, why = null, missions = {} }) => {
   if (!m) return `<div class="now empty"><b>${t('nothingNow')}</b></div>`;
   const c = missionContact(m);
@@ -64,13 +72,13 @@ export const nowCard = (m, { day, timer, why = null, missions = {} }) => {
     ${stepBlock(m)}
     <div class="btns">
       ${running
-        ? `<button class="go" data-act="stop"><span class="mono clk" id="clock">${timerClock(timer)}</span><span>${t('stop')}</span></button>
+        ? `<button class="go" data-act="stop"><span class="mono clk" id="clock">${timerClock(timer)}</span><span>${t('stop')}</span></button>${sinceBtn(m, timer)}
       <button class="done" data-act="close" data-id="${esc(m.id)}">${glyph.check}<span>${t('done')}</span></button>`
         : estimate(m) <= 15
           // Le cose corte si fanno e basta: Fatta è il bottone grande (review del 24/12).
           ? `<button class="go" data-act="close" data-id="${esc(m.id)}">${glyph.check}<span>${t('done')}</span></button>
-      <button class="done" data-act="start" data-id="${esc(m.id)}">${glyph.play}<span>${t('start')}</span></button>`
-          : `<button class="go" data-act="start" data-id="${esc(m.id)}">${glyph.play}<span>${t('start')}</span></button>
+      <button class="done" data-act="start" data-id="${esc(m.id)}">${glyph.play}<span>${t('start')}</span></button>${sinceBtn(m, timer)}`
+          : `<button class="go" data-act="start" data-id="${esc(m.id)}">${glyph.play}<span>${t('start')}</span></button>${sinceBtn(m, timer)}
       <button class="done" data-act="close" data-id="${esc(m.id)}">${glyph.check}<span>${t('done')}</span></button>`}
     </div>
     ${running ? `<div class="dropl"><span class="mono">${t('o.dropQ')}</span><button class="lnk" data-act="discard">${t('o.drop')}</button></div>` : ''}
