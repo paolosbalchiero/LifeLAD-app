@@ -6,13 +6,14 @@ import { flattenLog, activeDays } from './progress.js';
 import { wanted } from './wanted.js';
 import { ladState } from './mood.js';
 import { planDay, linker, RULES } from './planner.js';
-import { closeXp, timerXp, contactLevels, missionContact, START_XP, RUSH_XP, RUSH_WINDOW_MIN, LAD_CONTACTS } from './rules.js';
+import { closeXp, timerXp, estimate, contactLevels, missionContact, START_XP, RUSH_XP, RUSH_WINDOW_MIN, LAD_CONTACTS } from './rules.js';
 import { comboXp, COMBO_WINDOW_MIN } from './xp.js';
 import { offTrack } from './ontrack.js';
 import { storyPickOf } from './follow.js';
 import { rankNext, pickThen, reachable, mustDo, LEVEL } from './next.js';
 import { isLater } from './phase.js';
 import { openKids, tappaCloses } from './tree.js';
+import { doneOf } from './done.js';
 
 const MIN = 60000;
 export const THEN_N = 3;
@@ -68,15 +69,21 @@ export const dayLineOf = ({ missions, log, days, game }, day, nowMs) => {
     .sort((a, b) => a.start - b.start);
   const hm = v => /^\d{1,2}:\d{2}$/.test(v || '') ? Number(v.split(':')[0]) * 60 + Number(v.split(':')[1]) : null;
   const night = days?.[day] || {}, wake = hm(night.wake);
+  const done = doneOf({ missions, log }, day), nowMin = rel < 0 ? 29 * 60 : rel > 0 ? -1 : lineMin(nowMs);
   return {
     rel,
     events: onLine.filter(e => !e.done),
     passedEvents: onLine.filter(e => e.done),
     dues: rel ? [] : Object.values(missions).filter(m => m.type !== 'evento' && !m.repeat && !isDone(m, day) && (m.due === day || m.due === tomorrow))
       .sort((a, b) => a.due.localeCompare(b.due)).map(m => ({ id: m.id, due: m.due })),
-    nowMin: rel < 0 ? 29 * 60 : rel > 0 ? -1 : lineMin(nowMs),
+    nowMin,
     // Oggi dinamica (grill-me del 24/12): sulla barra anche quello che hai fatto, il timer acceso e la notte.
-    ticks: (log?.[day]?.entries || []).filter(e => e.kind === 'mission' && e.t).map(e => ({ id: e.missionId || null, t: e.t, min: lineMin(e.t), xp: e.xp || 0, contact: e.contact, label: e.label || '' })),
+    // Tempo certo: blocchi (`work`); solo l'ora della chiusura: spilli (`ticks`). Core in done.js (Pol, 27/12).
+    work: done.blocks,
+    // Un lavoro con l'ora messa da Pol: tratteggiato finché non passa, poi torna una missione normale.
+    plans: rel < 0 ? [] : Object.values(missions).filter(m => m.type !== 'evento' && m.plan === day && hm(m.planAt) != null && !m.dropped && !isDone(m, day) && timer?.missionId !== m.id)
+      .map(m => { const s = hm(m.planAt) + (hm(m.planAt) < 300 ? 1440 : 0); return { id: m.id, start: s, end: s + estimate(m) }; }).filter(x => x.end > nowMin),
+    ticks: done.pins,
     timer: timer ? { start: lineMin(timer.start), id: timer.missionId || null } : null,
     night: wake != null ? { wake, bed: hm(night.bed) } : null
   };

@@ -4,6 +4,7 @@ import { flattenLog, activeDays, currentStreak, bestStreak } from './progress.js
 import { isDone, markRepeat, unmarkRepeat } from './missions.js';
 import { contactLevels, entryContact, closeXp, timerXp } from './rules.js';
 import { storyOf } from './mission.js';
+import { applyW } from './compose.js';
 
 const strip = ({ id, ...data }) => data;
 const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -129,6 +130,21 @@ export const editEntry = (state, d, entryId, patch) => {
     writes.push({ coll: 'log', id: nd, data: { ...(to ? strip(to) : {}), entries: [...(to?.entries || []), ne].sort((a, b) => a.t - b.t) }, message: `Voce spostata: ${ne.label}` });
   }
   return { writes, undo: { day: nd, ids: [ne.id], missions: prevMissions, restore: { day: d, entries: [e] } }, summary: { kind: 'edit', label: ne.label, xp: ne.xp } };
+};
+
+// Spostare un blocco con la sua chiusura (trascinandolo in Agenda): si muovono insieme, Annulla li rimette tutti e due.
+export const moveEntries = (state, d, ids, t) => {
+  let s = state, writes = [];
+  const old = ids.map(id => state.log?.[d]?.entries?.find(x => x.id === id)), missions = {};
+  if (old.some(e => !e)) return null;
+  const shift = t - old[0].t;
+  for (const e of old) {
+    const r = editEntry(s, d, e.id, { t: e.t + shift });
+    writes = [...writes.filter(w => !r.writes.some(x => x.coll === w.coll && x.id === w.id)), ...r.writes];
+    s = applyW(s, r.writes);
+    for (const [k, v] of Object.entries(r.undo.missions)) missions[k] ??= v;
+  }
+  return { writes, undo: { day: gameDay(t), ids, missions, restore: { day: d, entries: old } }, summary: { kind: 'edit', label: old[0].label } };
 };
 
 export const entryWhen = ms => ({ day: calendarDay(ms), hm: minToHm(minuteOfDay(ms)) });

@@ -40,10 +40,11 @@ const buttons = (m, v, timer) => {
     <button class="done" data-act="close" data-id="${esc(m.id)}">${glyph.check}<span>${t('done')}</span></button></div>`;
 };
 
-const stepsList = (m, v) => {
+const stepsList = (m, v, only = null) => {
   const steps = m.steps || [];
   if (!steps.length) return `<p class="mono muted">${t('sheet.noSteps')}</p>`;
   return `<ol class="ssteps">${steps.map((s, i) => {
+    if (only && !only.includes(i)) return '';
     const w = isWaitStep(s);
     const cls = `${s.done ? 'd' : i === v.current ? 'n' : ''}${w ? ' wa' : ''}`;
     return `<li class="${cls}" data-act="step" data-id="${esc(m.id)}" data-i="${i}"><button class="sb" data-act="step" data-id="${esc(m.id)}" data-i="${i}" aria-label="${s.done ? t('sheet.stepUndo') : t('stepDone')}">${s.done ? glyph.check : w ? glyph.clock : i + 1}</button><span class="stt">${linkify(s.t)}</span><span class="mono sm">${w || !s.min ? '' : `${s.min}′`}</span></li>`;
@@ -132,13 +133,27 @@ const actionRow = (m, v) => {
   </div>`;
 };
 
-const stepsBlock = (m, v, splitUrl) => {
+// Più impegni (Pol, 27/12): ognuno coi passi svolti lì; sotto quelli fatti fuori e quelli da fare. Con uno solo, come sempre.
+const COMMITS = 6;
+const clk = min => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+const wday = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
+const commitsBlock = (m, v, { list, loose, left }) => {
+  const steps = m.steps || [], hid = Math.max(0, list.length - COMMITS);
+  // I passi dei blocchi più vecchi non mostrati restano tra i fatti.
+  const rest = [...list.slice(0, hid).flatMap(x => x.steps), ...loose].sort((a, b) => a - b);
+  return `<section class="blk"><div class="sech"><h3>${t('sheet.commits')}</h3><span class="mono">${list.length}</span></div>
+    ${hid ? `<p class="mono muted cmore">+${hid}</p>` : ''}${list.slice(hid).map(x => `<div class="cmt${x.k === 'plan' ? ' cmp' : ''}"><div class="cmh"><i></i><b>${esc(wday(x.day))} ${dm(x.day)}</b><span class="mono">${clk(x.s)}–${clk(x.e)}</span><span class="mono cmm">${x.e - x.s}′</span></div>${x.steps.length ? stepsList(m, v, x.steps) : ''}</div>`).join('')}</section>
+    ${steps.length ? `<section class="blk"><div class="sech"><h3>${t('sheet.steps')}</h3><span class="mono">${v.stepsDone}/${steps.length}</span></div>${rest.length || left.length ? stepsList(m, v, [...rest, ...left]) : ''}</section>` : ''}`;
+};
+
+const stepsBlock = (m, v, splitUrl, commits) => {
   const steps = m.steps || [];
+  if (commits?.list.length > 1) return commitsBlock(m, v, commits);
   if (!steps.length) return v.done ? '' : `<a class="msplit" href="${esc(splitUrl)}" target="_blank" rel="noopener"><span class="mac">${glyph.plus}</span><b>${t('sheet.split')}</b><span class="arrow">${glyph.back}</span></a>`;
   return `<section class="blk"><div class="sech"><h3>${t('sheet.steps')}</h3><span class="mono">${v.stepsDone}/${steps.length}</span></div>${stepsList(m, v)}</section>`;
 };
 
-export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl }) => {
+export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl, commits }) => {
   const c = missionContact(m);
   const fam = FAMILY[c];
   return `<div class="veil msheet-veil mxv" data-act="shut"><div class="msheet msx fam-${fam}" role="dialog" aria-modal="true" aria-label="${esc(m.title)}" data-act="noop">
@@ -152,7 +167,7 @@ export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl }) => {
     ${storyStrip(missions, m, v, false)}
     ${actionRow(m, v)}
     ${v.done ? '' : hoursBadge(m)}
-    ${stepsBlock(m, v, splitUrl)}
+    ${stepsBlock(m, v, splitUrl, commits)}
     ${notesBlock(m)}
     ${contextBlock(m, v, places, missions)}
     ${linkedBlock(missions, v)}

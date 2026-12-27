@@ -96,5 +96,5 @@ test('hour calendar: every event on the left, done things on the right ending at
   assert.deepEqual(d22.lanes.L.filter(x => x.id !== 'late').map(x => x.ln), [2, 2]);
   assert.deepEqual(d22.lanes.R.map(x => `${x.k}:${x.id}:${x.s}-${x.e}`), ['plan:pl:870-990', 'plan:duePl:1380-1500'], 'plans fill their phase');
   const d20 = agendaColumns(s, NOW).days.find(d => d.day === '2026-12-20');
-  assert.deepEqual(d20.lanes.R.map(x => `${x.k}:${x.s}-${x.e}:${x.entry}`), ['done:630-660:a', 'time:1320-1350:b'], 'a 30-minute estimate ends at 11; the timer uses its real minutes');
+  assert.deepEqual(d20.lanes.R.map(x => `${x.k}:${x.s}-${x.e}:${x.entry}`), ['pin:630-660:a', 'time:1320-1350:b'], 'a closure without a duration is a pin at 11; the timer uses its real minutes');
 });

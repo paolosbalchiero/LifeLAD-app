@@ -8,6 +8,8 @@ import { missionContact, entryContact, estimate } from './rules.js';
 import { agendaDays, dayBounds } from './agenda.js';
 import { dayLineOf } from './today.js';
 
+// Lo spillo è un punto: per affiancarlo ai vicini gli si dà mezz'ora di posto sopra la sua linea.
+const PIN_H = 30;
 export const COL_START = 300, COL_END = 1740;
 const hm = v => /^\d{1,2}:\d{2}$/.test(v || '') ? Number(v.split(':')[0]) * 60 + Number(v.split(':')[1]) : null;
 const g = min => min < COL_START ? min + 1440 : min;
@@ -124,15 +126,16 @@ const fromDay = (state, d, nowMs, usual) => {
     ...overdue.map(id => ({ k: 'due', id, late: true })),
     ...d.planned.filter(x => !timed.includes(x)).map(x => ({ k: 'plan', id: x.id, from: x.from }))
   ];
-  // Calendario a ore: impegni nella corsia di sinistra (tutti, affiancati); a destra le cose fatte (un blocco lungo
-  // quanto la stima che finisce alla chiusura), il timer col tempo vero, gli allenamenti e le programmate nella loro fase.
+  // Calendario a ore: impegni nella corsia di sinistra (tutti, affiancati); a destra le cose fatte (blocchi dove il
+  // tempo è certo, spilli alla chiusura dove non lo è), gli allenamenti e le programmate nella loro fase.
+  const closeIds = new Set(closes.map(e => e.id));
   const L = evs.map(e => ({ k: 'event', id: e.id, s: e.start, e: e.end, c: missionContact(missions[e.id]), out: fut(e), miss: miss(e), done: !!e.done }));
   const R = [
-    ...closes.map(e => { const end = lineMin(e.t, day); return { k: 'done', id: e.missionId, s: end - estimate(missions[e.missionId]), e: end, c: missionContact(missions[e.missionId]), xp: e.xp || 0, entry: e.id, eday: day }; }),
-    ...timers.map(e => { const end = lineMin(e.t, day); return { k: 'time', id: e.missionId || null, s: end - e.mins, e: end, c: entryContact(e.contact), xp: e.xp || 0, label: e.label || '', entry: e.id, eday: day }; }),
+    ...line.work.map(b => ({ k: 'time', id: b.id, s: b.s, e: b.e, c: b.c, xp: b.xp + (b.close?.xp || 0), label: b.label, entry: b.entry, close: b.close?.entry || null, eday: day })),
+    ...line.ticks.filter(p => p.k === 'time' || closeIds.has(p.entry)).map(p => ({ k: 'pin', id: p.id, s: p.min - PIN_H, e: p.min, c: missions[p.id] ? missionContact(missions[p.id]) : entryContact(p.contact), xp: p.xp, label: p.label, entry: p.entry, eday: day })),
     ...(line.timer && now != null ? [{ k: 'live', id: line.timer.id || null, s: line.timer.start, e: Math.max(now, line.timer.start + 5), c: line.timer.id ? missionContact(missions[line.timer.id]) : null }] : []),
     ...workouts.map(w => ({ k: 'workout', s: w.s, e: w.s + (Number(w.min) || 30), c: 'salute', w })),
-    ...timed.map(x => { const a = atMinute(x.at); return { k: 'plan', id: x.id, s: a, e: phaseEnd(a), c: missionContact(missions[x.id]), at: x.at, due: !!x.due }; })
+    ...timed.map(x => { const a = atMinute(x.at); return { k: 'plan', id: x.id, s: a, e: hm(x.at) != null ? a + estimate(missions[x.id]) : phaseEnd(a), c: missionContact(missions[x.id]), at: x.at, due: !!x.due }; })
   ].map(clip).filter(x => x.e > x.s);
   const lanes = { L: packLanes(L.map(clip).filter(x => x.e > x.s)), R: packLanes(R) };
   return { day, rel: line.rel, now, xp: d.xp, body: d.body, blocks: blocks.map(clip), spill, dots, dues, rows, loose, lanes };

@@ -70,7 +70,7 @@ export const draftXp = (state, d, nowMs) => {
 };
 
 // Applica le scritture a una copia dello stato, per concatenare più azioni sullo stesso documento.
-const applyW = (state, writes) => {
+export const applyW = (state, writes) => {
   const s = { ...state };
   for (const w of writes) {
     s[w.coll] = { ...(s[w.coll] || {}) };

@@ -1,5 +1,5 @@
 // Home "Oggi" (docs/design.md, tavola 4, alternativa D): solo disegno, nessuna scrittura.
-import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, calendarDay, minuteOfDay, nextOnLine, isBlocked } from '../core/index.js';
+import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, calendarDay, minuteOfDay, nextOnLine, isBlocked } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 
@@ -169,6 +169,9 @@ const navLad = id => `<svg class="nh" viewBox="8 9 36 36" aria-hidden="true"><de
 export const navIcon = (cls, k) => k === 'today' ? navLad(`nm-${cls}-${k}`) : `<svg class="nh" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="nm-${cls}-${k}"><path d="${HEX}" fill="#fff"/>${NAV_CUT[k] || ''}</mask></defs>${k === 'map' ? `<path d="${HEX}" mask="url(#nm-${cls}-${k})"/><circle cx="12" cy="10.3" r="1.5"/>` : `<path d="${HEX}" mask="url(#nm-${cls}-${k})"/>`}</svg>`;
 export const navItems = (cls, active = 'today') => NAV.map(k => `<button class="${cls}${k === active ? ' on' : ''}"${!READY.includes(k) ? ' disabled aria-disabled="true"' : k === active ? ' aria-current="page" data-act="nav" data-tab="' + k + '"' : ' data-act="nav" data-tab="' + k + '"'}>${navIcon(cls, k)}<span>${t(`nav.${k}`)}</span></button>`).join('');
 
+// La durata di una cosa fatta (Pol, 27/12): − numero + e la spunta. `sure`: già certa (timer), si può solo correggere.
+export const durRow = ({ entry, day, mins, sure }, more = '') => `<div class="durq${sure ? ' sure' : ''}" data-nodrag><button data-act="durLess" aria-label="${t('dur.less')}">−</button><label><input id="durMins" type="number" inputmode="numeric" min="1" max="600" value="${mins}" aria-label="${t('dur.label')}"><span class="mono">min</span></label><button data-act="durMore" aria-label="${t('dur.more')}">+</button><button class="durok" data-act="durOk" data-e="${esc(entry)}" data-day="${day}" aria-label="${t('dur.ok')}">${glyph.check}</button>${more}</div>`;
+
 // ---------- Oggi dinamica (grill-me del 24/12): la barra del giorno ----------
 // Spessa, dalle 6 all'una: la notte, gli impegni come blocchi, il timer che cresce, le tacche di quello che hai fatto,
 // il segno di adesso. Toccando un blocco o una tacca compare la nuvoletta sotto la barra; niente elenco.
@@ -195,9 +198,21 @@ const bubble = (line, missions, day, sel) => {
     return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((e.start + e.end) / 2))} role="status"><span class="mono">${hm24(e.start)}–${hm24(e.end)}${line.rel > 0 ? '' : ` · ${esc(state)}`}</span><b data-act="open" data-id="${esc(m.id)}">${esc(bareTitle(m.title))}</b>${where ? `<span class="mono">${glyph.pin}${esc(where)}</span>` : ''}${inside.map(x => `<button class="dbrow fam-${FAMILY[missionContact(missions[x.id])]}" data-act="open" data-id="${esc(x.id)}"><span class="lnbar o"></span><span>${esc(missions[x.id].title)}</span><span class="mono">${hm24(x.start)}</span></button>`).join('')}${acts}</div>`;
   }
   if (sel.k === 't') {
-    const k = line.ticks[Number(sel.id)]; const m = k?.id && missions[k.id];
+    const k = line.ticks.find(x => x.entry === sel.id); const m = k?.id && missions[k.id];
     if (!k) return '';
-    return `<div class="dbub fam-${FAMILY[missionContact(m || { contact: k.contact })] ?? 'making'}" ${at(pos(k.min))} role="status"><span class="mono">${glyph.check} ${hm24(k.min)} · +${k.xp} XP</span><b>${esc(m ? m.title : k.label)}</b>${m ? `<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button>` : ''}</div>`;
+    const go = m ? `<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button>` : '';
+    const ask = m && m.type !== 'evento' ? durRow({ entry: k.time || k.entry, day, mins: sel.mins || k.mins || estimate(m), sure: !!k.mins }, go) : go;
+    return `<div class="dbub fam-${FAMILY[missionContact(m || { contact: k.contact })] ?? 'making'}" ${at(pos(k.min))} role="status"><span class="mono">${glyph.check} ${hm24(k.min)} · +${k.xp} XP</span><b>${esc(m ? m.title : k.label)}</b>${ask}</div>`;
+  }
+  if (sel.k === 'w') {
+    const b = line.work.find(x => x.entry === sel.id), m = b?.id && missions[b.id];
+    if (!b) return '';
+    return `<div class="dbub fam-${FAMILY[b.c] ?? 'making'}" ${at(pos((b.s + b.e) / 2))} role="status"><span class="mono">${b.close ? glyph.check : RB_CLOCK} ${hm24(b.s)}–${hm24(b.e)} · +${b.xp + (b.close?.xp || 0)} XP</span><b>${esc(m ? m.title : b.label)}</b>${durRow({ entry: b.entry, day, mins: sel.mins || b.mins, sure: true }, m ? `<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button>` : '')}</div>`;
+  }
+  if (sel.k === 'p') {
+    const p = line.plans.find(x => x.id === sel.id), m = p && missions[p.id];
+    if (!m) return '';
+    return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((p.start + p.end) / 2))} role="status"><span class="mono">${hm24(p.start)}–${hm24(p.end)}</span><b data-act="open" data-id="${esc(m.id)}">${esc(m.title)}</b><button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button></div>`;
   }
   if (sel.k === 'tm' && line.timer) {
     const m = line.timer.id && missions[line.timer.id];
@@ -219,24 +234,27 @@ export const dayLine = (line, missions, day, sel = null, { sunOpen = false } = {
   const isSel = (k, id) => sel && sel.k === k && String(sel.id) === String(id);
   const fresh = t0 => Date.now() - t0 < 90000;
   const nightEnd = line.night?.wake != null && line.night.wake > LINE_FROM ? pos(line.night.wake) : 0;
+  const sun = sunOf(day);
   return `<section class="dline">
-    ${sunBar(day, line.nowMin, sunOpen)}
     <div class="dbar" role="group" aria-label="${esc(t('o3.bar'))}">
       <span class="dtrk"></span>
+      ${sun ? `<span class="dsl" style="left:${pos(sun.rise)}%;width:${pos(sun.set) - pos(sun.rise)}%"></span>` : ''}
       ${nightEnd ? `<span class="dnight" style="width:${nightEnd}%" title="${esc(t('o3.night'))}"></span>` : ''}
       ${evs.map(e => { const m = missions[e.id]; return `<button class="dev fam-${FAMILY[missionContact(m)]}${e.done ? ' done' : ''}${e.end <= line.nowMin ? ' past' : ''}${line.nowMin >= e.start && line.nowMin < e.end ? ' live' : ''}${isSel('e', e.id) ? ' sel' : ''}" style="left:${pos(e.start)}%;width:${Math.max(2.2, pos(e.end) - pos(e.start))}%" data-act="lineSel" data-k="e" data-id="${esc(e.id)}" aria-label="${esc(`${hm(e.start)} ${bareTitle(m.title)}`)}"></button>`; }).join('')}
+      ${line.plans.map(p => { const m = missions[p.id]; return `<button class="dpl fam-${FAMILY[missionContact(m)]}${isSel('p', p.id) ? ' sel' : ''}" style="left:${pos(p.start)}%;width:${Math.max(2.2, pos(p.end) - pos(p.start))}%" data-act="lineSel" data-k="p" data-id="${esc(p.id)}" aria-label="${esc(`${hm24(p.start)} ${m.title}`)}"></button>`; }).join('')}
+      ${line.work.filter(b => b.e > LINE_FROM).map(b => `<button class="dev dwk fam-${FAMILY[b.c] ?? 'making'}${b.close ? ' done' : ''}${evs.some(e => e.start < b.e && b.s < e.end) ? ' in' : ''}${isSel('w', b.entry) ? ' sel' : ''}" style="left:${pos(b.s)}%;width:${Math.max(1.2, pos(b.e) - pos(b.s))}%" data-act="lineSel" data-k="w" data-id="${esc(b.entry)}" aria-label="${esc(`${hm24(b.s)} ${b.label}`)}"></button>`).join('')}
       ${line.timer ? `<button class="dtm${isSel('tm', 0) ? ' sel' : ''}" style="left:${pos(line.timer.start)}%;width:${Math.max(1.2, pos(line.nowMin) - pos(line.timer.start))}%" data-act="lineSel" data-k="tm" data-id="0" aria-label="${esc(t('o3.timer'))}"></button>` : ''}
-      ${line.ticks.map((k, i) => `<button class="dtk fam-${FAMILY[missionContact(missions[k.id] || { contact: k.contact })] ?? 'making'}${fresh(k.t) ? ' fresh' : ''}${isSel('t', i) ? ' sel' : ''}" style="left:${pos(k.min)}%" data-act="lineSel" data-k="t" data-id="${i}" aria-label="${esc(`${hm24(k.min)} ${k.label}`)}"></button>`).join('')}
+      ${line.ticks.map(k => `<button class="dtk fam-${FAMILY[missionContact(missions[k.id] || { contact: k.contact })] ?? 'making'}${fresh(k.t) ? ' fresh' : ''}${isSel('t', k.entry) ? ' sel' : ''}" style="left:${pos(k.min)}%" data-act="lineSel" data-k="t" data-id="${esc(k.entry)}" aria-label="${esc(`${hm24(k.min)} ${k.label}`)}"></button>`).join('')}
       ${line.rel ? '' : `<span class="dnw" style="left:${pos(Math.max(LINE_FROM, Math.min(LINE_TO, line.nowMin)))}%"></span>`}
     </div>
-    <div class="dhrs mono" aria-hidden="true">${[6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${pos(h * 60)}%">${h}</span>`).join('')}</div>
+    ${hoursRow(sun, sunOpen)}
     ${bubble(line, missions, day, sel)}
     ${lead || dues ? `<div class="dls">${lead ? `<span class="mono">${esc(lead)}</span>` : ''}${line.dues.length ? `<button class="rbadge rb-due" data-act="lineSel" data-k="d" data-id="0" aria-label="${esc(dues)}" title="${esc(dues)}">${RB_CLOCK}<b>${line.dues.length}</b></button>` : ''}</div>` : ''}
   </section>`;
 };
 
 // Caselle al posto delle scritte (Pol, 24/12: infografico, iconico): perché una cosa è lì, con un'icona e poco testo.
-const RB_CLOCK = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 7.6V12l3 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+export const RB_CLOCK = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 7.6V12l3 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const RB_HEX = `<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg>`;
 const badge = (k, ico, text, label) => `<span class="rbadge rb-${k}" title="${esc(label)}" aria-label="${esc(label)}">${ico}${text ? `<b>${esc(text)}</b>` : ''}</span>`;
 export const reasonBadge = (why, missions, m = null, day = null) => {
@@ -271,44 +289,27 @@ export const thenSection = (then, missions, { title = t('then'), n = 0, day = nu
       ? `<span class="nstep"><button class="tick" data-act="step" data-id="${esc(m.id)}" data-i="${st.i}" aria-label="${esc(t('stepDone'))}"></button><span>${esc(st.t)}${st.min ? `<span class="mono"> · ${st.min} min</span>` : ''}</span></span>`
       : metaLine(m)}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${esc(t('startThis', { v: m.title }))}">${glyph.play}</button></div>`; }).join('')}</section>`;
 
-// Ore di luce (Pol, 24/12): una mini barra sopra quella del giorno, sulla stessa scala (6:00-1:00), gialla dall'alba
-// al tramonto; toccandola si apre la curva del sole con l'ora precisa di alba e tramonto (core/sun.js, senza rete).
+// Ore di luce (Pol, 24/12; ridotte il 27/12: "sottile come la notte"): un filo giallo sotto la barra, dall'alba al tramonto.
+// Toccando le ore sotto la barra, al posto dei numeri compaiono alba, tramonto e durata: nessuno spazio in più.
 const TZ_ROME = 'Europe/Rome';
-const sunBar = (day, nowMin, open) => {
+const sunOf = day => {
   const st = sunTimes(day);
-  if (!st) return '';
-  const rise = minuteOfDay(st.rise, TZ_ROME), set = minuteOfDay(st.set, TZ_ROME);
-  const mid = st.rise - rise * 60000;
-  const len = set - rise;
-  const lenTxt = `${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')}′`;
-  const label = t('sunBar', { r: hm(rise), s: hm(set), l: lenTxt });
-  // Curva dalle 6 all'una, ogni 15 minuti; sopra l'orizzonte scalata sul punto più alto, sotto sul più basso.
-  const N = (LINE_TO - LINE_FROM) / 15;
-  const el = Array.from({ length: N + 1 }, (_, i) => sunElevation(mid + (LINE_FROM + i * 15) * 60000));
-  const top = Math.max(1, ...el), low = Math.max(1, -Math.min(...el));
-  const H = 64, HY = 42;
-  const y = e => HY - (e >= 0 ? e / top * (HY - 6) : e / low * (H - HY - 4));
-  const d = `M${el.map((e, i) => `${(i / N * 1000).toFixed(1)} ${y(e).toFixed(1)}`).join(' L')}`;
-  const showNow = nowMin >= LINE_FROM && nowMin <= LINE_TO;
-  const nowEl = showNow ? sunElevation(mid + nowMin * 60000) : 0;
-  return `<button class="dsun" data-act="sunToggle" aria-expanded="${open}" aria-label="${esc(label)}"><span class="dsl" style="left:${pos(rise)}%;width:${pos(set) - pos(rise)}%"></span></button>
-    <div class="dsx${open ? ' open' : ''}"><div class="dsxw"><div class="dsxi">
-      <svg viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true">
-        <defs><clipPath id="dsx-up"><rect x="0" y="0" width="1000" height="${HY}"/></clipPath><clipPath id="dsx-dn"><rect x="0" y="${HY}" width="1000" height="${H}"/></clipPath></defs>
-        <path class="dsc dn" d="${d}" clip-path="url(#dsx-dn)"/><path class="dsc" d="${d}" clip-path="url(#dsx-up)"/>
-        <line class="dsh" x1="0" x2="1000" y1="${HY}" y2="${HY}"/>
-      </svg>
-      ${showNow ? `<span class="dss${nowEl > -0.833 ? ' on' : ''}" style="left:${pos(nowMin)}%;top:${y(nowEl).toFixed(1)}px"></span>` : ''}
-      <span class="dsxl mono" style="left:${pos(rise)}%">↑ ${hm(rise)}</span>
-      <span class="dsxl mono" style="left:${pos(set)}%">↓ ${hm(set)}</span>
-      <span class="dsxd mono">${esc(lenTxt)}</span>
-    </div></div></div>`;
+  if (!st) return null;
+  const rise = minuteOfDay(st.rise, TZ_ROME), set = minuteOfDay(st.set, TZ_ROME), len = set - rise;
+  return { rise, set, len: `${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')}′` };
+};
+const hoursRow = (sun, open) => {
+  const hours = [6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${pos(h * 60)}%">${h}</span>`).join('');
+  if (!sun) return `<div class="dhrs mono" aria-hidden="true">${hours}</div>`;
+  const light = `<span style="left:${pos(sun.rise)}%">↑ ${hm(sun.rise)}</span><span class="dhm" style="left:${(pos(sun.rise) + pos(sun.set)) / 2}%">${esc(sun.len)}</span><span class="dhm" style="left:${pos(sun.set)}%">↓ ${hm(sun.set)}</span>`;
+  return `<button class="dhrs mono${open ? ' lux' : ''}" data-act="sunToggle" aria-expanded="${open}" aria-label="${esc(t('sunBar', { r: hm(sun.rise), s: hm(sun.set), l: sun.len }))}"><span class="dhh">${hours}</span><span class="dhl">${light}</span></button>`;
 };
 
 // "A motore acceso" (Pol, 25/12): l'avviso di chiusura cresce. Prima l'esagono fatto, poi il legame si allunga e si aggancia
 // la prossima sullo stesso filo: il suo esagono è Inizia, col bordo che si svuota col tempo.
 const LINK_ICO = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
-export const motoHtml = ({ xp, name, note = '', from, next = null, nextXp = 0, mins = 0, combo = 0, undo = true, extra = '' }) => `
+export const motoHtml = ({ xp, name, note = '', from, next = null, nextXp = 0, mins = 0, combo = 0, undo = true, extra = '', dur = null }) => `
   <div class="mohd"><span class="mono">+${xp} XP</span><span>${esc(name)}${note ? ` <span class="mono">${esc(note)}</span>` : ''}</span><span class="mosp"></span>${extra ? `<button class="mob" data-act="toastAct">${esc(extra)}</button>` : ''}${undo ? `<button class="mob" data-act="undo">${t('undo')}</button>` : ''}</div>
+  ${dur ? durRow(dur) : ''}
   <div class="mohex"><svg class="mok fam-${from}" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/><path class="mov" pathLength="1" d="M7.5 12.3l3 3 6-6.3"/></svg>${next ? `<span class="molk"><span class="moln"></span>${combo ? `<span class="mocm mono">${LINK_ICO}+${combo}</span>` : ''}</span><button class="mogo" data-act="start" data-id="${esc(next.id)}" aria-label="${esc(t('startThis', { v: next.title }))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="mobg" d="${HEX}"/><path class="morg" pathLength="100" d="${HEX}"/><path class="mopl" d="M10 8v8l6-4Z"/></svg></button>` : ''}</div>
   ${next ? `<div class="motx"><button data-act="open" data-id="${esc(next.id)}"><b>${esc(next.title)}</b><span class="mono">${mins} min · +${nextXp} XP</span></button></div>` : ''}`;

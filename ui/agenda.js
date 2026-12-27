@@ -3,7 +3,7 @@
 import { PHASES, phaseOf, FAMILY, missionContact, estimate, closeXp, entryContact, bareTitle, COL_START, COL_END } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
-import { esc, dm, HEX, tag } from './today.js';
+import { esc, dm, HEX, tag, RB_CLOCK } from './today.js';
 import { bodyLine, workoutRow, bodyIcon } from './trend.js';
 
 const loc = () => (lang() === 'it' ? 'it-IT' : 'en-GB');
@@ -79,7 +79,7 @@ const mondayOf = d => shiftDay(d, -((new Date(`${d}T12:00:00Z`).getUTCDay() + 6)
 export const miniBar = d => {
   if (!d) return '<span class="akm"></span>';
   const seg = (x, cls) => `<i class="${cls}" style="left:${pc(x.s).toFixed(2)}%;width:${Math.max(1.6, pc(x.e) - pc(x.s)).toFixed(2)}%"></i>`;
-  return `<span class="akm">${d.blocks.filter(b => b.k === 'sleep').map(b => seg(b, `akmz${b.pred ? ' akmq' : ''}`)).join('')}${d.lanes.L.map(x => seg(x, `akme ${famC(x.c)}${x.miss ? ' akmx' : ''}`)).join('')}${d.lanes.R.map(x => seg(x, `${x.k === 'plan' ? 'akmp' : 'akmd'} ${famC(x.c)}`)).join('')}${d.now != null ? `<i class="akmn" style="left:${pc(d.now).toFixed(2)}%"></i>` : ''}</span>`;
+  return `<span class="akm">${d.blocks.filter(b => b.k === 'sleep').map(b => seg(b, `akmz${b.pred ? ' akmq' : ''}`)).join('')}${d.lanes.L.map(x => seg(x, `akme ${famC(x.c)}${x.miss ? ' akmx' : ''}`)).join('')}${d.lanes.R.map(x => x.k === 'pin' ? `<i class="akmi ${famC(x.c)}" style="left:${pc(x.e).toFixed(2)}%"></i>` : seg(x, `${x.k === 'plan' ? 'akmp' : 'akmd'} ${famC(x.c)}`)).join('')}${d.now != null ? `<i class="akmn" style="left:${pc(d.now).toFixed(2)}%"></i>` : ''}</span>`;
 };
 
 const LIST = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
@@ -111,10 +111,12 @@ const block = (x, side, missions) => {
   const name = m ? title(m) : x.k === 'workout' ? esc(t(`tr.k.${x.w?.k}`)) : esc(String(x.label || '').replace(/ · \d+ min$/, ''));
   const open = m ? ` data-act="open" data-id="${esc(m.id)}"` : '';
   if (side === 'L') return `<button class="akb ${famC(x.c)}${x.miss ? ' akbx' : x.out ? '' : ' akbd'}${size}"${open} style="${where}"><span class="akbt">${name}</span><span class="akbh mono">${clk(x.s)}–${clk(x.e)}</span></button>`;
+  // Lo spillo: la linea sta all'ora della chiusura, il nome sopra se c'è posto.
+  if (x.k === 'pin') return `<button class="akpin ${famC(x.c)}"${open} data-e="${esc(x.entry)}" data-eday="${x.eday}" data-fix="1" style="${where}" aria-label="${esc(`${clk(x.e)} ${m ? m.title : x.label}`)}"><span class="akbt">${name}</span><span class="akbh mono"></span></button>`;
   const kind = x.k === 'plan' ? ' akbp' : x.k === 'live' ? ' akbl' : ' akbr';
-  const fix = (x.k === 'done' || x.k === 'time') && x.entry ? ` data-e="${esc(x.entry)}" data-eday="${x.eday}" data-fix="1"` : '';
+  const fix = x.k === 'time' && x.entry ? ` data-e="${esc(x.entry)}" data-eday="${x.eday}"${x.close ? ` data-close="${esc(x.close)}"` : ''} data-fix="1"` : '';
   const drag = x.k === 'plan' ? ' data-drag="1"' : '';
-  return `<button class="akb${kind} ${famC(x.c)}${size}"${open}${fix}${drag} style="${where}"><span class="akbt">${x.k === 'plan' ? '' : glyph.check}${name}</span><span class="akbh mono">${x.k === 'plan' ? '' : x.xp ? `+${x.xp}` : clk(x.e)}</span></button>`;
+  return `<button class="akb${kind} ${famC(x.c)}${size}"${open}${fix}${drag} style="${where}"><span class="akbt">${x.k === 'plan' ? '' : x.k === 'time' && !x.close ? RB_CLOCK : glyph.check}${name}</span><span class="akbh mono">${x.k === 'plan' ? '' : x.xp ? `+${x.xp}` : clk(x.e)}</span></button>`;
 };
 const column = (d, missions) => {
   const tops = d.loose.map(x => ({ ...x, m: missions[x.id] })).filter(x => x.m);

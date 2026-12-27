@@ -24,7 +24,7 @@ import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft,
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { briefCard, askBox, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
-import { streakInfo, seasonView, trophies, editEntry, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing } from '../core/index.js';
+import { streakInfo, seasonView, trophies, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
@@ -681,7 +681,8 @@ const agDragEnd = e => {
   if (d.kind === 'fix') {
     if (d.end == null) return;
     const date = d.end >= 1440 ? (() => { const x = new Date(`${d.day}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); })() : d.day;
-    const r = runAction(s => editEntry(s, d.el.dataset.eday, d.el.dataset.e, { t: romeMs(date, d.end % 1440) }));
+    const at = romeMs(date, d.end % 1440), { eday, e, close } = d.el.dataset;
+    const r = runAction(s => close ? moveEntries(s, eday, [e, close], at) : editEntry(s, eday, e, { t: at }));
     haptic('soft');
     paint();
     if (r) showToast(t('me.fixed'), r.undo);
@@ -1511,7 +1512,7 @@ const cardHtml = c => {
     const m = missions[c.id];
     if (!m) return null;
     const st = snapshot();
-    return sheetHtml({ m, v: missionView(st, c.id, Date.now()), missions, places: st.places, timer: st.game.timer?.active ? st.game.timer : null, tab: sheetTab, splitUrl: claudeUrl(t('sheet.splitQ', { v: m.title, id: m.id })) });
+    return sheetHtml({ m, v: missionView(st, c.id, Date.now()), missions, places: st.places, timer: st.game.timer?.active ? st.game.timer : null, tab: sheetTab, splitUrl: claudeUrl(t('sheet.splitQ', { v: m.title, id: m.id })), commits: commitmentsOf(st, c.id) });
   }
   if (c.k === 's') { const day = gameDay(Date.now()); return storyPageHtml({ p: storyPage(missions, c.id, day, Date.now(), c.m), missions, day, all: !!c.all, picks: new Set(picksOf(snapshot().game, day)) }); }
   if (c.k === 'k') return FAMILY[c.id] ? listSheetHtml(t(`contact.${c.id}`), contactPage(contactBoard(snapshot(), c.id, Date.now()), rowCtx(current), { showClosed, family: FAMILY[c.id], top: c.id === 'persone' ? personeTop() : '' })) : null;
@@ -1705,6 +1706,7 @@ const HAPTIC = {
   close: 'done', settle: 'done', evDone: 'done', habit: 'done', ckSave: 'done',
   start: 'rigid', resume: 'rigid', stop: 'soft', discard: 'soft',
   step: 'tap', undo: 'tap', evNot: 'tap', idkOpen: 'tap',
+  durLess: 'tick', durMore: 'tick', durOk: 'tap',
   lineSel: 'tick', tileFlip: 'tick', briefTab: 'tick', askTab: 'tick', sunToggle: 'tick', nav: 'rigid'
 };
 let tileOpen = null, tileStory = null, tileData = null, tileScroll = false, tileTouch = false, tileGo = false, meteoBusy = false, tilePrev = {};
@@ -1902,17 +1904,52 @@ const showMoto = (r, id, at, extra = null) => {
   const el = document.getElementById('toast');
   if (!el) return;
   const next = nx && missions[nx.id];
+  // Quanto è durata: dal timer o dalla stima (Pol, 27/12). Ignorata resta uno spillo; le cose da un attimo non la chiedono.
+  const shut = r.undo?.day && (store.all('log')[r.undo.day]?.entries || []).find(e => e.kind === 'mission' && e.missionId === id && r.undo.ids.includes(e.id));
+  const ask = shut && durationAsk(snapshot(), r.undo.day, shut.id);
+  const dur = ask && !ask.short ? { ...ask, day: r.undo.day } : null;
   if (next) motoSkip.ids.push(nx.id);
   const note = [r.summary.combo ? `combo ×${r.summary.combo}` : '', late].filter(Boolean).join(' · ');
   el.className = `toast moto fam-${familyOf(next || m) ?? 'making'}`;
   el.style.setProperty('--moms', `${MOTO_MS}ms`);
-  el.innerHTML = motoHtml({ xp: r.summary.xp, name, note, from: familyOf(m) ?? 'making', next, nextXp: nx?.xp, mins: nx?.mins, combo: nx?.combo, undo: !!r.undo, extra: extra?.label });
+  el.innerHTML = motoHtml({ xp: r.summary.xp, name, note, from: familyOf(m) ?? 'making', next, nextXp: nx?.xp, mins: nx?.mins, combo: nx?.combo, undo: !!r.undo, extra: extra?.label, dur });
   el.classList.add('on');
+  // Con la durata da dire l'avviso resta un po' di più.
+  if (dur && !next) { clearTimeout(toastTimer); toastTimer = setTimeout(() => hideToast(el), MOTO_MS); }
   if (!next) return;
   clearTimeout(toastTimer);
   const go = () => { if (!el.querySelector('.mogo')) return; el.classList.add('mogoing'); toastTimer = setTimeout(() => hideToast(el), MOTO_MS); };
   toastTimer = setTimeout(go, motionOk() ? 700 : 0);
 };
+
+// La durata di una cosa fatta, dall'avviso di chiusura o dalla nuvoletta della barra: − e + di 5 minuti, o si scrive.
+const durHold = el => { const box = el.closest('.toast'); if (box) { clearTimeout(toastTimer); toastTimer = setTimeout(() => hideToast(box), 25000); } };
+const durMins = el => el.closest('.durq').querySelector('input');
+const durSet = (el, v) => { const n = Math.max(1, Math.min(600, Math.round(Number(v)) || 1)); durMins(el).value = n; if (lineSel && el.closest('.dbub')) lineSel.mins = n; durHold(el); };
+const durStep = (el, k) => { const n = Number(durMins(el).value) || 0; durSet(el, Math.max(5, k > 0 ? Math.floor(n / 5) * 5 + 5 : Math.ceil(n / 5) * 5 - 5)); };
+const durOk = el => {
+  const { e: id, day } = el.dataset, mins = Number(durMins(el).value), box = el.closest('.toast');
+  const e = store.all('log')[day]?.entries?.find(x => x.id === id);
+  if (!e || !(mins >= 1)) return;
+  const same = e.kind === 'time' && e.mins === mins;
+  const r = same ? null : runAction(s => e.kind === 'time' ? editEntry(s, day, id, { mins }) : giveDuration({ ...s, days: store.all('days') }, day, id, mins));
+  if (!same && !r) return;
+  const xp = r ? r.summary.xp : e.xp;
+  if (box) {
+    // Annulla della chiusura toglie anche la durata appena data.
+    if (r && lastUndo && e.kind !== 'time') lastUndo = { ...lastUndo, ids: [...lastUndo.ids, ...r.undo.ids] };
+    el.closest('.durq').outerHTML = `<div class="durset mono">${glyph.check}${esc(t('dur.set', { n: mins, xp }))}</div>`;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => hideToast(box), 6000);
+    paint();
+    return;
+  }
+  lineSel = null;
+  paint();
+  if (r) showToast(t('dur.set', { n: mins, xp }), r.undo);
+};
+root.addEventListener('input', e => { if (e.target.id === 'durMins') { if (lineSel && e.target.closest('.dbub')) lineSel.mins = Number(e.target.value) || 1; durHold(e.target); } });
+root.addEventListener('focusin', e => { if (e.target.id === 'durMins') { e.target.select(); durHold(e.target); } });
+root.addEventListener('keydown', e => { if (e.target.id === 'durMins' && e.key === 'Enter') { e.preventDefault(); durOk(e.target.closest('.durq').querySelector('.durok')); } });
 
 // Barra (Pol, 24/12, come l'app di Claude per iOS): solo icone; scorrendo il dito l'ovale lo segue, sopra il dito compare il nome,
 // a tutto schermo scorre l'anteprima col logo della pagina; alzando il dito la pagina si carica.
@@ -2278,7 +2315,7 @@ root.addEventListener('click', e => {
   else if (act === 'evDone') { const id = el.dataset.id; lineSel = null; lineSkip = id; doClose(id); }
   else if (act === 'evNot') { const id = el.dataset.id; askedAdd(current?.day || todayIso(), id); lineSel = null; lineSkip = id; paint(); }
   else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; if (!lineSel && k === 'e') lineSkip = id; paint(); }
-  else if (act === 'sunToggle') { sunOpen = !sunOpen; document.querySelector('.dsx')?.classList.toggle('open', sunOpen); el.setAttribute('aria-expanded', String(sunOpen)); }
+  else if (act === 'sunToggle') { sunOpen = !sunOpen; document.querySelector('.dline .dhrs')?.classList.toggle('lux', sunOpen); el.setAttribute('aria-expanded', String(sunOpen)); }
   else if (act === 'dayNow') showDay(null);
   else if (act === 'briefTab') { briefOpen = briefOpen === el.dataset.k ? null : el.dataset.k; paint(); }
   else if (act === 'briefShut') { const day = todayIso(); localStorage.setItem(BRIEF_KEY, JSON.stringify({ ...briefMine(day), shut: true })); paint(); }
@@ -2322,6 +2359,9 @@ root.addEventListener('click', e => {
   else if (act === 'stop') doStop();
   else if (act === 'step') doStep(el.dataset.id, Number(el.dataset.i));
   else if (act === 'undo') doUndo();
+  else if (act === 'durLess') durStep(el, -1);
+  else if (act === 'durMore') durStep(el, 1);
+  else if (act === 'durOk') durOk(el);
   else if (act === 'moreDay') { dayOpen = true; paint(); }
   else if (act === 'open') { if (!openId) sheetFrom = srcOf(el); openSheet(el.dataset.id); }
   else if (act === 'openStory') { const m = store.all('missions')[el.dataset.id]; if (m?.story) { if (!trails[tab].length) sheetFrom = srcOf(el); openStoryPage(m.story, m.id); } }
