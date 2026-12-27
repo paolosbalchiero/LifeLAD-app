@@ -35,3 +35,13 @@ export const sunTimes = (day, { lat, lon } = MILANO) => {
   const mid = Date.UTC(y, m - 1, dd);
   return { rise: mid + Math.round((720 - 4 * (lon + ha) - eqtime) * 60000), set: mid + Math.round((720 - 4 * (lon - ha) - eqtime) * 60000) };
 };
+
+// Colore del cielo secondo l'altezza del sole (Pol, 27/12, come il quadrante Solare): notte, crepuscoli, arancio
+// all'orizzonte, lilla, azzurro. Le soglie sotto l'orizzonte sono i crepuscoli: -6 civile, -12 nautico, -18 astronomico.
+export const SKY = [[-18, [16, 23, 58]], [-12, [24, 38, 92]], [-6, [38, 62, 140]], [-2, [126, 92, 150]], [0, [255, 158, 74]], [3, [255, 190, 120]], [8, [186, 160, 214]], [14, [104, 136, 232]], [30, [74, 118, 232]]];
+export const skyColor = el => {
+  const j = SKY.findIndex(([e]) => el <= e);
+  if (j <= 0) return `rgb(${SKY[j === 0 ? 0 : SKY.length - 1][1].join(' ')})`;
+  const [a, ca] = SKY[j - 1], [b, cb] = SKY[j], f = (el - a) / (b - a);
+  return `rgb(${ca.map((v, i) => Math.round(v + (cb[i] - v) * f)).join(' ')})`;
+};

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sunTimes, sunElevation } from '../core/sun.js';
+import { sunTimes, sunElevation, skyColor } from '../core/sun.js';
 
 // Valori di riferimento presi da Open-Meteo (24/12/2026) per il centro di Milano; tolleranza 3 minuti.
 const near = (ms, iso) => assert.ok(Math.abs(ms - Date.parse(iso)) <= 3 * 60000, `${new Date(ms).toISOString()} vs ${iso}`);
@@ -21,4 +21,12 @@ test("altezza del sole: sotto l'orizzonte di notte, sopra a mezzogiorno, più al
   assert.ok(winter > 15 && winter < 25, String(winter));
   assert.ok(summer > 60 && summer < 72, String(summer));
   assert.ok(Math.abs(sunElevation(sunTimes('2026-12-24').rise)) < 1.5);
+});
+
+test('skyColor: night, orange horizon, blue day, and no jumps in between', () => {
+  const rgb = e => skyColor(e).match(/\d+/g).map(Number);
+  assert.deepEqual(rgb(-60), rgb(-18));
+  assert.deepEqual(rgb(70), rgb(30));
+  assert.ok(rgb(0)[0] > rgb(0)[2] && rgb(25)[2] > rgb(25)[0] && rgb(-10)[2] > rgb(-10)[0]);
+  for (let e = -30; e < 60; e += 0.1) rgb(e).forEach((v, i) => assert.ok(v >= 0 && v <= 255 && Math.abs(v - rgb(e + 0.1)[i]) <= 8));
 });

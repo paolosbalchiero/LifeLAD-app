@@ -1,5 +1,5 @@
 // Home "Oggi" (docs/design.md, tavola 4, alternativa D): solo disegno, nessuna scrittura.
-import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, calendarDay, minuteOfDay, nextOnLine, begunAt, isBlocked } from '../core/index.js';
+import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, skyColor, calendarDay, minuteOfDay, nextOnLine, begunAt, isBlocked } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 
@@ -232,7 +232,7 @@ const bubble = (line, missions, day, sel) => {
   return '';
 };
 
-export const dayLine = (line, missions, day, sel = null, { sunOpen = false } = {}) => {
+export const dayLine = (line, missions, day, sel = null) => {
   const evs = [...line.passedEvents, ...line.events].sort((a, b) => a.start - b.start || b.end - a.end);
   const next = line.rel ? null : nextOnLine(line);
   const short = v => v.length > 15 ? `${v.slice(0, 14).trim()}…` : v;
@@ -246,7 +246,7 @@ export const dayLine = (line, missions, day, sel = null, { sunOpen = false } = {
   return `<section class="dline">
     <div class="dbar" role="group" aria-label="${esc(t('o3.bar'))}">
       <span class="dtrk"></span>
-      ${sun ? `<span class="dsl" style="left:${pos(sun.rise)}%;width:${pos(sun.set) - pos(sun.rise)}%"></span>` : ''}
+      ${sun ? `<span class="dsl" style="background:${sun.bg}"></span>` : ''}
       ${nightEnd ? `<span class="dnight" style="width:${nightEnd}%" title="${esc(t('o3.night'))}"></span>` : ''}
       ${evs.map(e => { const m = missions[e.id]; return `<button class="dev fam-${FAMILY[missionContact(m)]}${e.done ? ' done' : ''}${e.end <= line.nowMin ? ' past' : ''}${line.nowMin >= e.start && line.nowMin < e.end ? ' live' : ''}${isSel('e', e.id) ? ' sel' : ''}" style="left:${pos(e.start)}%;width:${Math.max(2.2, pos(e.end) - pos(e.start))}%" data-act="lineSel" data-k="e" data-id="${esc(e.id)}" aria-label="${esc(`${hm(e.start)} ${bareTitle(m.title)}`)}"></button>`; }).join('')}
       ${line.plans.map(p => { const m = missions[p.id]; return `<button class="dpl fam-${FAMILY[missionContact(m)]}${isSel('p', p.id) ? ' sel' : ''}" style="left:${pos(p.start)}%;width:${Math.max(2.2, pos(p.end) - pos(p.start))}%" data-act="lineSel" data-k="p" data-id="${esc(p.id)}" aria-label="${esc(`${hm24(p.start)} ${m.title}`)}"></button>`; }).join('')}
@@ -255,8 +255,8 @@ export const dayLine = (line, missions, day, sel = null, { sunOpen = false } = {
       ${line.ticks.map(k => `<button class="dtk fam-${FAMILY[missionContact(missions[k.id] || { contact: k.contact })] ?? 'making'}${fresh(k.t) ? ' fresh' : ''}${isSel('t', k.entry) ? ' sel' : ''}" style="left:${pos(k.min)}%" data-act="lineSel" data-k="t" data-id="${esc(k.entry)}" aria-label="${esc(`${hm24(k.min)} ${k.label}`)}"></button>`).join('')}
       ${line.rel ? '' : `<span class="dnw" style="left:${pos(Math.max(LINE_FROM, Math.min(LINE_TO, line.nowMin)))}%"></span>`}
     </div>
-    ${hoursRow(sun, sunOpen)}
-    ${bubble(line, missions, day, sel)}
+    ${hoursRow(sun, sel?.k === 's')}
+    ${sel?.k === 's' && sun ? skyBubble(sun, line.rel ? null : line.nowMin) : bubble(line, missions, day, sel)}
     ${lead || dues ? `<div class="dls">${lead ? `<span class="mono">${esc(lead)}</span>` : ''}${line.dues.length ? `<button class="rbadge rb-due" data-act="lineSel" data-k="d" data-id="0" aria-label="${esc(dues)}" title="${esc(dues)}">${RB_CLOCK}<b>${line.dues.length}</b></button>` : ''}</div>` : ''}
   </section>`;
 };
@@ -297,20 +297,47 @@ export const thenSection = (then, missions, { title = t('then'), n = 0, day = nu
       ? `<span class="nstep"><button class="tick" data-act="step" data-id="${esc(m.id)}" data-i="${st.i}" aria-label="${esc(t('stepDone'))}"></button><span>${esc(st.t)}${st.min ? `<span class="mono"> · ${st.min} min</span>` : ''}</span></span>`
       : metaLine(m)}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${esc(t('startThis', { v: m.title }))}">${glyph.play}</button></div>`; }).join('')}</section>`;
 
-// Ore di luce (Pol, 24/12; ridotte il 27/12: "sottile come la notte"): un filo giallo sotto la barra, dall'alba al tramonto.
-// Toccando le ore sotto la barra, al posto dei numeri compaiono alba, tramonto e durata: nessuno spazio in più.
-const TZ_ROME = 'Europe/Rome';
+// Il cielo del giorno (Pol, 27/12, come il quadrante Solare dell'Apple Watch): una striscia sotto tutta la barra, col colore
+// che il cielo ha a ogni ora. Toccando la striscia o le ore si apre la nuvoletta col sole sopra e sotto l'orizzonte.
+const TZ_ROME = 'Europe/Rome', SKY_STEP = 10;
+const lenOf = n => `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')}′`;
+let skyMemo = null;
 const sunOf = day => {
+  if (skyMemo?.day === day) return skyMemo;
   const st = sunTimes(day);
   if (!st) return null;
-  const rise = minuteOfDay(st.rise, TZ_ROME), set = minuteOfDay(st.set, TZ_ROME), len = set - rise;
-  return { rise, set, len: `${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')}′` };
+  const rise = minuteOfDay(st.rise, TZ_ROME), set = minuteOfDay(st.set, TZ_ROME), mid = st.rise - rise * 60000;
+  const elev = min => sunElevation(mid + min * 60000);
+  const els = Array.from({ length: (LINE_TO - LINE_FROM) / SKY_STEP + 1 }, (_, i) => elev(LINE_FROM + i * SKY_STEP));
+  const next = sunTimes(addDays(day, 1));
+  return skyMemo = { day, rise, set, elev, els, next: next && 1440 + minuteOfDay(next.rise, TZ_ROME), len: lenOf(set - rise),
+    bg: `linear-gradient(90deg,${els.map((e, i) => `${skyColor(e)} ${(i / (els.length - 1) * 100).toFixed(1)}%`).join(',')})` };
 };
 const hoursRow = (sun, open) => {
   const hours = [6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${pos(h * 60)}%">${h}</span>`).join('');
   if (!sun) return `<div class="dhrs mono" aria-hidden="true">${hours}</div>`;
-  const light = `<span style="left:${pos(sun.rise)}%">↑ ${hm(sun.rise)}</span><span class="dhm" style="left:${(pos(sun.rise) + pos(sun.set)) / 2}%">${esc(sun.len)}</span><span class="dhm" style="left:${pos(sun.set)}%">↓ ${hm(sun.set)}</span>`;
-  return `<button class="dhrs mono${open ? ' lux' : ''}" data-act="sunToggle" aria-expanded="${open}" aria-label="${esc(t('sunBar', { r: hm(sun.rise), s: hm(sun.set), l: sun.len }))}"><span class="dhh">${hours}</span><span class="dhl">${light}</span></button>`;
+  return `<button class="dhrs mono" data-act="lineSel" data-k="s" data-id="0" aria-expanded="${open}" aria-label="${esc(t('sunBar', { r: hm(sun.rise), s: hm(sun.set), l: sun.len }))}">${hours}</button>`;
+};
+// La nuvoletta del sole: sulla stessa scala della barra. Sopra l'orizzonte la curva è scalata sul punto più alto del giorno,
+// sotto sul più basso, così d'inverno si legge comunque.
+const SKY_H = 132, SKY_Y = 80;
+const skyBubble = (sun, nowMin) => {
+  const top = Math.max(1, ...sun.els), low = Math.max(1, -Math.min(...sun.els));
+  const y = e => e >= 0 ? SKY_Y - e / top * (SKY_Y - 18) : SKY_Y - e / low * (SKY_H - SKY_Y - 12);
+  const d = `M${sun.els.map((e, i) => `${(i / (sun.els.length - 1) * 1000).toFixed(1)} ${y(e).toFixed(1)}`).join('L')}`;
+  const on = nowMin != null && nowMin >= LINE_FROM && nowMin <= LINE_TO, sy = on ? y(sun.elev(nowMin)) : 0;
+  const to = nowMin == null ? '' : nowMin < sun.rise ? `↑ ${inH(nowMin, sun.rise)}` : nowMin < sun.set ? `↓ ${inH(nowMin, sun.set)}` : sun.next ? `↑ ${inH(nowMin, sun.next)}` : '';
+  const band = (a, b, c) => `<rect x="0" width="1000" y="${y(a).toFixed(1)}" height="${(y(b) - y(a)).toFixed(1)}" fill="${skyColor(c)}"/>`;
+  return `<div class="dbub dsky" style="--x:${on ? pos(nowMin) : 50}%" role="status"><div class="dskc">
+    <svg viewBox="0 0 1000 ${SKY_H}" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="dskg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${skyColor(30)}"/><stop offset=".45" stop-color="${skyColor(14)}"/><stop offset=".72" stop-color="${skyColor(8)}"/><stop offset=".92" stop-color="${skyColor(3)}"/><stop offset="1" stop-color="${skyColor(0)}"/></linearGradient></defs>
+      <rect width="1000" height="${SKY_Y}" fill="url(#dskg)"/>${band(0, -6, -6)}${band(-6, -12, -9)}${band(-12, -18, -12)}${band(-18, -low - 90, -18)}
+      <path class="dskp" d="${d}"/><line class="dskh" x1="0" x2="1000" y1="${SKY_Y}" y2="${SKY_Y}"/>
+    </svg>
+    ${on ? `<span class="dsks" style="left:${pos(nowMin)}%;top:${sy.toFixed(1)}px;--hz:${(SKY_Y - sy + 9).toFixed(1)}px"></span>` : ''}
+    <span class="dskl mono" style="left:max(10px, ${pos(sun.rise)}%)">↑ ${hm(sun.rise)}</span><span class="dskl r mono" style="right:max(10px, ${100 - pos(sun.set)}%)">↓ ${hm(sun.set)}</span>
+    <span class="dskt"><b>${esc(sun.len)}</b>${to ? `<span class="mono">${esc(to)}</span>` : ''}</span>
+  </div></div>`;
 };
 
 // "A motore acceso" (Pol, 25/12): l'avviso di chiusura cresce. Prima l'esagono fatto, poi il legame si allunga e si aggancia

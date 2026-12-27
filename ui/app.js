@@ -94,7 +94,6 @@ let trails = emptyTrails(), pageY = {}, under = {}, meOf = null, mapAt = null;
 const meShown = () => meOf !== null && meOf === tab;
 const topCard = () => trails[tab].at(-1) || null;
 const syncTop = () => { const c = topCard(); openId = c?.k === 'm' ? c.id : null; placeOpen = c && c.k !== 'm' ? c : null; sheetTab = c?.view || 'steps'; };
-let sunOpen = false;
 let tab = 'today';
 let query = '';
 let filters = {};
@@ -373,7 +372,7 @@ const paint = () => {
     const nx = over && over.id !== lineSkip ? over : nextOnLine(today.line);
     if (nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true };
   }
-  $('lineSlot').innerHTML = tab === 'today' ? dayLine(dayV?.line ?? today.line, missions, dayV?.day ?? today.day, lineSel, { sunOpen }) : '';
+  $('lineSlot').innerHTML = tab === 'today' ? dayLine(dayV?.line ?? today.line, missions, dayV?.day ?? today.day, lineSel) : '';
   // Tono dell'ora tolto (Pol, 24/12): al suo posto l'arco delle ore di luce.
   const nowM = today.now ? missions[today.now.id] : null;
   if (dayV) $('body').innerHTML = dayBody(dayV, { missions, wanted: new Set(today.wanted.missions) });
@@ -1707,7 +1706,7 @@ const HAPTIC = {
   start: 'rigid', startSince: 'rigid', resume: 'rigid', stop: 'soft', discard: 'soft',
   step: 'tap', undo: 'tap', evNot: 'tap', idkOpen: 'tap',
   durLess: 'tick', durMore: 'tick', durOk: 'tap',
-  lineSel: 'tick', tileFlip: 'tick', briefTab: 'tick', askTab: 'tick', sunToggle: 'tick', nav: 'rigid'
+  lineSel: 'tick', tileFlip: 'tick', briefTab: 'tick', askTab: 'tick', nav: 'rigid'
 };
 let tileOpen = null, tileStory = null, tileData = null, tileScroll = false, tileTouch = false, tileGo = false, meteoBusy = false, tilePrev = {};
 const refreshMeteo = (force = false) => loadMeteo(force).then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); return true; }).catch(() => false);
@@ -2321,7 +2320,6 @@ root.addEventListener('click', e => {
   else if (act === 'evDone') { const id = el.dataset.id; lineSel = null; lineSkip = id; doClose(id); }
   else if (act === 'evNot') { const id = el.dataset.id; askedAdd(current?.day || todayIso(), id); lineSel = null; lineSkip = id; paint(); }
   else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; if (!lineSel && k === 'e') lineSkip = id; paint(); }
-  else if (act === 'sunToggle') { sunOpen = !sunOpen; document.querySelector('.dline .dhrs')?.classList.toggle('lux', sunOpen); el.setAttribute('aria-expanded', String(sunOpen)); }
   else if (act === 'dayNow') showDay(null);
   else if (act === 'briefTab') { briefOpen = briefOpen === el.dataset.k ? null : el.dataset.k; paint(); }
   else if (act === 'briefShut') { const day = todayIso(); localStorage.setItem(BRIEF_KEY, JSON.stringify({ ...briefMine(day), shut: true })); paint(); }
