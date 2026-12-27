@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { agendaColumns, sleepOf, phaseAtY, COL_START, COL_END } from '../core/index.js';
+
+// Agenda a colonne (grill-me del 26/12/2026): ogni giorno dalle 5 alle 5, le cose alla loro ora, le senza ora a parte.
+const NOW = Date.parse('2026-12-21T16:00:00+01:00');
+const base = () => ({
+  missions: {
+    ev: { id: 'ev', title: 'Prove con Mario', contact: 'live', type: 'evento', when: '2026-12-22T18:00', mins: 120, status: 'open', createdAt: 1 },
+    late: { id: 'late', title: 'Concerto di Bowser', contact: 'live', type: 'evento', when: '2026-12-23T01:00', mins: 60, status: 'open', createdAt: 1 },
+    due: { id: 'due', title: 'Bolletta', contact: 'soldi', type: 'secondaria', mins: 30, status: 'open', due: '2026-12-22', createdAt: 1 },
+    pl: { id: 'pl', title: 'Mix del brano', contact: 'studio', type: 'secondaria', mins: 60, status: 'open', plan: '2026-12-22', planAt: 'primo-pomeriggio', createdAt: 1 },
+    day: { id: 'day', title: 'Lavatrice', contact: 'casa', type: 'free', mins: 10, status: 'open', plan: '2026-12-22', planAt: '', createdAt: 1 },
+    duePl: { id: 'duePl', title: 'Mandare il master', contact: 'studio', type: 'secondaria', mins: 15, status: 'open', due: '2026-12-22', plan: '2026-12-22', planAt: 'serata', createdAt: 1 },
+    done: { id: 'done', title: 'Spesa', contact: 'casa', type: 'secondaria', mins: 30, status: 'done', doneAt: Date.parse('2026-12-20T11:00:00+01:00'), createdAt: 1 }
+  },
+  log: { '2026-12-20': { entries: [
+    { id: 'a', t: Date.parse('2026-12-20T11:00:00+01:00'), kind: 'mission', contact: 'casa', xp: 20, missionId: 'done', label: 'Spesa' },
+    { id: 'b', t: Date.parse('2026-12-20T22:30:00+01:00'), kind: 'time', contact: 'studio', xp: 10, mins: 30, label: 'Chitarra' }
+  ] } },
+  days: {
+    '2026-12-20': { bed: '01:30', wake: '09:00', sleepH: 7.5 },
+    '2026-12-21': { bed: '02:00', wake: '10:00', sleepH: 8 }
+  },
+  game: {}, places: {}
+});
+const col = (s, day) => agendaColumns(s, NOW).days.find(d => d.day === day);
+
+test('sleep: the night ending in the morning on top, a bed before 5 at the bottom of the day before', () => {
+  const s = base();
+  assert.deepEqual(sleepOf(s.days, '2026-12-20'), [{ k: 'sleep', s: COL_START, e: 540 }, { k: 'sleep', s: 1560, e: COL_END }]);
+  assert.deepEqual(sleepOf({ '2026-12-26': { bed: '09:36', wake: '15:11' } }, '2026-12-26'), [{ k: 'sleep', s: 576, e: 911 }], 'asleep after 5: from when he went to bed');
+});
+
+test('past day: done things and the timer are dots at their time, XP', () => {
+  const d = col(base(), '2026-12-20');
+  assert.equal(d.rel, -1);
+  assert.equal(d.xp, 30);
+  assert.deepEqual(d.dots.map(x => `${x.k}@${x.at}`), ['done@660', 'time@1320']);
+  assert.ok(!d.blocks.some(b => b.k === 'done' || b.k === 'time'), 'no blocks for done things');
+  assert.deepEqual(d.rows.map(r => r.k), ['wake', 'done', 'time', 'bed']);
+});
+
+test('future day: events and timed plans in the column, the rest only in the list on top', () => {
+  const d = col(base(), '2026-12-22');
+  const ev = d.blocks.find(b => b.id === 'ev');
+  assert.deepEqual([ev.s, ev.e, ev.out], [1080, 1200, true]);
+  assert.ok(d.blocks.some(b => b.id === 'late' && b.s === 1500), 'an event at 1 am is still that day, at the bottom');
+  assert.deepEqual(d.dots.filter(x => x.k === 'plan').map(x => x.at), [870, 1380], 'plans are empty dots at the start of their phase, a deadline with a moment too');
+  assert.deepEqual(d.dues, { n: 2, late: false }, 'circles under the day: both deadlines of the day');
+  assert.deepEqual(d.loose.map(x => `${x.k}:${x.id}`).sort(), ['due:due', 'plan:day']);
+  assert.ok(!d.blocks.some(b => b.id === 'due' || b.id === 'day'), 'nothing without a time in the column');
+  assert.deepEqual(d.rows.map(r => r.id), ['pl', 'ev', 'duePl', 'late']);
+});
+
+test('second grill-me: only the longest of touching events, past the 5 into the next day, missed ones stay dimmed', () => {
+  const s = base();
+  s.missions.short = { id: 'short', title: 'Saluto a Wario', contact: 'persone', type: 'evento', when: '2026-12-22T18:30', mins: 10, status: 'open', createdAt: 1 };
+  s.missions.night = { id: 'night', title: 'Festa di Peach', contact: 'persone', type: 'evento', when: '2026-12-22T23:00', mins: 480, status: 'open', createdAt: 1 };
+  s.missions.miss = { id: 'miss', title: 'Dentista', contact: 'salute', type: 'evento', when: '2026-12-20T10:00', mins: 60, status: 'open', createdAt: 1 };
+  const c = agendaColumns(s, NOW);
+  const d22 = c.days.find(d => d.day === '2026-12-22'), d23 = c.days.find(d => d.day === '2026-12-23');
+  assert.ok(!d22.blocks.some(b => b.id === 'short'), 'the short one is only in the list');
+  assert.ok(d22.rows.some(r => r.id === 'short'));
+  assert.ok(d23.blocks.some(b => b.id === 'night' && b.s === COL_START && b.e === 420), 'continues on top of the next day until 7');
+  assert.ok(!d23.rows.some(r => r.id === 'night'), 'in the list only on the day it starts');
+  const d20 = c.days.find(d => d.day === '2026-12-20');
+  assert.ok(d20.blocks.some(b => b.id === 'miss' && b.miss) && d20.rows.some(r => r.id === 'miss' && r.miss));
+});
+
+test('future nights: the usual night of the last two weeks, dimmed', () => {
+  const s = base();
+  for (let i = 8; i <= 21; i++) s.days[`2026-12-${String(i).padStart(2, '0')}`] = { bed: '02:00', wake: '10:00' };
+  const d = agendaColumns(s, NOW).days.find(x => x.day === '2026-12-24');
+  assert.deepEqual(d.blocks.filter(b => b.k === 'sleep').map(b => [b.s, b.e, b.pred]), [[COL_START, 600, true], [1560, COL_END, true]]);
+});
+
+test('dropping on a column: the phase at that height', () => {
+  assert.equal(phaseAtY(0).id, 'mattina');
+  assert.equal(phaseAtY((900 - COL_START) / (COL_END - COL_START)).id, 'primo-pomeriggio');
+  assert.equal(phaseAtY(1.2).id, 'notte');
+});

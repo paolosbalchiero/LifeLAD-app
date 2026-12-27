@@ -2,7 +2,7 @@
 // a destra entra nella giornata di oggi (o ne esce). La riga si sposta, le caselle stanno in un vassoio accanto: il disegno delle righe non cambia.
 import { haptic } from './native.js';
 
-const ROWS = '.mrow[data-id], .arow[data-id], .srow[data-id], .lcard[data-id], .nwr[data-id]';
+const ROWS = '.mrow[data-id], .arow[data-id], .srow[data-id], .lcard[data-id], .nwr[data-id], .agr[data-id]';
 const CELL = 64;        // larghezza di una casella
 const AXIS = 10;        // quanto muoversi prima di capire se si scorre la pagina o si trascina la riga
 const FULL = 0.6;       // parte della riga da superare perché valga Fatta
@@ -14,6 +14,7 @@ const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
   close: svg('<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
   move: svg('<path d="M4 12h14M12.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
+  fix: svg('<path d="M4 20l1-4.6L15.6 4.8a1.6 1.6 0 0 1 2.3 0l1.3 1.3a1.6 1.6 0 0 1 0 2.3L8.6 19Z"/>'),
   more: svg('<circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/>'),
   reopen: svg('<path d="M9 5 4.5 9.5 9 14M5 9.5h9a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
   pickin: svg('<path d="M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75Z"/><path d="M12 7.8v8.4M7.8 12h8.4" fill="none" stroke="var(--k)" stroke-width="2.6" stroke-linecap="round"/>'),
@@ -98,6 +99,8 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
 
   const onMove = e => {
     if (!s || !s.finger) return;
+    // Una riga dell'Agenda presa con la pressione lunga si trascina sulle colonne, non di lato (ui/app.js).
+    if (!s.on && document.documentElement.classList.contains('agdragging')) { s.finger = false; if (!s.open) s = null; return; }
     const p = e.touches[0], mx = p.clientX - s.x, my = p.clientY - s.y;
     if (!s.on) {
       if (Math.abs(mx) < AXIS && Math.abs(my) < AXIS) return;

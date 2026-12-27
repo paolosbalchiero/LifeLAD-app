@@ -6,7 +6,7 @@ import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, superse
 import { searchBox, results, contactPage, listSheetHtml } from './missions.js';
 import { missionsHero, missionsStick, missionsPage } from './roads.js';
 import { missionsNow } from '../core/index.js';
-import { agendaPage, moveHtml } from './agenda.js';
+import { agendaTop, agendaDay, agAddHtml, agAddList, moveHtml } from './agenda.js';
 import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, milanRides, streetHeat, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
@@ -42,7 +42,7 @@ import { navIcon } from './today.js';
 import { nowCard, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection, motoHtml } from './today.js';
 import { createDaySwipe } from './dayswipe.js';
 import { daySummary, dayBody } from './agenda.js';
-import { storyAsk, toggleFollow, dayView, dayBounds, dayLineOf, threadNext, flattenLog, briefView } from '../core/index.js';
+import { storyAsk, toggleFollow, dayView, dayBounds, dayLineOf, threadNext, flattenLog, briefView, agendaColumns, phaseAtY } from '../core/index.js';
 
 const COLLECTIONS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
 const CONFIG_KEY = 'lifelad.config';
@@ -249,6 +249,7 @@ const screens = {
     <div id="mcSlot"></div>
     <div id="wipSlot"></div>
     <div id="daySlot"></div>
+    <div id="agAddSlot"></div>
     <div id="pickSlot"></div>
     <div id="detSlot"></div>
     <div id="sheetSlot"></div>
@@ -393,7 +394,7 @@ const paint = () => {
     tilesReady();
   } else if (tab === 'missions') paintMissions(today);
   else if (tab === 'map') paintMap(today);
-  else paintAgenda(today);
+  else paintAgenda();
   paintMe(today);
   if (deepId && missions[deepId]) { const id = deepId; deepId = null; setTimeout(() => { trails[tab] = []; syncTop(); openSheet(id); }); }
   paintSheet();
@@ -467,28 +468,172 @@ const setLens = on => {
   if (on) { window.scrollTo({ top: 0 }); document.getElementById('q')?.focus(); }
 };
 
-// Agenda (tavola 9): selettore Agenda | Calendario; il giorno del calendario si apre sotto il mese.
-// Agenda nuova (review del 24/12): giorni che scorrono, si apre su oggi.
-// Da un giorno dell'andamento si torna indietro fin lì: l'elenco si allunga quanto serve.
-let logDay = null, agJumpTo = null, agFirst = true, agBack = 7;
-const paintAgenda = today => {
-  const st = { ...snapshot(), days: store.all('days') }, now = Date.now();
-  if (agJumpTo) agBack = Math.min(372, Math.max(7, Math.round((Date.parse(today.day) - Date.parse(agJumpTo)) / 864e5) + 3));
-  const a = agendaDays(st, now, { back: agBack, ahead: 21 });
+// Agenda a colonne (grill-me del 26/12, docs/design.md "Agenda a colonne"): in alto le colonne dei giorni,
+// sotto il giorno scelto. Il giorno scelto è la colonna al centro: scorrendo cambia, toccandone una si centra lei.
+// Scendendo nella lista le colonne si schiacciano in una striscia (--agk da 0 a 1, ui/app.css).
+let agJumpTo = null, agSel = null, agCols = null, agScrollT = null, agTouch = false, agMonthOpen = null;
+const paintAgenda = () => {
+  const st = { ...snapshot(), days: store.all('days') };
+  agCols = agendaColumns(st, Date.now());
+  if (agJumpTo) { agSel = agJumpTo; agJumpTo = null; }
+  if (!agSel || agSel < agCols.from || agSel > agCols.to) agSel = agCols.today;
   const body = document.getElementById('body');
-  body.innerHTML = agendaPage(a, { missions: store.all('missions'), wanted: new Set(today.wanted.missions), logDay });
+  const d = agCols.days.find(x => x.day === agSel);
+  body.innerHTML = `${agendaTop(agCols, agSel, agMonthOpen)}<div id="agDay">${agendaDay(d, { missions: store.all('missions') })}</div>`;
   paintMove();
-  const target = agJumpTo || (agFirst ? a.today : null);
-  if (target) {
-    agFirst = false; agJumpTo = null;
-    requestAnimationFrame(() => document.getElementById(`ad-${target}`)?.scrollIntoView({ block: 'start' }));
-  }
+  paintAgAdd();
+  const sc = document.getElementById('agSc');
+  agCenter(agSel, false);
+  sc.addEventListener('scroll', () => { clearTimeout(agScrollT); agScrollT = setTimeout(agSettle, agTouch ? 400 : 110); }, { passive: true });
+  sc.addEventListener('touchstart', () => { agTouch = true; }, { passive: true });
+  sc.addEventListener('touchend', () => { agTouch = false; clearTimeout(agScrollT); agScrollT = setTimeout(agSettle, 160); }, { passive: true });
+  agFold();
 };
+const agColEl = day => document.querySelector(`#agSc .agc[data-day="${day}"]`);
+// Posizione di una colonna dentro le colonne che scorrono (offsetLeft partirebbe dalla testata, che è sticky).
+const agLeft = (sc, el) => el.getBoundingClientRect().left - sc.getBoundingClientRect().left + sc.scrollLeft;
+const agCenter = (day, smooth = true) => {
+  const sc = document.getElementById('agSc'), el = agColEl(day);
+  if (!sc || !el) return;
+  sc.scrollTo({ left: agLeft(sc, el) - (sc.clientWidth - el.offsetWidth) / 2, behavior: smooth && motionOk() ? 'smooth' : 'auto' });
+};
+// Quando lo scorrimento si ferma: la colonna al centro diventa il giorno scelto.
+const agSettle = () => {
+  const sc = document.getElementById('agSc');
+  // Col mese aperto le colonne sono nascoste: niente da scegliere.
+  if (!sc || agTouch || agDrag || agMonthOpen || !sc.clientWidth) return;
+  const mid = sc.scrollLeft + sc.clientWidth / 2;
+  let best = null, dist = Infinity;
+  for (const el of sc.querySelectorAll('.agc[data-day]')) { const x = Math.abs(agLeft(sc, el) + el.offsetWidth / 2 - mid); if (x < dist) { dist = x; best = el; } }
+  if (best) agSelect(best.dataset.day, false);
+};
+const agSelect = (day, center = true) => {
+  if (!agCols) return;
+  const d = agCols.days.find(x => x.day === day);
+  if (!d) return;
+  if (center) agCenter(day);
+  if (day === agSel && document.querySelector(`.agday[data-day="${day}"]`)) return;
+  agSel = day;
+  haptic('tick');
+  for (const el of document.querySelectorAll('#agSc .agc.sel')) el.classList.remove('sel');
+  agColEl(day)?.classList.add('sel');
+  document.getElementById('agMonth').firstChild.textContent = new Date(`${day}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { month: 'long', timeZone: 'UTC' });
+  document.getElementById('agToday').hidden = day === agCols.today;
+  document.getElementById('agDay').innerHTML = agendaDay(d, { missions: store.all('missions') });
+};
+// Le colonne si schiacciano scendendo: 0 = alte, 1 = striscia sottile.
+const agFold = () => {
+  const top = document.getElementById('agTop');
+  if (!top || tab !== 'agenda') return;
+  const k = Math.max(0, Math.min(1, window.scrollY / 180));
+  top.style.setProperty('--agk', k.toFixed(3));
+  top.classList.toggle('thin', k > 0.85);
+};
+addEventListener('scroll', agFold, { passive: true });
+
+// Il + di un giorno: cerca tra le aperte non bloccate, per data e storyline; scelta una, il foglio Sposta su quel giorno.
+let agAdd = null;
+const agAddCands = q => {
+  const missions = store.all('missions'), day = gameDay(Date.now()), low = q.trim().toLowerCase();
+  const mainAim = Object.fromEntries(Object.values(missions).filter(m => m.main && m.story).map(m => [m.story, m.aim || '']));
+  return Object.values(missions)
+    .filter(m => !isDone(m, day) && !m.dropped && !m.sos && m.type !== 'evento' && !m.tappa && !isBlocked(m, missions, Date.now()))
+    .filter(m => !low || [m.title, m.short, m.story].some(v => String(v || '').toLowerCase().includes(low)))
+    .sort((a, b) => (a.due || mainAim[a.story] || '9999').localeCompare(b.due || mainAim[b.story] || '9999') || String(a.story || '~').localeCompare(String(b.story || '~')) || a.title.localeCompare(b.title))
+    .slice(0, 40);
+};
+const paintAgAdd = () => {
+  const slot = document.getElementById('agAddSlot');
+  if (!slot) return;
+  if (!agAdd) { if (slot.innerHTML) slot.innerHTML = ''; return; }
+  if (slot.querySelector(`.agadd[data-mode="${agAdd.mode}"]`)) return;
+  slot.innerHTML = agAddHtml(agAdd.day, agAdd.mode === 'menu' ? [] : agAddCands(agAdd.q), agAdd.q, agAdd.mode);
+  slot.querySelector('.agadd').dataset.mode = agAdd.mode;
+  const input = document.getElementById('agQ');
+  input?.addEventListener('input', () => { agAdd.q = input.value; document.getElementById('agList').innerHTML = agAddList(agAddCands(agAdd.q)); });
+};
+
+// Trascinare una riga su un'altra colonna (Pol, 26/12): pressione lunga, la riga segue il dito, lasciata su una
+// colonna prende quel giorno e la fase della giornata a quell'altezza; sulla striscia sottile solo il giorno.
+// Gli impegni non si trascinano (si spostano dal Calendar o dalla scheda).
+let agDrag = null, agPressT = null, agPressAt = null, agDragEaten = 0;
+const agDragOff = () => { clearTimeout(agPressT); agPressT = null; };
+const agDropAt = (x, y) => {
+  const el = document.elementFromPoint(x, y)?.closest('#agSc .agc[data-day]');
+  if (!el) return null;
+  const cb = el.querySelector('.agcb').getBoundingClientRect(), thin = document.getElementById('agTop')?.classList.contains('thin');
+  const frac = (y - cb.top) / cb.height;
+  return { el, day: el.dataset.day, at: thin || frac < 0 || frac > 1 ? '' : phaseAtY(frac).id };
+};
+root.addEventListener('touchstart', e => {
+  const row = e.target.closest('.agday [data-drag][data-id], .agday .agr.fut[data-id]');
+  if (!row || tab !== 'agenda' || e.touches.length > 1) return;
+  const m = store.all('missions')[row.dataset.id];
+  if (!m || m.type === 'evento' || agCols?.days.find(d => d.day === agSel)?.rel < 0) return;
+  const p = e.touches[0];
+  agPressAt = { x: p.clientX, y: p.clientY };
+  agDragOff();
+  agPressT = setTimeout(() => {
+    agPressT = null;
+    const r = row.getBoundingClientRect(), ghost = row.cloneNode(true);
+    ghost.classList.add('agghost');
+    Object.assign(ghost.style, { width: `${r.width}px`, left: `${r.left}px`, top: `${r.top}px` });
+    document.body.appendChild(ghost);
+    row.classList.add('aglift');
+    agDrag = { id: row.dataset.id, row, ghost, dx: agPressAt.x - r.left, dy: agPressAt.y - r.top, over: null };
+    document.documentElement.classList.add('agdragging');
+    haptic('rigid');
+  }, 420);
+}, { passive: true });
+root.addEventListener('touchmove', e => {
+  const p = e.touches[0];
+  if (agPressT && Math.hypot(p.clientX - agPressAt.x, p.clientY - agPressAt.y) > 8) agDragOff();
+  if (!agDrag) return;
+  e.preventDefault();
+  agDrag.ghost.style.left = `${p.clientX - agDrag.dx}px`;
+  agDrag.ghost.style.top = `${p.clientY - agDrag.dy}px`;
+  agEdge(p.clientX);
+  const at = agDropAt(p.clientX, p.clientY);
+  if (agDrag.over?.el !== at?.el || agDrag.over?.at !== at?.at) {
+    agDrag.over?.el.classList.remove('agover');
+    at?.el.classList.add('agover');
+    if (at) haptic('tick');
+    agDrag.over = at;
+  }
+}, { passive: false });
+// Vicino al bordo delle colonne scorrono da sole, un giorno alla volta (secondo grill-me del 27/12).
+let agEdgeT = null;
+const agEdge = x => {
+  const sc = document.getElementById('agSc'), r = sc?.getBoundingClientRect();
+  const dir = !r || !agDrag ? 0 : x < r.left + 26 ? -1 : x > r.right - 26 ? 1 : 0;
+  if (!dir) { clearInterval(agEdgeT); agEdgeT = null; return; }
+  if (agEdgeT) return;
+  const step = () => { const w = sc.querySelector('.agc[data-day]')?.offsetWidth || 50; sc.scrollBy({ left: dir * w, behavior: 'auto' }); haptic('tick'); };
+  step();
+  agEdgeT = setInterval(step, 380);
+};
+const agDragEnd = () => {
+  clearInterval(agEdgeT); agEdgeT = null;
+  agDragOff();
+  if (!agDrag) return;
+  const { id, row, ghost, over } = agDrag;
+  agDrag = null;
+  agDragEaten = Date.now();
+  ghost.remove();
+  row.classList.remove('aglift');
+  over?.el.classList.remove('agover');
+  document.documentElement.classList.remove('agdragging');
+  setTimeout(agSettle, 50);
+  if (over && over.day >= agCols.today) { haptic('soft'); moveTo(id, { day: over.day, at: over.at }); }
+};
+root.addEventListener('touchend', agDragEnd);
+root.addEventListener('touchcancel', agDragEnd);
+root.addEventListener('click', e => { if (agDragEaten && Date.now() - agDragEaten < 600) { agDragEaten = 0; e.stopPropagation(); e.preventDefault(); } }, true);
 
 // Sposta: il foglio con giorno, fase della giornata e orario.
 // `move` tiene quello che si sta scegliendo; il foglio si disegna una volta e poi si aggiornano solo i segni,
 // così il dito sulla barra e i selettori di sistema non perdono mai il loro posto.
-let move = null;
+let move = null, movePreset = null;
 const paintMove = () => {
   const slot = document.getElementById('daySlot');
   if (!slot) return;
@@ -497,7 +642,8 @@ const paintMove = () => {
   if (move?.id === moveId && slot.querySelector('.mvsheet')) return;
   const days = agendaDays(snapshot(), Date.now(), { back: 0, ahead: 13 }).days, today = days[0].day;
   const ev = m.type === 'evento', was = ev ? m.when?.slice(0, 10) : m.plan;
-  move = { id: moveId, ev, today, had: !ev && !!m.plan, day: was >= today ? was : days[1].day, at: ev ? m.when?.slice(11, 16) || '' : m.plan >= today ? m.planAt || '' : '' };
+  const preset = movePreset; movePreset = null;
+  move = { id: moveId, ev, today, had: !ev && !!m.plan, day: preset || (was >= today ? was : days[1].day), at: ev ? m.when?.slice(11, 16) || '' : m.plan >= today ? m.planAt || '' : '' };
   slot.innerHTML = moveHtml(m, { days });
   syncMove();
 };
@@ -2074,7 +2220,7 @@ root.addEventListener('click', e => {
   else if (act === 'askPick') { askStory = null; doPick(el.dataset.id); }
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
   else if (act === 'meShut') closeMe();
-  else if (act === 'diaryDay') { const d = el.dataset.day; agJumpTo = d; logDay = null; trails.agenda = []; goTab('agenda'); }
+  else if (act === 'diaryDay') { const d = el.dataset.day; agJumpTo = d; trails.agenda = []; goTab('agenda'); }
   else if (act === 'ckSkip') doSkipNight();
   else if (act === 'trOpen') openMeCard(el.dataset.k);
   else if (act === 'trShut') closeMeCard();
@@ -2128,8 +2274,16 @@ root.addEventListener('click', e => {
   else if (act === 'mvPhase') { if (!e.detail) setMove({ at: el.dataset.ph }); }
   else if (act === 'mvPick') { if (matchMedia('(pointer: fine)').matches) try { el.querySelector('input').showPicker(); } catch {} }
   else if (act === 'moveGo') doMove();
-  else if (act === 'agJump') { const d = el.dataset.day; document.getElementById(`ad-${d}`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
-  else if (act === 'logDay') { logDay = logDay === el.dataset.day ? null : el.dataset.day; paint(); }
+  else if (act === 'agCol') agSelect(el.dataset.day);
+  else if (act === 'agToday') agSelect(agCols?.today);
+  else if (act === 'agAdd') { agAdd = { day: el.dataset.day, q: '', mode: 'menu' }; paintAgAdd(); }
+  else if (act === 'agAddMode' && agAdd) { agAdd.mode = 'pick'; paintAgAdd(); setTimeout(() => document.getElementById('agQ')?.focus(), 50); }
+  else if (act === 'agAddNew') { agAdd = null; paintAgAdd(); openPlus({ day: el.dataset.day }); }
+  else if (act === 'agMonth') { agMonthOpen = agMonthOpen ? null : agSel.slice(0, 7); paintAgenda(); }
+  else if (act === 'agMonthGo') { agMonthOpen = el.dataset.m; paintAgenda(); }
+  else if (act === 'agJump') { agMonthOpen = null; agSel = el.dataset.day; paintAgenda(); }
+  else if (act === 'agAddShut') { agAdd = null; paintAgAdd(); }
+  else if (act === 'agAddPick') { const day = agAdd?.day; agAdd = null; paintAgAdd(); moveId = el.dataset.id; movePreset = day; paintMove(); }
   else if (act === 'moveShut') { moveId = null; paintMove(); }
   else if (act === 'rmEntry') { const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e)); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
   else if (act === 'contact') openContact(el.dataset.c, srcOf(el));
@@ -2262,18 +2416,22 @@ const refreshAll = async () => {
 // Trascina giù per aggiornare: solo nella home, in cima alla pagina, con niente di aperto e fuori dalla mappa.
 // Righe trascinabili (grill-me del 24/12): caselle a sinistra, a destra in oggi.
 const SWHINT_KEY = 'lifelad.swHint';
-const rowActions = row => swipeActions(store.all('missions')[row.dataset.id], { missions: store.all('missions'), day: gameDay(Date.now()), nowMs: Date.now(), past: row.matches('.arow.done'), picks: picksOf(store.all('game'), gameDay(Date.now())) });
+const rowActions = row => swipeActions(store.all('missions')[row.dataset.id], { missions: store.all('missions'), day: gameDay(Date.now()), nowMs: Date.now(), past: row.matches('.arow.done, .agr.did'), picks: picksOf(store.all('game'), gameDay(Date.now())) });
 swipe = createSwipe({
   root,
   canSwipe: row => view === 'home' && (!row.closest('.veil, .msheet') || !!row.closest('.csheet')) && !openId && !plus && !askQueue.length,
   // Le sciolte stanno in colonne strette: solo a destra, in oggi.
-  actionsFor: row => { const a = rowActions(row); return row.matches('.lcard') ? { ...a, left: [], full: null } : a; },
+  // Le righe fatte dell'Agenda (secondo grill-me del 27/12): Riapri (toglie quella voce) e Correggi (ora, minuti).
+  actionsFor: row => row.matches('.agr[data-e]') ? { left: ['reopen', 'fix'], full: null, right: null } : (a => row.matches('.lcard') ? { ...a, left: [], full: null } : a)(rowActions(row)),
   optionsFor: moveOptions,
-  label: n => t(n === 'close' ? 'done' : n === 'move' ? 'ag.move' : n === 'reopen' ? 'sheet.reopen' : n === 'pickin' ? 'queued' : n === 'unpick' ? 'unqueued' : 'more'),
+  label: n => t(n === 'fix' ? 'ac.fix' : n === 'close' ? 'done' : n === 'move' ? 'ag.move' : n === 'reopen' ? 'sheet.reopen' : n === 'pickin' ? 'queued' : n === 'unpick' ? 'unqueued' : 'more'),
   onIdle: () => { if (paintLater) { paintLater = false; setTimeout(paint, 260); } },
   act: (name, id, row) => {
     localStorage.setItem(SWHINT_KEY, '1');
-    if (name === 'close') doClose(id);
+    if (row?.matches('.agr[data-e]') && (name === 'reopen' || name === 'fix')) {
+      if (name === 'fix') { entryOpen = { day: row.dataset.eday, id: row.dataset.e }; history.pushState({ entry: 1 }, ''); paintEntry(); }
+      else { const r = runAction(s => removeEntry(s, row.dataset.eday, row.dataset.e)); paint(); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
+    } else if (name === 'close') doClose(id);
     else if (name === 'pickin' || name === 'unpick') doPick(id);
     else if (name === 'reopen') doReopen(id);
     else if (name === 'pick') { moveId = id; paintMove(); }
@@ -2326,7 +2484,7 @@ addEventListener('keydown', e => {
 const freshNav = () => {
   meCard = trSel = null; wipOpen = false;
   trails = emptyTrails(); pageY = {}; under = {}; meOf = null; mapAt = null; mapSel = null; viewDay = null; sheetScrollY = null;
-  detail = null; offOpen = false; idk.sheet = false; query = ''; filters = {}; agFirst = true; pplOpen = null; stillOpen = false; roadOpen = null; lensOpen = false; tab = 'today';
+  detail = null; offOpen = false; idk.sheet = false; query = ''; filters = {}; agSel = null; pplOpen = null; stillOpen = false; roadOpen = null; lensOpen = false; tab = 'today';
   syncTop();
 };
 const saveNav = () => {
@@ -2343,7 +2501,6 @@ const bootNav = () => {
   pplOpen = n.open.pplOpen || null; stillOpen = !!n.open.stillOpen; roadOpen = n.open.roadOpen || null;
   tab = n.tab;
   if (meShown() && !history.state) history.pushState({ me: 1 }, '');
-  if (pageY.agenda != null) agFirst = false;
   syncTop();
   if (trails[tab].length) sheetScrollY = pageY[tab] || 0;
   guard();
