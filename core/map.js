@@ -172,6 +172,24 @@ export const outsideMissions = ({ missions, log, places = {} }, day, nowMs) => {
 export const mapsPlace = ({ lat, lon }, name = '') => `https://maps.apple.com/place?coordinate=${lat},${lon}${name ? `&name=${encodeURIComponent(name)}` : ''}`;
 export const mapsDir = ({ lat, lon }, mode = 'walking') => `https://maps.apple.com/directions?destination=${lat},${lon}&mode=${mode}`;
 export const mapsSearch = text => `https://maps.apple.com/search?query=${encodeURIComponent(text)}`;
+// Il posto di una missione nella scheda (Pol, 27/12/2026: cercare il nome su Mappe porta nel posto sbagliato).
+// In ordine: il posto salvato (scheda con le coordinate), le coordinate della missione, un posto salvato con lo
+// stesso nome, l'indirizzo scritto nel testo. Col solo nome niente ricerca: { id: null, u: null } (si sceglie da Dove).
+const STREET = /\b(via|viale|corso|piazza|piazzale|largo|vicolo|ripa|strada|alzaia|bastioni|galleria)\b/i;
+const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+export const missionPlace = (m, places = {}) => {
+  if (m.placeId && places[m.placeId]) return { id: m.placeId, u: null };
+  const text = String(m.place || '').trim();
+  if (Number.isFinite(Number(m.lat)) && Number.isFinite(Number(m.lon)) && m.lat != null && m.lon != null && m.lat !== '') return { id: null, u: mapsPlace({ lat: m.lat, lon: m.lon }, text) };
+  if (!text) return null;
+  const head = norm(text.split(',')[0]);
+  const same = Object.entries(places).find(([, p]) => p?.lat != null && head && [p.name, p.branch ? `${p.name} ${p.branch}` : ''].some(n => n && norm(n) === head));
+  if (same) return { id: same[0], u: null };
+  const addr = text.split(',').slice(1).join(',').trim();
+  if (addr && STREET.test(addr) && /\d/.test(addr)) return { id: null, u: mapsSearch(addr) };
+  if (STREET.test(text) && /\d/.test(text)) return { id: null, u: mapsSearch(text) };
+  return { id: null, u: null };
+};
 export const placeLinks = p => {
   const out = [];
   if (!p.lat || !p.lon) return out;

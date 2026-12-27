@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agendaColumns, sleepOf, phaseAtY, COL_START, COL_END } from '../core/index.js';
+import { agendaColumns, sleepOf, phaseAtY, packLanes, COL_START, COL_END } from '../core/index.js';
 
 // Agenda a colonne (grill-me del 26/12/2026): ogni giorno dalle 5 alle 5, le cose alla loro ora, le senza ora a parte.
 const NOW = Date.parse('2026-12-21T16:00:00+01:00');
@@ -79,4 +79,22 @@ test('dropping on a column: the phase at that height', () => {
   assert.equal(phaseAtY(0).id, 'mattina');
   assert.equal(phaseAtY((900 - COL_START) / (COL_END - COL_START)).id, 'primo-pomeriggio');
   assert.equal(phaseAtY(1.2).id, 'notte');
+});
+
+// Calendario a ore (grill-me del 27/12): impegni a sinistra affiancati, cose fatte a destra lunghe quanto la stima.
+test('lanes: overlapping blocks side by side only where they touch', () => {
+  const out = packLanes([{ id: 'a', s: 600, e: 660 }, { id: 'b', s: 600, e: 630 }, { id: 'c', s: 700, e: 760 }]);
+  const by = Object.fromEntries(out.map(x => [x.id, [x.li, x.ln]]));
+  assert.deepEqual(by, { a: [0, 2], b: [1, 2], c: [0, 1] });
+});
+
+test('hour calendar: every event on the left, done things on the right ending at the closing time', () => {
+  const s = base();
+  s.missions.short = { id: 'short', title: 'Saluto a Wario', contact: 'persone', type: 'evento', when: '2026-12-22T18:30', mins: 10, status: 'open', createdAt: 1 };
+  const d22 = agendaColumns(s, NOW).days.find(d => d.day === '2026-12-22');
+  assert.deepEqual(d22.lanes.L.map(x => x.id).sort(), ['ev', 'late', 'short'], 'touching events are all there, not only the longest');
+  assert.deepEqual(d22.lanes.L.filter(x => x.id !== 'late').map(x => x.ln), [2, 2]);
+  assert.deepEqual(d22.lanes.R.map(x => `${x.k}:${x.id}:${x.s}-${x.e}`), ['plan:pl:870-990', 'plan:duePl:1380-1500'], 'plans fill their phase');
+  const d20 = agendaColumns(s, NOW).days.find(d => d.day === '2026-12-20');
+  assert.deepEqual(d20.lanes.R.map(x => `${x.k}:${x.s}-${x.e}:${x.entry}`), ['done:630-660:a', 'time:1320-1350:b'], 'a 30-minute estimate ends at 11; the timer uses its real minutes');
 });

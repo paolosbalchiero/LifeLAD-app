@@ -61,47 +61,87 @@ export const dayBody = (v, { missions, wanted }) => {
 };
 const BACK = `<span class="dvb">${glyph.chev}</span>`;
 
-// ---------- Agenda a colonne (grill-me del 26/12, docs/design.md "Agenda a colonne") ----------
-// In alto le colonne dei giorni (dalle 5 alle 5), sotto il giorno scelto come lista unica in ordine di ora.
-// I gesti (scorrere, scegliere, trascinare) li fa app.js; qui solo il disegno.
+// ---------- Agenda: calendario a ore ed elenco (grill-me del 27/12/2026, docs/design.md) ----------
+// In cima la settimana con le mini barre; sotto il calendario a ore (2 giorni con la giornata intera, oppure un giorno
+// espanso con le ore alte) o l'elenco (diario per il passato, agenda per il futuro). I gesti li fa app.js.
 const SPAN = COL_END - COL_START;
-const pct = min => `${(((min - COL_START) / SPAN) * 100).toFixed(2)}%`;
-const hpct = (s, e) => `${Math.max(0.9, ((e - s) / SPAN) * 100).toFixed(2)}%`;
-const wd = d => wdShort(d).slice(0, 3);
-const block = b => {
-  const cls = b.k === 'sleep' ? `agb-z${b.pred ? ' agb-zp' : ''}` : b.miss ? 'agb-x' : b.out ? 'agb-o' : 'agb-f';
-  return `<i class="agb ${cls}${b.c ? ` fam-${FAMILY[b.c] ?? 'making'}` : ''}" style="top:${pct(b.s)};height:${hpct(b.s, b.e)}"></i>`;
-};
-const point = x => `<i class="agpt${x.out ? ' o' : ''} fam-${FAMILY[x.c] ?? 'making'}" style="top:${pct(x.at)}"></i>`;
-const dot = x => `<b class="agdot${x.out ? ' o' : ''} fam-${FAMILY[x.c] ?? 'making'}"></b>`;
-// Scadenze sotto il numero: un cerchietto per scadenza, fino a 3, poi +; rosse quelle passate e ancora aperte.
-const dueMarks = q => !q.n ? '' : `<span class="agdue${q.late ? ' agred' : ''}">${'<i></i>'.repeat(Math.min(3, q.n))}${q.n > 3 ? '<em>+</em>' : ''}</span>`;
-export const agColumn = (d, sel) => {
-  const n = Number(d.day.slice(8, 10));
-  const marks = [...d.blocks.filter(b => b.k === 'event' || b.k === 'workout').map(b => ({ at: b.s, c: b.c, out: b.out || b.miss })), ...d.dots].sort((a, b) => a.at - b.at);
-  return `<li class="agc${sel ? ' sel' : ''}${d.rel === 0 ? ' today' : ''}" data-act="agCol" data-day="${d.day}"><span class="agch"><span class="mono">${esc(wd(d.day))}</span><b>${n}</b>${dueMarks(d.dues)}</span>
-    <span class="agcb">${d.blocks.map(block).join('')}${d.dots.map(point).join('')}${d.now != null ? `<i class="agnow" style="top:${pct(d.now)}"></i>` : ''}<span class="agdots">${marks.slice(0, 4).map(dot).join('')}</span></span></li>`;
-};
+const pc = min => ((min - COL_START) / SPAN) * 100;
+const pos = (s, e) => `top:${pc(s).toFixed(2)}%;height:${Math.max(0.35, pc(e) - pc(s)).toFixed(2)}%`;
+const famC = c => `fam-${FAMILY[c] ?? 'making'}`;
 const MONTH = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(loc(), { month: 'long', timeZone: 'UTC' });
-// Le colonne: giorni vuoti ai due capi (anche sullo schermo largo, dove se ne vedono di più), così anche il primo e l'ultimo possono stare al centro.
-export const agendaTop = (c, sel, month = null) => {
-  const pad = k => Array.from({ length: 12 }, () => `<li class="agc agpad" aria-hidden="true"></li>`).join('');
-  return `<div class="agtop" id="agTop"><div class="agth"><button class="agmo" id="agMonth" data-act="agMonth" aria-expanded="${!!month}">${esc(MONTH(month ? `${month}-15` : sel))}${glyph.chev}</button><button class="agtoday" id="agToday" data-act="agToday"${sel === c.today ? ' hidden' : ''}>${t('ag.today')}</button></div>
-  ${month ? agMonthGrid(c, month, sel) : ''}<div class="aggrid"${month ? ' hidden' : ''}><span class="aghrs mono" aria-hidden="true">${[5, 11, 17, 23].map((h, i) => `<span style="top:${(i * 25).toFixed(0)}%">${h}</span>`).join('')}</span>
-  <div class="agsc" id="agSc"><ol class="agcols">${pad()}${c.days.map(d => agColumn(d, d.day === sel)).join('')}${pad()}</ol></div></div></div>`;
+const narrow = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(loc(), { weekday: 'narrow', timeZone: 'UTC' });
+const dayN = d => Number(d.slice(8, 10));
+const shiftDay = (d, k) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); };
+const mondayOf = d => shiftDay(d, -((new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7));
+
+// La mini barra del giorno (come la barra di Oggi, da sinistra a destra): sonno a righe, impegni pieni,
+// sotto le cose fatte e il timer, le programmate solo col bordo; la linea rossa è adesso.
+export const miniBar = d => {
+  if (!d) return '<span class="akm"></span>';
+  const seg = (x, cls) => `<i class="${cls}" style="left:${pc(x.s).toFixed(2)}%;width:${Math.max(1.6, pc(x.e) - pc(x.s)).toFixed(2)}%"></i>`;
+  return `<span class="akm">${d.blocks.filter(b => b.k === 'sleep').map(b => seg(b, `akmz${b.pred ? ' akmq' : ''}`)).join('')}${d.lanes.L.map(x => seg(x, `akme ${famC(x.c)}${x.miss ? ' akmx' : ''}`)).join('')}${d.lanes.R.map(x => seg(x, `${x.k === 'plan' ? 'akmp' : 'akmd'} ${famC(x.c)}`)).join('')}${d.now != null ? `<i class="akmn" style="left:${pc(d.now).toFixed(2)}%"></i>` : ''}</span>`;
 };
 
-// Il mese che si apre sul posto (secondo grill-me): un tocco su un giorno e si chiude con le colonne lì.
+const LIST = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const COLS = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="7" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="13" y="4.5" width="7" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
+
+// Testata: mese (apre il mese), interruttore elenco/calendario, la settimana che scorre a settimane.
+export const agendaHead = (c, sel, mode, month = null) => {
+  const by = new Map(c.days.map(d => [d.day, d]));
+  const first = mondayOf(c.from), last = shiftDay(mondayOf(c.to), 6), cells = [];
+  for (let d = first; d <= last; d = shiftDay(d, 1)) {
+    const x = by.get(d), mon = d === mondayOf(d);
+    const wk = mon ? ` data-wk="${d}"` : '';
+    cells.push(x ? `<button${wk} class="akwd${mon ? ' akwm' : ''}${x.rel === 0 ? ' akwt' : ''}${d === sel ? ' akws' : ''}${x.rel < 0 ? ' akwp' : ''}" data-act="agGo" data-day="${d}"><i class="mono">${esc(narrow(d))}</i><b>${dayN(d)}</b>${miniBar(x)}</button>`
+      : `<span${wk} class="akwd akwo${mon ? ' akwm' : ''}" aria-hidden="true"></span>`);
+  }
+  const shown = month ? `${month}-15` : sel;
+  return `<div class="akh" id="akH"><div class="akt"><button class="akmo" data-act="agMonth" aria-expanded="${!!month}"><span id="akMo">${esc(MONTH(shown))}</span> <em>${shown.slice(0, 4)}</em></button>
+    <div class="aksw" role="group"><button data-act="agMode" data-v="list" aria-pressed="${mode === 'list'}" aria-label="${t('ac.list')}">${LIST}</button><button data-act="agMode" data-v="cal" aria-pressed="${mode !== 'list'}" aria-label="${t('ac.cal')}">${COLS}</button></div></div>
+    ${month ? agMonthGrid(c, month, sel) : `<div class="akw" id="akW"><div class="akwr">${cells.join('')}</div></div>`}</div>`;
+};
+
+// Una colonna del calendario: data, riga "tutto il giorno" (scadenze e programmate senza momento), le ore.
+const ALL = 2;
+const block = (x, side, missions) => {
+  const m = x.id ? missions[x.id] : null, dur = x.e - x.s;
+  const span = side === 'L' ? 58 : 42, at = side === 'L' ? 0 : 58, w = span / x.ln;
+  const where = `${pos(x.s, x.e)};left:calc(${(at + x.li * w).toFixed(2)}% + 1px);width:calc(${w.toFixed(2)}% - 2px)`;
+  const size = dur < 20 ? ' akbs akbxs' : dur < 45 ? ' akbs' : '';
+  const name = m ? title(m) : x.k === 'workout' ? esc(t(`tr.k.${x.w?.k}`)) : esc(String(x.label || '').replace(/ · \d+ min$/, ''));
+  const open = m ? ` data-act="open" data-id="${esc(m.id)}"` : '';
+  if (side === 'L') return `<button class="akb ${famC(x.c)}${x.miss ? ' akbx' : x.out ? '' : ' akbd'}${size}"${open} style="${where}"><span class="akbt">${name}</span><span class="akbh mono">${clk(x.s)}–${clk(x.e)}</span></button>`;
+  const kind = x.k === 'plan' ? ' akbp' : x.k === 'live' ? ' akbl' : ' akbr';
+  const fix = (x.k === 'done' || x.k === 'time') && x.entry ? ` data-e="${esc(x.entry)}" data-eday="${x.eday}" data-fix="1"` : '';
+  const drag = x.k === 'plan' ? ' data-drag="1"' : '';
+  return `<button class="akb${kind} ${famC(x.c)}${size}"${open}${fix}${drag} style="${where}"><span class="akbt">${x.k === 'plan' ? '' : glyph.check}${name}</span><span class="akbh mono">${x.k === 'plan' ? '' : x.xp ? `+${x.xp}` : clk(x.e)}</span></button>`;
+};
+const column = (d, missions) => {
+  const tops = d.loose.map(x => ({ ...x, m: missions[x.id] })).filter(x => x.m);
+  const chip = x => `<button class="akac ${famC(missionContact(x.m))}${x.k === 'plan' ? ' akap' : ''}${x.late ? ' agred' : ''}" data-act="open" data-id="${esc(x.m.id)}"${x.k === 'plan' && !x.late ? ' data-drag="1"' : ''}>${x.k === 'due' ? ICON.ring : ''}${title(x.m)}</button>`;
+  const more = tops.length > ALL ? `<button class="akac akam" data-act="agListAt" data-day="${d.day}">+${tops.length - ALL + 1}</button>` : '';
+  const shown = tops.length > ALL ? tops.slice(0, ALL - 1) : tops;
+  return `<div class="akk${d.rel === 0 ? ' akkt' : d.rel < 0 ? ' akkp' : ''}" data-day="${d.day}"><button class="akkd" data-act="agExp" data-day="${d.day}"><b>${esc(cap(wdShort(d.day)))} ${dayN(d.day)}</b></button>
+    <div class="akka">${shown.map(chip).join('')}${more}</div>
+    <div class="akkb" data-act="agExp" data-day="${d.day}">${d.now != null ? `<i class="akpast" style="height:${pc(d.now).toFixed(2)}%"></i>` : ''}${d.blocks.filter(b => b.k === 'sleep').map(b => `<i class="akz${b.pred ? ' akzp' : ''}" style="${pos(b.s, b.e)}"></i>`).join('')}
+    ${d.lanes.L.map(x => block(x, 'L', missions)).join('')}${d.lanes.R.map(x => block(x, 'R', missions)).join('')}${d.now != null ? `<button class="aknl" data-act="agNow" style="top:${pc(d.now).toFixed(2)}%" aria-label="${t('ag.today')}"></button>` : ''}</div></div>`;
+};
+export const agendaCal = (c, { missions, exp }) => {
+  const hours = [];
+  for (let m = COL_START; m <= COL_END; m += 60) hours.push(`<span class="${(m / 60) % 3 === 2 ? 'akh3' : 'akh1'}" style="top:${pc(m).toFixed(2)}%">${String(Math.floor(m / 60) % 24).padStart(2, '0')}${exp ? ':00' : ''}</span>`);
+  return `<div class="akc${exp ? ' akx1' : ''}" id="akC"><div class="akhrs mono" aria-hidden="true"><div class="akhb">${hours.join('')}</div></div><div class="aksc" id="akSc"><div class="akcols">${c.days.map(d => column(d, missions)).join('')}</div></div></div>`;
+};
+
+// Il mese che si apre dal titolo: ogni giorno con la sua mini barra; un tocco e si torna lì.
 const monthShift = (m, k) => { const d = new Date(`${m}-15T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + k); return d.toISOString().slice(0, 7); };
 const agMonthGrid = (c, month, sel) => {
   const by = new Map(c.days.map(d => [d.day, d]));
   const first = new Date(`${month}-01T12:00:00Z`), lead = (first.getUTCDay() + 6) % 7, len = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  const names = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2026, 11, 21 + i, 12)).toLocaleDateString(loc(), { weekday: 'narrow', timeZone: 'UTC' }));
+  const names = Array.from({ length: 7 }, (_, i) => narrow(`2026-12-${21 + i}`));
   const cell = i => {
     const day = `${month}-${String(i).padStart(2, '0')}`, d = by.get(day);
     if (!d) return `<span class="agmd off mono">${i}</span>`;
-    const ev = d.blocks.some(b => b.k === 'event' && !b.spill), done = d.dots.some(x => !x.out) || d.blocks.some(b => b.k === 'workout' || (b.k === 'event' && !b.out && !b.miss));
-    return `<button class="agmd${day === sel ? ' sel' : ''}${d.rel === 0 ? ' today' : ''}${done ? ' did' : ''}" data-act="agJump" data-day="${day}"><b>${i}</b><span>${ev ? '<i></i>' : ''}${dueMarks(d.dues)}</span></button>`;
+    return `<button class="agmd${day === sel ? ' sel' : ''}${d.rel === 0 ? ' today' : ''}${d.rel < 0 ? ' akwp' : ''}" data-act="agJump" data-day="${day}"><b>${i}</b>${miniBar(d)}</button>`;
   };
   const prev = monthShift(month, -1), next = monthShift(month, 1);
   return `<div class="agmonth"><div class="agmnav"><button data-act="agMonthGo" data-m="${prev}"${prev < c.from.slice(0, 7) ? ' disabled' : ''} aria-label="${t('ag.prev')}">${glyph.back}</button><button data-act="agMonthGo" data-m="${next}"${next > c.to.slice(0, 7) ? ' disabled' : ''} aria-label="${t('ag.nextW')}" class="fwd">${glyph.back}</button></div>
@@ -135,10 +175,25 @@ const looseRow = (x, missions) => {
   return `<li class="agr agl${x.late ? ' agred' : ''} ${fam(missionContact(m))}" data-act="open" data-id="${esc(m.id)}"${x.late ? '' : ' data-drag="1"'}><span class="agi">${x.k === 'due' ? ICON.ring : ICON.hex}</span><span class="agn">${title(m)}</span><span class="mono agx">${x.k === 'due' ? t('ac.due') : x.from ? esc(t('ag.carried', { d: dm(x.from) })) : ''}</span></li>`;
 };
 export const agendaDay = (d, { missions }) => {
-  const head = `<div class="agdh"><b>${esc(cap(weekday(d.day)))}</b>${d.rel === 0 ? `<span class="mono muted">${t('ag.today').toLowerCase()}</span>` : ''}${d.rel <= 0 ? `<span class="mono agxp">${d.xp} XP</span>` : `<button class="agplus" data-act="agAdd" data-day="${d.day}" aria-label="${t('ac.add')}">${glyph.plus}</button>`}</div>`;
+  const head = `<div class="agdh"><b>${esc(cap(weekday(d.day)))}</b>${d.rel === 0 ? `<span class="mono muted">${t('ag.today').toLowerCase()}</span>` : ''}${d.rel <= 0 ? `<span class="mono agxp">${d.xp} XP</span>` : ''}</div>`;
   const loose = d.loose.map(x => looseRow(x, missions)).join('');
-  const rows = d.rows.map(r => row({ ...r, day: d.day }, missions)).join('');
-  return `<section class="agday" data-day="${d.day}">${head}${d.rel <= 0 ? bodyLine(d.body) : ''}${loose ? `<ol class="agrows agloose">${loose}</ol>` : ''}${rows ? `<ol class="agrows">${rows}</ol>` : ''}${!loose && !rows ? `<p class="mono muted agempty">—</p>` : ''}</section>`;
+  const list = d.rows.map(r => ({ min: r.min, h: row({ ...r, day: d.day }, missions) }));
+  if (d.now != null) list.splice(list.filter(x => x.min <= d.now).length, 0, { h: `<li class="aknw" data-act="agNow"><span class="mono">${clk(d.now)}</span></li>` });
+  const rows = list.map(x => x.h).join('');
+  return `<section class="agday" data-day="${d.day}">${head}${d.rel <= 0 ? `${miniBar(d)}${bodyLine(d.body)}` : ''}${loose ? `<ol class="agrows agloose">${loose}</ol>` : ''}${rows ? `<ol class="agrows">${rows}</ol>` : ''}${!loose && !rows ? `<p class="mono muted agempty">—</p>` : ''}</section>`;
+};
+// L'elenco: un nastro unico dal primo giorno del registro ai prossimi due mesi; i giorni futuri vuoti di fila in una riga.
+export const agendaList = (c, { missions }) => {
+  const out = [];
+  let empty = [];
+  const flush = () => { if (empty.length) out.push(`<p class="akgap mono" data-day="${empty[0]}">${empty.length > 1 ? `${dm(empty[0])} – ${dm(empty.at(-1))}` : esc(cap(weekday(empty[0])))} · —</p>`); empty = []; };
+  for (const d of c.days) {
+    if (d.rel > 0 && !d.rows.length && !d.loose.length) { empty.push(d.day); continue; }
+    flush();
+    out.push(agendaDay(d, { missions }));
+  }
+  flush();
+  return `<div class="akl" id="akL">${out.join('')}</div>`;
 };
 
 // Il + di un giorno: un piccolo menu, Scegli missione (cerca tra le aperte non bloccate, poi il momento) o Nuova missione.

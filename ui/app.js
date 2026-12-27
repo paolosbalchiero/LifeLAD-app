@@ -6,7 +6,7 @@ import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, superse
 import { searchBox, results, contactPage, listSheetHtml } from './missions.js';
 import { missionsHero, missionsStick, missionsPage } from './roads.js';
 import { missionsNow } from '../core/index.js';
-import { agendaTop, agendaDay, agAddHtml, agAddList, moveHtml } from './agenda.js';
+import { agendaHead, agendaCal, agendaList, agAddHtml, agAddList, moveHtml } from './agenda.js';
 import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, milanRides, streetHeat, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
@@ -42,7 +42,7 @@ import { navIcon } from './today.js';
 import { nowCard, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection, motoHtml } from './today.js';
 import { createDaySwipe } from './dayswipe.js';
 import { daySummary, dayBody } from './agenda.js';
-import { storyAsk, toggleFollow, dayView, dayBounds, dayLineOf, threadNext, flattenLog, briefView, agendaColumns, phaseAtY } from '../core/index.js';
+import { storyAsk, toggleFollow, dayView, dayBounds, dayLineOf, threadNext, flattenLog, briefView, agendaColumns, phaseAtY, COL_START, COL_END } from '../core/index.js';
 
 const COLLECTIONS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
 const CONFIG_KEY = 'lifelad.config';
@@ -468,68 +468,87 @@ const setLens = on => {
   if (on) { window.scrollTo({ top: 0 }); document.getElementById('q')?.focus(); }
 };
 
-// Agenda a colonne (grill-me del 26/12, docs/design.md "Agenda a colonne"): in alto le colonne dei giorni,
-// sotto il giorno scelto. Il giorno scelto è la colonna al centro: scorrendo cambia, toccandone una si centra lei.
-// Scendendo nella lista le colonne si schiacciano in una striscia (--agk da 0 a 1, ui/app.css).
-let agJumpTo = null, agSel = null, agCols = null, agScrollT = null, agTouch = false, agMonthOpen = null;
+// Agenda (grill-me del 27/12, docs/design.md "Agenda: calendario a ore ed elenco"): si apre il calendario a ore
+// (2 giorni con la giornata intera; toccando una colonna il giorno espanso con le ore alte); l'interruttore passa
+// all'elenco (diario per il passato, agenda per il futuro). In cima la settimana con le mini barre.
+let agJumpTo = null, agSel = null, agCols = null, agScrollT = null, agMonthOpen = null, agMode = 'cal', agShown = null, agListDay = null;
+const agMonday = d => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() - (x.getUTCDay() + 6) % 7); return x.toISOString().slice(0, 10); };
 const paintAgenda = () => {
   const st = { ...snapshot(), days: store.all('days') };
   agCols = agendaColumns(st, Date.now());
+  const jumped = !!agJumpTo;
   if (agJumpTo) { agSel = agJumpTo; agJumpTo = null; }
   if (!agSel || agSel < agCols.from || agSel > agCols.to) agSel = agCols.today;
-  const body = document.getElementById('body');
-  const d = agCols.days.find(x => x.day === agSel);
-  body.innerHTML = `${agendaTop(agCols, agSel, agMonthOpen)}<div id="agDay">${agendaDay(d, { missions: store.all('missions') })}</div>`;
+  const missions = store.all('missions'), body = document.getElementById('body');
+  // Ridisegnando nella stessa vista (dati cambiati) si resta dove si era; entrando in una vista si va sul giorno.
+  const same = agShown === `${agMode}|${!!agMonthOpen}` && !jumped && agListDay == null;
+  const keepY = window.scrollY, keepX = document.getElementById('akSc')?.scrollLeft;
+  body.innerHTML = agendaHead(agCols, agSel, agMode, agMonthOpen) + (agMonthOpen ? '' : agMode === 'list' ? agendaList(agCols, { missions }) : agendaCal(agCols, { missions, exp: agMode === 'exp' }));
+  agShown = `${agMode}|${!!agMonthOpen}`;
   paintMove();
   paintAgAdd();
-  const sc = document.getElementById('agSc');
-  agCenter(agSel, false);
-  sc.addEventListener('scroll', () => { clearTimeout(agScrollT); agScrollT = setTimeout(agSettle, agTouch ? 400 : 110); }, { passive: true });
-  sc.addEventListener('touchstart', () => { agTouch = true; }, { passive: true });
-  sc.addEventListener('touchend', () => { agTouch = false; clearTimeout(agScrollT); agScrollT = setTimeout(agSettle, 160); }, { passive: true });
-  agFold();
+  agWeekTo(agSel, false);
+  if (agMonthOpen) return;
+  if (agMode === 'list') {
+    if (same) window.scrollTo(0, keepY);
+    else agListTo(agListDay || agSel);
+    agListDay = null;
+    return;
+  }
+  agSizeCal();
+  const sc = document.getElementById('akSc');
+  if (same && keepX != null) sc.scrollLeft = keepX; else agColTo(agSel, false);
+  if (agMode === 'exp') {
+    if (same) window.scrollTo(0, keepY);
+    else { const d = agCols.days.find(x => x.day === agSel), b = document.querySelector(`.akk[data-day="${agSel}"] .akkb`); if (b) window.scrollTo(0, b.getBoundingClientRect().top + window.scrollY + ((d?.now ?? 540) - 120 - COL_START) - 20); }
+  } else window.scrollTo(0, 0);
+  sc.addEventListener('scroll', () => { clearTimeout(agScrollT); agScrollT = setTimeout(agSettle, 140); }, { passive: true });
 };
-const agColEl = day => document.querySelector(`#agSc .agc[data-day="${day}"]`);
-// Posizione di una colonna dentro le colonne che scorrono (offsetLeft partirebbe dalla testata, che è sticky).
-const agLeft = (sc, el) => el.getBoundingClientRect().left - sc.getBoundingClientRect().left + sc.scrollLeft;
-const agCenter = (day, smooth = true) => {
-  const sc = document.getElementById('agSc'), el = agColEl(day);
-  if (!sc || !el) return;
-  sc.scrollTo({ left: agLeft(sc, el) - (sc.clientWidth - el.offsetWidth) / 2, behavior: smooth && motionOk() ? 'smooth' : 'auto' });
+// Due giorni: la giornata intera sta nello schermo, tra la testata e la barra in basso.
+const agSizeCal = () => {
+  const c = document.getElementById('akC'), b = c?.querySelector('.akkb');
+  if (!c || !b || agMode === 'exp') return;
+  const top = b.getBoundingClientRect().top + window.scrollY;
+  c.style.setProperty('--akH', `${Math.max(320, window.innerHeight - top - 96)}px`);
 };
-// Quando lo scorrimento si ferma: la colonna al centro diventa il giorno scelto.
-const agSettle = () => {
-  const sc = document.getElementById('agSc');
-  // Col mese aperto le colonne sono nascoste: niente da scegliere.
-  if (!sc || agTouch || agDrag || agMonthOpen || !sc.clientWidth) return;
-  const mid = sc.scrollLeft + sc.clientWidth / 2;
-  let best = null, dist = Infinity;
-  for (const el of sc.querySelectorAll('.agc[data-day]')) { const x = Math.abs(agLeft(sc, el) + el.offsetWidth / 2 - mid); if (x < dist) { dist = x; best = el; } }
-  if (best) agSelect(best.dataset.day, false);
+addEventListener('resize', () => { if (tab === 'agenda') agSizeCal(); }, { passive: true });
+const agColEl = day => document.querySelector(`#akSc .akk[data-day="${day}"]`);
+const agColTo = (day, smooth = true) => {
+  const sc = document.getElementById('akSc'), el = agColEl(day);
+  if (sc && el) sc.scrollTo({ left: el.offsetLeft, behavior: smooth && motionOk() ? 'smooth' : 'auto' });
 };
-const agSelect = (day, center = true) => {
-  if (!agCols) return;
-  const d = agCols.days.find(x => x.day === day);
-  if (!d) return;
-  if (center) agCenter(day);
-  if (day === agSel && document.querySelector(`.agday[data-day="${day}"]`)) return;
+const agWeekTo = (day, smooth = true) => {
+  const w = document.getElementById('akW'), el = w?.querySelector(`[data-wk="${agMonday(day)}"]`);
+  if (w && el) w.scrollTo({ left: el.offsetLeft, behavior: smooth && motionOk() ? 'smooth' : 'auto' });
+};
+const agListTo = day => {
+  const el = document.querySelector(`#akL .agday[data-day="${day}"]`) || [...document.querySelectorAll('#akL [data-day]')].find(x => x.dataset.day >= day);
+  if (!el) return;
+  const now = day === agCols?.today && el.querySelector('.aknw');
+  const top = (now || el).getBoundingClientRect().top + window.scrollY - document.getElementById('akH').offsetHeight - (now ? 120 : 8);
+  window.scrollTo(0, Math.max(0, top));
+};
+// Il giorno scelto: segnato nella settimana, nel titolo del mese.
+const agMark = day => {
   agSel = day;
-  haptic('tick');
-  for (const el of document.querySelectorAll('#agSc .agc.sel')) el.classList.remove('sel');
-  agColEl(day)?.classList.add('sel');
-  document.getElementById('agMonth').firstChild.textContent = new Date(`${day}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { month: 'long', timeZone: 'UTC' });
-  document.getElementById('agToday').hidden = day === agCols.today;
-  document.getElementById('agDay').innerHTML = agendaDay(d, { missions: store.all('missions') });
+  for (const el of document.querySelectorAll('#akW .akws')) el.classList.remove('akws');
+  document.querySelector(`#akW .akwd[data-day="${day}"]`)?.classList.add('akws');
+  const mo = document.getElementById('akMo');
+  if (mo) mo.textContent = new Date(`${day}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { month: 'long', timeZone: 'UTC' });
+  agWeekTo(day);
 };
-// Le colonne si schiacciano scendendo: 0 = alte, 1 = striscia sottile.
-const agFold = () => {
-  const top = document.getElementById('agTop');
-  if (!top || tab !== 'agenda') return;
-  const k = Math.max(0, Math.min(1, window.scrollY / 180));
-  top.style.setProperty('--agk', k.toFixed(3));
-  top.classList.toggle('thin', k > 0.85);
+// Scorrendo i giorni (a scatto di uno): il primo giorno visibile diventa quello scelto.
+const agSettle = () => {
+  const sc = document.getElementById('akSc'), first = sc?.querySelector('.akk[data-day]');
+  if (!sc || !first || agDrag || !sc.clientWidth) return;
+  const cols = sc.querySelectorAll('.akk[data-day]'), i = Math.round(sc.scrollLeft / first.offsetWidth), el = cols[Math.max(0, Math.min(cols.length - 1, i))];
+  if (el && el.dataset.day !== agSel) { haptic('tick'); agMark(el.dataset.day); }
 };
-addEventListener('scroll', agFold, { passive: true });
+const agGo = day => {
+  if (!agCols?.days.some(d => d.day === day)) return;
+  agMark(day);
+  if (agMode === 'list') agListTo(day); else agColTo(day);
+};
 
 // Il + di un giorno: cerca tra le aperte non bloccate, per data e storyline; scelta una, il foglio Sposta su quel giorno.
 let agAdd = null;
@@ -553,43 +572,76 @@ const paintAgAdd = () => {
   input?.addEventListener('input', () => { agAdd.q = input.value; document.getElementById('agList').innerHTML = agAddList(agAddCands(agAdd.q)); });
 };
 
-// Trascinare una riga su un'altra colonna (Pol, 26/12): pressione lunga, la riga segue il dito, lasciata su una
-// colonna prende quel giorno e la fase della giornata a quell'altezza; sulla striscia sottile solo il giorno.
+// Gesti con la pressione lunga (420 ms):
+// - su una programmata (calendario o elenco): la si trascina su un'altra fase o un altro giorno, al bordo scorre;
+// - su una cosa fatta nel calendario: la si trascina in su o in giù per correggere l'ora della chiusura;
+// - su uno spazio vuoto del calendario: il menu Scegli / Nuova su quel giorno e quella fase.
 // Gli impegni non si trascinano (si spostano dal Calendar o dalla scheda).
-let agDrag = null, agPressT = null, agPressAt = null, agDragEaten = 0;
+let agDrag = null, agPressT = null, agPressAt = null, agDragEaten = 0, agPinch = null;
 const agDragOff = () => { clearTimeout(agPressT); agPressT = null; };
+const agFrac = (body, y) => { const r = body.getBoundingClientRect(); return (y - r.top) / r.height; };
 const agDropAt = (x, y) => {
-  const el = document.elementFromPoint(x, y)?.closest('#agSc .agc[data-day]');
-  if (!el) return null;
-  const cb = el.querySelector('.agcb').getBoundingClientRect(), thin = document.getElementById('agTop')?.classList.contains('thin');
-  const frac = (y - cb.top) / cb.height;
-  return { el, day: el.dataset.day, at: thin || frac < 0 || frac > 1 ? '' : phaseAtY(frac).id };
+  const hit = document.elementFromPoint(x, y);
+  const col = hit?.closest('#akSc .akk[data-day]');
+  if (col) {
+    const b = col.querySelector('.akkb'), f = agFrac(b, y);
+    return { el: col, day: col.dataset.day, at: hit.closest('.akkb') && f >= 0 && f <= 1 ? phaseAtY(f).id : null };
+  }
+  const sec = hit?.closest('#akL [data-day]');
+  return sec ? { el: sec, day: sec.dataset.day, at: null } : null;
+};
+const agLift = (el, kind, extra = {}) => {
+  const r = el.getBoundingClientRect(), ghost = el.cloneNode(true);
+  ghost.classList.add('agghost');
+  Object.assign(ghost.style, { position: 'fixed', width: `${r.width}px`, height: `${r.height}px`, left: `${r.left}px`, top: `${r.top}px`, margin: 0 });
+  document.body.appendChild(ghost);
+  el.classList.add('aglift');
+  agDrag = { kind, el, ghost, id: el.dataset.id, dx: agPressAt.x - r.left, dy: agPressAt.y - r.top, left: r.left, over: null, ...extra };
+  document.documentElement.classList.add('agdragging');
+  haptic('rigid');
 };
 root.addEventListener('touchstart', e => {
-  const row = e.target.closest('.agday [data-drag][data-id], .agday .agr.fut[data-id]');
-  if (!row || tab !== 'agenda' || e.touches.length > 1) return;
-  const m = store.all('missions')[row.dataset.id];
-  if (!m || m.type === 'evento' || agCols?.days.find(d => d.day === agSel)?.rel < 0) return;
+  if (tab !== 'agenda') return;
+  if (e.touches.length === 2 && agMode === 'exp') { agDragOff(); const [a, b] = e.touches; agPinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); return; }
+  if (e.touches.length > 1) return;
   const p = e.touches[0];
   agPressAt = { x: p.clientX, y: p.clientY };
   agDragOff();
-  agPressT = setTimeout(() => {
-    agPressT = null;
-    const r = row.getBoundingClientRect(), ghost = row.cloneNode(true);
-    ghost.classList.add('agghost');
-    Object.assign(ghost.style, { width: `${r.width}px`, left: `${r.left}px`, top: `${r.top}px` });
-    document.body.appendChild(ghost);
-    row.classList.add('aglift');
-    agDrag = { id: row.dataset.id, row, ghost, dx: agPressAt.x - r.left, dy: agPressAt.y - r.top, over: null };
-    document.documentElement.classList.add('agdragging');
-    haptic('rigid');
-  }, 420);
+  const plan = e.target.closest('#akSc [data-drag][data-id], #akL [data-drag][data-id], #akL .agr.fut[data-id]');
+  const fix = !plan && e.target.closest('#akSc [data-fix]');
+  const empty = !plan && !fix && !e.target.closest('.akb, .akac') && e.target.closest('#akSc .akkb');
+  const today = agCols?.today;
+  if (plan) {
+    const m = store.all('missions')[plan.dataset.id], day = plan.closest('[data-day]')?.dataset.day;
+    if (!m || m.type === 'evento' || (day && day < today)) return;
+    agPressT = setTimeout(() => { agPressT = null; agLift(plan, 'plan'); }, 420);
+  } else if (fix) {
+    agPressT = setTimeout(() => { agPressT = null; agLift(fix, 'fix', { body: fix.closest('.akkb'), day: fix.closest('[data-day]').dataset.day }); }, 420);
+  } else if (empty) {
+    const day = empty.dataset.day, at = phaseAtY(agFrac(empty, p.clientY)).id;
+    agPressT = setTimeout(() => { agPressT = null; agDragEaten = Date.now(); haptic('rigid'); agAdd = { day, at, q: '', mode: 'menu' }; paintAgAdd(); }, 420);
+  }
 }, { passive: true });
 root.addEventListener('touchmove', e => {
+  if (agPinch && e.touches.length === 2) {
+    const [a, b] = e.touches;
+    if (Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) < agPinch * 0.7) { agPinch = null; agMode = 'cal'; haptic('soft'); paintAgenda(); }
+    return;
+  }
   const p = e.touches[0];
   if (agPressT && Math.hypot(p.clientX - agPressAt.x, p.clientY - agPressAt.y) > 8) agDragOff();
   if (!agDrag) return;
   e.preventDefault();
+  if (agDrag.kind === 'fix') {
+    // Solo in verticale, dentro la sua colonna.
+    const r = agDrag.body.getBoundingClientRect(), h = agDrag.ghost.offsetHeight;
+    const top = Math.max(r.top - h + 2, Math.min(r.bottom - 2, p.clientY - agDrag.dy));
+    agDrag.ghost.style.top = `${top}px`;
+    const end = COL_START + Math.round(((top + h - r.top) / r.height) * (COL_END - COL_START) / 5) * 5;
+    agDrag.end = Math.max(COL_START + 5, Math.min(COL_END, end));
+    agDrag.ghost.querySelector('.akbh').textContent = clock(agDrag.end % 1440);
+    return;
+  }
   agDrag.ghost.style.left = `${p.clientX - agDrag.dx}px`;
   agDrag.ghost.style.top = `${p.clientY - agDrag.dy}px`;
   agEdge(p.clientX);
@@ -601,30 +653,45 @@ root.addEventListener('touchmove', e => {
     agDrag.over = at;
   }
 }, { passive: false });
-// Vicino al bordo delle colonne scorrono da sole, un giorno alla volta (secondo grill-me del 27/12).
+// Vicino al bordo del calendario i giorni scorrono da soli, uno alla volta.
 let agEdgeT = null;
 const agEdge = x => {
-  const sc = document.getElementById('agSc'), r = sc?.getBoundingClientRect();
+  const sc = document.getElementById('akSc'), r = sc?.getBoundingClientRect();
   const dir = !r || !agDrag ? 0 : x < r.left + 26 ? -1 : x > r.right - 26 ? 1 : 0;
   if (!dir) { clearInterval(agEdgeT); agEdgeT = null; return; }
   if (agEdgeT) return;
-  const step = () => { const w = sc.querySelector('.agc[data-day]')?.offsetWidth || 50; sc.scrollBy({ left: dir * w, behavior: 'auto' }); haptic('tick'); };
+  const step = () => { const w = sc.querySelector('.akk[data-day]')?.offsetWidth || 160; sc.scrollBy({ left: dir * w, behavior: 'auto' }); haptic('tick'); };
   step();
-  agEdgeT = setInterval(step, 380);
+  agEdgeT = setInterval(step, 500);
 };
-const agDragEnd = () => {
+const agDragEnd = e => {
+  if (e?.touches?.length) return;
+  agPinch = null;
   clearInterval(agEdgeT); agEdgeT = null;
   agDragOff();
   if (!agDrag) return;
-  const { id, row, ghost, over } = agDrag;
+  const d = agDrag;
   agDrag = null;
   agDragEaten = Date.now();
-  ghost.remove();
-  row.classList.remove('aglift');
-  over?.el.classList.remove('agover');
+  d.ghost.remove();
+  d.el.classList.remove('aglift');
+  d.over?.el.classList.remove('agover');
   document.documentElement.classList.remove('agdragging');
-  setTimeout(agSettle, 50);
-  if (over && over.day >= agCols.today) { haptic('soft'); moveTo(id, { day: over.day, at: over.at }); }
+  setTimeout(agSettle, 60);
+  if (d.kind === 'fix') {
+    if (d.end == null) return;
+    const date = d.end >= 1440 ? (() => { const x = new Date(`${d.day}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); })() : d.day;
+    const r = runAction(s => editEntry(s, d.el.dataset.eday, d.el.dataset.e, { t: romeMs(date, d.end % 1440) }));
+    haptic('soft');
+    paint();
+    if (r) showToast(t('me.fixed'), r.undo);
+    return;
+  }
+  const over = d.over;
+  if (!over || over.day < agCols.today) return;
+  const m = store.all('missions')[d.id];
+  haptic('soft');
+  moveTo(d.id, { day: over.day, at: over.at ?? (m?.planAt || '') });
 };
 root.addEventListener('touchend', agDragEnd);
 root.addEventListener('touchcancel', agDragEnd);
@@ -643,7 +710,7 @@ const paintMove = () => {
   const days = agendaDays(snapshot(), Date.now(), { back: 0, ahead: 13 }).days, today = days[0].day;
   const ev = m.type === 'evento', was = ev ? m.when?.slice(0, 10) : m.plan;
   const preset = movePreset; movePreset = null;
-  move = { id: moveId, ev, today, had: !ev && !!m.plan, day: preset || (was >= today ? was : days[1].day), at: ev ? m.when?.slice(11, 16) || '' : m.plan >= today ? m.planAt || '' : '' };
+  move = { id: moveId, ev, today, had: !ev && !!m.plan, day: preset?.day || (was >= today ? was : days[1].day), at: preset?.at || (ev ? m.when?.slice(11, 16) || '' : m.plan >= today ? m.planAt || '' : '') };
   slot.innerHTML = moveHtml(m, { days });
   syncMove();
 };
@@ -1323,6 +1390,8 @@ const leavePage = () => {
   if (history.state) history.replaceState(null, '');
 };
 const enterPage = next => {
+  // L'Agenda si apre sempre sul calendario a ore (grill-me del 27/12).
+  if (next === 'agenda' && tab !== 'agenda') { agMode = 'cal'; agMonthOpen = null; agShown = null; }
   tab = next;
   const u = under[tab] || {};
   detail = u.detail || null; offOpen = !!u.offOpen; idk.sheet = !!u.idk;
@@ -2274,16 +2343,18 @@ root.addEventListener('click', e => {
   else if (act === 'mvPhase') { if (!e.detail) setMove({ at: el.dataset.ph }); }
   else if (act === 'mvPick') { if (matchMedia('(pointer: fine)').matches) try { el.querySelector('input').showPicker(); } catch {} }
   else if (act === 'moveGo') doMove();
-  else if (act === 'agCol') agSelect(el.dataset.day);
-  else if (act === 'agToday') agSelect(agCols?.today);
-  else if (act === 'agAdd') { agAdd = { day: el.dataset.day, q: '', mode: 'menu' }; paintAgAdd(); }
+  else if (act === 'agGo') { if (el.dataset.day === agSel && agMode === 'cal') { agMode = 'exp'; paintAgenda(); } else agGo(el.dataset.day); }
+  else if (act === 'agMode') { agMode = el.dataset.v === 'list' ? 'list' : 'cal'; agMonthOpen = null; paintAgenda(); }
+  else if (act === 'agExp') { if (agMode === 'cal') { agSel = el.dataset.day; agMode = 'exp'; paintAgenda(); } else if (agMode === 'exp' && el.classList.contains('akkd')) { agMode = 'cal'; paintAgenda(); } }
+  else if (act === 'agNow') goTab('today');
+  else if (act === 'agListAt') { agMode = 'list'; agListDay = el.dataset.day; agSel = el.dataset.day; paintAgenda(); }
   else if (act === 'agAddMode' && agAdd) { agAdd.mode = 'pick'; paintAgAdd(); setTimeout(() => document.getElementById('agQ')?.focus(), 50); }
-  else if (act === 'agAddNew') { agAdd = null; paintAgAdd(); openPlus({ day: el.dataset.day }); }
+  else if (act === 'agAddNew') { const day = el.dataset.day; agAdd = null; paintAgAdd(); openPlus({ day }); }
   else if (act === 'agMonth') { agMonthOpen = agMonthOpen ? null : agSel.slice(0, 7); paintAgenda(); }
   else if (act === 'agMonthGo') { agMonthOpen = el.dataset.m; paintAgenda(); }
-  else if (act === 'agJump') { agMonthOpen = null; agSel = el.dataset.day; paintAgenda(); }
+  else if (act === 'agJump') { agMonthOpen = null; agJumpTo = el.dataset.day; paintAgenda(); }
   else if (act === 'agAddShut') { agAdd = null; paintAgAdd(); }
-  else if (act === 'agAddPick') { const day = agAdd?.day; agAdd = null; paintAgAdd(); moveId = el.dataset.id; movePreset = day; paintMove(); }
+  else if (act === 'agAddPick') { const pre = agAdd ? { day: agAdd.day, at: agAdd.at || '' } : null; agAdd = null; paintAgAdd(); moveId = el.dataset.id; movePreset = pre; paintMove(); }
   else if (act === 'moveShut') { moveId = null; paintMove(); }
   else if (act === 'rmEntry') { const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e)); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
   else if (act === 'contact') openContact(el.dataset.c, srcOf(el));

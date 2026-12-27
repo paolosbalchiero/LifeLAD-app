@@ -1,6 +1,6 @@
 // Scheda missione (docs/design.md, tavola 5, alternativa D). Solo disegno: le azioni le fa app.js.
 import { personChips } from './people.js';
-import { gameDay, FAMILY, missionContact, estimate, closeXp, isWaitStep, mapsSearch, pathUp } from '../core/index.js';
+import { gameDay, FAMILY, missionContact, estimate, closeXp, isWaitStep, missionPlace, pathUp } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { hoursBadge, tagTo, esc, dm, HEX, tag, whenLabel, metaLine, linkWhy } from './today.js';
@@ -64,9 +64,16 @@ const contextBlock = (m, v, places, missions) => {
   if (ppl.length) rows.push([t('sheet.with'), personChips(ppl)]);
   // Il posto si tocca e apre la sua scheda (review del 24/12).
   const where = [...(m.ctx || []).map(k => `<button class="chip pchip" data-act="ctxList" data-k="${esc(k)}">${esc(t(`ctx.${k}`))}</button>`),
-    ...(m.placeId && places[m.placeId] ? [`<button class="chip pchip" data-act="placeCard" data-id="${esc(m.placeId)}">${icon('casa', 'ic s13')}${esc(places[m.placeId].name)}</button>`] : m.place ? [`<a class="chip pchip" href="${esc(mapsSearch(m.place))}" target="_blank" rel="noopener">${esc(m.place)}</a>`] : []),
+    ...(() => {
+      // Il posto: la sua scheda o le coordinate; un indirizzo si cerca; il solo nome apre Dove per sceglierlo (27/12).
+      const pl = missionPlace(m, places);
+      if (!pl) return [];
+      if (pl.id) return [`<button class="chip pchip" data-act="placeCard" data-id="${esc(pl.id)}">${icon('casa', 'ic s13')}${esc(places[pl.id].name)}</button>`];
+      if (pl.u) return [`<a class="chip pchip" href="${esc(pl.u)}" target="_blank" rel="noopener">${esc(m.place)}</a>`];
+      return [`<button class="chip pchip" data-act="edit" data-id="${esc(m.id)}" data-row="place">${esc(m.place)}</button>`];
+    })(),
     // Dove: si sceglie o si cambia da qui (docs/design.md, "Mappa: Esplora e Mezzi").
-    ...(v.done ? [] : [`<button class="chip pchip" data-act="edit" data-id="${esc(m.id)}" data-row="place" aria-label="${t('plus.r.place')}">${places[m.placeId] ? glyph.pen : glyph.pin}</button>`])];
+    ...(v.done ? [] : [`<button class="chip pchip" data-act="edit" data-id="${esc(m.id)}" data-row="place" aria-label="${t('plus.r.place')}">${places[missionPlace(m, places)?.id] ? glyph.pen : glyph.pin}</button>`])];
   if (where.length) rows.push([t('sheet.where'), where.join('')]);
   if (v.story.name) rows.push([t('sheet.story'), `<button class="klink" data-act="storyToggle"><b>${esc(v.story.name)}</b> <span class="mono muted">${v.story.done}/${v.story.list.length}</span></button>`]);
   if (m.due) rows.push([t('sheet.due'), v.done ? dm(m.due) : `<button class="klink" data-act="move" data-id="${esc(m.id)}">${dm(m.due)}${m.due < v.day ? ` · <b class="late">${t('sheet.passed')}</b>` : ''}</button>`]);

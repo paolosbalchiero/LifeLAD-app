@@ -122,3 +122,15 @@ test('the published city reaches the towns around, in the same format, without t
   for (const c of [[9.19, 45.464], [9.04, 45.53], [9.27, 45.58], [9.29, 45.395], [9.055, 45.477], [9.295, 45.49], [9.125, 45.405], [9.075, 45.575]]) assert.ok(inside(c), String(c));
   for (const k of ['a', 'b', 'c', 'p', 'w', 'g', 'r']) assert.ok(st[k].length > 100, k);
 });
+
+// Il posto nella scheda (Pol, 27/12/2026): mai una ricerca su Mappe col solo nome, porta nel posto sbagliato.
+test('mission place: saved place, coordinates, same name, address; never the bare name', async () => {
+  const { missionPlace } = await import('../core/index.js');
+  const places = { pizza: { name: 'Pizza di Mario', lat: 45.1, lon: 9.1 } };
+  assert.deepEqual(missionPlace({ placeId: 'pizza', place: 'altro' }, places), { id: 'pizza', u: null });
+  assert.match(missionPlace({ place: 'Campo di Bowser', lat: 45.5, lon: 11.6 }, places).u, /coordinate=45.5,11.6/);
+  assert.deepEqual(missionPlace({ place: 'Pizza di Mario, Corso Fungo' }, places), { id: 'pizza', u: null });
+  assert.match(missionPlace({ place: 'Castello di Peach, Via dei Funghi 4, Milano' }, places).u, /query=Via%20dei%20Funghi%204/);
+  assert.deepEqual(missionPlace({ place: 'Padel Wario Vicenza' }, places), { id: null, u: null }, 'the bare name has no search link');
+  assert.equal(missionPlace({}, places), null);
+});

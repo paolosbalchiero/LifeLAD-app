@@ -1781,46 +1781,11 @@ html { scroll-padding-top: 16px; }
 /* ---------- Agenda a colonne (grill-me del 26/12/2026, docs/design.md) ---------- */
 /* --agk: 0 colonne alte, 1 striscia sottile (scendendo). Il margine sotto tiene ferma la pagina mentre si schiacciano. */
 .body.ag { display: block; }
-.agtop { --agk: 0; --agh: calc(220px - 198px * var(--agk)); position: sticky; top: 0; z-index: 3; margin: calc(-1 * env(safe-area-inset-top)) calc(-1 * var(--screen-side)) calc(198px * var(--agk)); padding: env(safe-area-inset-top) var(--screen-side) 8px; background: var(--background); }
-.agtop.thin { border-bottom: 1px solid var(--line); }
-.agth { display: flex; justify-content: space-between; align-items: center; min-height: 40px; padding-left: 28px; }
-.agth b { font-size: 22px; font-weight: 900; text-transform: capitalize; }
-.agtoday { height: 32px; padding: 0 14px; border-radius: var(--radius-pill); background: var(--neutral); font-weight: 700; font-size: 14px; color: var(--ink); }
-.aggrid { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 4px; }
-.aghrs { position: relative; margin-top: 50px; height: var(--agh); font-size: 10px; color: var(--secondary-ink); opacity: calc(1 - var(--agk) * 1.6); }
-.aghrs span { position: absolute; right: 0; transform: translateY(-50%); }
-.agsc { overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
-.agsc::-webkit-scrollbar { display: none; }
-.agcols { list-style: none; margin: 0; padding: 0; display: flex; }
-.agc { flex: 0 0 min(calc(100% / 7), 64px); padding: 0 2px; scroll-snap-align: center; display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
-.agch { height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 12px; line-height: 1.05; }
-.agch .mono { font-size: 10px; color: var(--secondary-ink); text-transform: uppercase; }
-.agch b { font-size: 17px; font-weight: 800; }
-.agc.today .agch .mono { color: var(--ink); font-weight: 700; }
-.agc.sel .agch { background: var(--ink); color: var(--background); }
-.agc.sel .agch .mono { color: inherit; opacity: .75; }
-.agcb { position: relative; height: var(--agh); border-radius: 10px; background: color-mix(in srgb, var(--ink) 4%, transparent); overflow: hidden; }
-.agc.sel .agcb { box-shadow: inset 0 0 0 2px var(--ink); }
-.agc.agover .agcb { box-shadow: inset 0 0 0 3px var(--yellow); background: color-mix(in srgb, var(--yellow) 18%, transparent); }
-.agpad { pointer-events: none; }
-.agpad .agcb, .agpad .agch { visibility: hidden; }
-.agb { position: absolute; left: 3px; right: 3px; border-radius: 4px; transition: opacity .15s; opacity: calc(1 - var(--agk) * 1.4); }
-.agb-z { left: 0; right: 0; border-radius: 0; background: color-mix(in srgb, var(--ink) 16%, transparent); }
-.agb-f { background: var(--k); }
-.agb-o { background: var(--c); box-shadow: inset 0 0 0 1.5px var(--k); }
-.agb-p { background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--k) 35%, transparent) 3px 5px); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--k) 70%, transparent); }
-.agnow { position: absolute; left: 0; right: 0; height: 2px; background: var(--ink); z-index: 1; opacity: calc(1 - var(--agk) * 1.4); }
-.agnow::before { content: ''; position: absolute; left: -1px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
-.agdots { position: absolute; inset: 0; display: flex; gap: 3px; justify-content: center; align-items: center; opacity: calc((var(--agk) - .6) * 2.5); pointer-events: none; }
-.agdot { width: 7px; height: 7px; border-radius: 50%; background: var(--k); }
-.agdot.o { background: transparent; box-shadow: inset 0 0 0 1.5px var(--k); }
 .agday { padding: 14px 2px 0; }
 .agdh { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .agdh b { font-size: 24px; font-weight: 900; line-height: 1.1; }
 .agdh .agxp, .agdh .agplus { margin-left: auto; }
 .agxp { font-size: 15px; font-weight: 700; }
-.agplus { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--neutral); color: var(--ink); }
-.agplus .gl { width: 20px; height: 20px; }
 .agrows { list-style: none; margin: 6px 0 0; padding: 0; }
 .agloose { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .agr { display: grid; grid-template-columns: 50px 20px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 46px; border-top: 1px solid color-mix(in srgb, var(--ink) 7%, transparent); font-size: 15px; background: var(--background); cursor: pointer; position: relative; }
@@ -1851,21 +1816,9 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 .agadd .agr { background: transparent; }
 
 /* Secondo grill-me (27/12): notti previste, impegni saltati, puntini, scadenze, mese, menu del +. */
-.agb-zp { background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.agb-x { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 28%, transparent); }
-.agpt { position: absolute; left: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--k); box-shadow: 0 0 0 1.5px var(--background); opacity: calc(1 - var(--agk) * 1.4); }
-.agpt.o { background: var(--background); box-shadow: inset 0 0 0 2px var(--k); }
-.agdue { display: flex; gap: 2px; height: 6px; margin-top: 2px; align-items: center; }
-.agdue i { width: 5px; height: 5px; border-radius: 50%; box-shadow: inset 0 0 0 1.2px currentColor; opacity: .8; }
-.agdue em { font: 700 8px/1 var(--font-mono); font-style: normal; }
-.agdue.agred { color: var(--red); }
-.agc.sel .agdue:not(.agred) { color: var(--background); }
 .agr.miss .agn { color: var(--secondary-ink); text-decoration: line-through; font-weight: 500; }
 .agr.miss .agt, .agr.miss .agx { opacity: .6; }
 .agr.agred .agi, .agr.agred .agx { color: var(--red); }
-.agmo { display: flex; align-items: center; gap: 4px; font-size: 22px; font-weight: 900; text-transform: capitalize; color: var(--ink); }
-.agmo .gl { width: 16px; height: 16px; transition: transform .2s; }
-.agmo[aria-expanded="true"] .gl { transform: rotate(180deg); }
 .agmonth { margin: 6px 0 4px 28px; }
 .agmnav { display: flex; justify-content: space-between; margin-bottom: 4px; }
 .agmnav button { width: 36px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: var(--neutral); color: var(--ink); }
@@ -1876,9 +1829,6 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 .agmg > .mono { font-size: 10px; color: var(--secondary-ink); text-transform: uppercase; }
 .agmd { height: 46px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink); }
 .agmd b { font-size: 15px; font-weight: 800; }
-.agmd span { display: flex; gap: 3px; align-items: center; height: 6px; }
-.agmd span > i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
-.agmd.did { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 .agmd.today b { text-decoration: underline; text-underline-offset: 3px; }
 .agmd.sel { background: var(--ink); color: var(--background); }
 .agmd.sel span > i { background: var(--background); }
@@ -1886,7 +1836,6 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 .agmenu { display: grid; gap: 10px; }
 .agmenu button { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .agmenu .gl { width: 20px; height: 20px; }
-.aggrid[hidden] { display: none; }
 
 /* Rilievo leggero su tutte le tessere (Pol, 27/12/2026): come le barre degli impegni nella linea del giorno
    e le etichette del Calendario di iOS. Luce sopra e a sinistra, ombra sotto e a destra, appena accennate.
@@ -1894,3 +1843,89 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 :root { --relief: inset 0 1px 0 rgb(255 255 255 / .5), inset 1px 0 0 rgb(255 255 255 / .22), inset -1px 0 0 rgb(0 0 0 / .07), inset 0 -1px 0 rgb(0 0 0 / .1), 0 1px 2px rgb(0 0 0 / .06); }
 @media (prefers-color-scheme: dark) { :root { --relief: inset 0 1px 0 rgb(255 255 255 / .14), inset 1px 0 0 rgb(255 255 255 / .06), inset -1px 0 0 rgb(0 0 0 / .22), inset 0 -1px 0 rgb(0 0 0 / .3), 0 1px 2px rgb(0 0 0 / .3); } }
 :where(.bigcard, .now, .tile, .tile3, .tpanel, .lcard, .ncard, .ask, .hc, .brief, .brc, .ng, .lvc, .spnow, .ptile, .pgr, .pgp, .tro, .trbig, .trt, .mseason, .dte, .dday2, .moreday, .mv, .pex, .rbadge, .chip, .pill, .pill2, .play, .lens, .more, .agtoday, .agplus, .settle .strow, .pquick button, .epick button, .offb button, .agmenu button, .seg button.on, .pseg button.on, .tabs button.on) { box-shadow: var(--relief); }
+
+/* ---------- Agenda: calendario a ore ed elenco (grill-me del 27/12/2026, docs/design.md) ---------- */
+.akh { position: sticky; top: 0; z-index: 4; margin: calc(-1 * env(safe-area-inset-top)) calc(-1 * var(--screen-side)) 0; padding: env(safe-area-inset-top) var(--screen-side) 6px; background: var(--background); }
+.akt { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding-left: 28px; }
+.akmo { font-size: 26px; font-weight: 900; letter-spacing: -.02em; color: var(--ink); text-transform: capitalize; }
+.akmo em { font-style: normal; color: var(--secondary-ink); }
+.aksw { display: flex; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background: var(--neutral); box-shadow: var(--relief); }
+.aksw button { width: 40px; height: 34px; border-radius: var(--radius-pill); display: grid; place-items: center; color: var(--secondary-ink); }
+.aksw button[aria-pressed="true"] { background: var(--background); color: var(--ink); box-shadow: var(--relief); }
+.aksw .gl { width: 18px; height: 18px; }
+.akw { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; margin-top: 2px; }
+.akw::-webkit-scrollbar { display: none; }
+.akwr { display: flex; }
+.akwd { flex: 0 0 calc(100% / 7); padding: 2px 3px 4px; display: flex; flex-direction: column; align-items: stretch; gap: 3px; color: var(--ink); }
+.akwm { scroll-snap-align: start; }
+.akwd i { font-style: normal; font-size: 10px; color: var(--secondary-ink); text-align: center; }
+.akwd b { width: 34px; height: 34px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; font-size: 17px; font-weight: 750; }
+.akwd.akwp b { color: var(--secondary-ink); }
+.akwd.akws b { box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); }
+.akwd.akwt b { background: var(--red); color: #fff; box-shadow: none; }
+.akwd.akws.akwt b { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--red); }
+.akwd.agover b { background: var(--yellow); color: #000; }
+/* La mini barra: come la barra del giorno di Oggi, in piccolo. */
+.akm { position: relative; display: block; height: 9px; border-radius: 3px; background: var(--neutral); overflow: hidden; }
+.akm i { position: absolute; top: 0; bottom: 0; }
+.akm .akmz { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 30%, transparent) 0 2px, transparent 2px 4px); }
+.akm .akmz.akmq { opacity: .45; }
+.akm .akme { background: var(--k); border-radius: 1px; }
+.akm .akme.akmx { opacity: .3; }
+.akm .akmd { top: auto; height: 3px; background: var(--k); }
+.akm .akmp { top: auto; height: 3px; box-shadow: inset 0 0 0 1px var(--k); }
+.akm .akmn { width: 2px; background: var(--red); }
+/* Il calendario a ore: colonna delle ore, giorni che scorrono a scatto di uno. */
+.akc { --akH: 520px; display: grid; grid-template-columns: 26px minmax(0, 1fr); margin-top: 2px; }
+.akc.akx1 { --akH: 1440px; grid-template-columns: 44px minmax(0, 1fr); }
+.akhrs { padding-top: 76px; font-size: 9.5px; color: var(--secondary-ink); }
+.akhb { position: relative; height: var(--akH); }
+.akhb span { position: absolute; right: 4px; transform: translateY(-50%); }
+.akc:not(.akx1) .akhb .akh1 { display: none; }
+.akc.akx1 .akhb span { font-size: 11px; }
+.aksc { overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.aksc::-webkit-scrollbar { display: none; }
+.akcols { position: relative; display: flex; }
+.akk { flex: 0 0 50%; min-width: 0; scroll-snap-align: start; border-left: 1px solid var(--line); }
+.akc.akx1 .akk { flex-basis: 100%; }
+@media (min-width: 900px) { .akc:not(.akx1) .akk { flex-basis: calc(100% / 7); } }
+.akkd { display: flex; align-items: center; width: 100%; height: 30px; padding: 0 6px; color: var(--ink); text-align: left; }
+.akkd b { font-size: 14px; font-weight: 800; white-space: nowrap; }
+.akkt .akkd { color: var(--red); }
+.akka { height: 46px; padding: 0 3px 4px; display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
+.akac { display: flex; align-items: center; gap: 4px; height: 19px; min-width: 0; padding: 0 6px; border-radius: 6px; background: var(--c); color: var(--o); font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--relief); text-align: left; }
+.akac .gl { width: 11px; height: 11px; flex: none; }
+.akac.akap { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--k); }
+.akac.agred { background: var(--late-bg); color: var(--late-ink); }
+.akac.akam { background: var(--neutral); color: var(--ink); align-self: flex-start; }
+.akkb { position: relative; height: var(--akH); background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--akH) / 24 - 1px), color-mix(in srgb, var(--ink) 7%, transparent) calc(var(--akH) / 24 - 1px), color-mix(in srgb, var(--ink) 7%, transparent) calc(var(--akH) / 24)); }
+.akkp .akkb::before, .akpast { content: ''; position: absolute; left: 0; right: 0; top: 0; background: color-mix(in srgb, var(--ink) 5%, transparent); pointer-events: none; }
+.akkp .akkb::before { bottom: 0; }
+.akk.agover .akkb { box-shadow: inset 0 0 0 2px var(--yellow); }
+.akz { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 15%, transparent) 0 3px, color-mix(in srgb, var(--ink) 5%, transparent) 3px 6px); pointer-events: none; }
+.akz.akzp { opacity: .45; }
+.akb { position: absolute; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 3px; padding: 2px 4px; overflow: hidden; border-radius: 5px; background: var(--c); color: var(--o); box-shadow: var(--relief); font-size: 11px; font-weight: 700; line-height: 1.15; text-align: left; z-index: 1; }
+.akbt { display: flex; align-items: flex-start; gap: 2px; min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
+.akbt .gl { width: 11px; height: 11px; flex: none; margin-top: 1px; }
+.akbh { font-size: 10px; font-weight: 500; opacity: .75; white-space: nowrap; }
+.akc:not(.akx1) .akbh { display: none; }
+.akc:not(.akx1) .akbs .akbt, .akb.akbxs .akbt, .akb.akbxs .akbh { display: none; }
+.akc.akx1 .akb { padding: 4px 7px; font-size: 13px; border-radius: 7px; }
+.akc.akx1 .akbh { font-size: 11px; }
+.akb.akbd { opacity: .6; }
+.akb.akbx { opacity: .35; text-decoration: line-through; }
+.akb.akbr { background: var(--k); color: #fff; opacity: .8; }
+.akb.akbl { background: var(--k); color: #fff; animation: devLive 2s ease-in-out infinite; }
+.akb.akbp { background: transparent; color: var(--ink); box-shadow: none; outline: 1.5px dashed var(--k); outline-offset: -1.5px; }
+.aknl { position: absolute; left: 0; right: 0; height: 16px; margin-top: -8px; z-index: 2; padding: 0; background: none; }
+.aknl::after { content: ''; position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: var(--red); }
+.akkt .aknl::before { content: ''; position: absolute; left: -5px; top: 3px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
+/* L'elenco: diario e agenda, con la riga rossa di adesso. */
+.akl .agday .akm { height: 10px; margin: 2px 0 8px; }
+.aknw { position: relative; height: 18px; list-style: none; cursor: pointer; }
+.aknw::before { content: ''; position: absolute; left: 50px; right: 0; top: 8px; height: 2px; background: var(--red); }
+.aknw span { position: absolute; left: 0; top: 0; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; line-height: 18px; }
+.akgap { padding: 12px 0 12px 58px; border-top: 1px solid var(--line); color: var(--secondary-ink); font-size: 12px; }
+.agmd { gap: 4px; }
+.agmd .akm { width: 80%; height: 7px; }
+.agmd.akwp b { color: var(--secondary-ink); }

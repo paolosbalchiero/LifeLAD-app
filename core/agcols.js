@@ -4,7 +4,7 @@
 // Le cose senza ora (scadenze, in programma senza momento) stanno solo nella lista, in cima. Solo calcoli.
 import { gameDay, addDays, minuteOfDay, calendarDay } from './dates.js';
 import { PHASES, atMinute } from './phase.js';
-import { missionContact, entryContact } from './rules.js';
+import { missionContact, entryContact, estimate } from './rules.js';
 import { agendaDays, dayBounds } from './agenda.js';
 import { dayLineOf } from './today.js';
 
@@ -45,6 +45,23 @@ const longest = evs => {
   for (const e of [...evs].sort((a, b) => (b.end - b.start) - (a.end - a.start))) if (!kept.some(k => e.start < k.end && k.start < e.end)) kept.push(e);
   return kept;
 };
+
+// Corsie (grill-me del 27/12, "Agenda: calendario a ore ed elenco"): chi si sovrappone si affianca, solo dove si tocca.
+// A ogni elemento aggiunge li (la sua corsia, da 0) e ln (quante corsie ha il suo gruppo).
+export const packLanes = items => {
+  const out = [], sorted = [...items].sort((a, b) => a.s - b.s || b.e - a.e);
+  let group = [], end = -Infinity;
+  const flush = () => {
+    const ends = [];
+    for (const x of group) { let i = ends.findIndex(v => v <= x.s); if (i < 0) { i = ends.length; ends.push(0); } ends[i] = x.e; x.li = i; }
+    for (const x of group) x.ln = ends.length;
+    out.push(...group); group = [];
+  };
+  for (const x of sorted) { if (group.length && x.s >= end) flush(); group.push({ ...x }); end = Math.max(end, x.e); }
+  if (group.length) flush();
+  return out;
+};
+const phaseEnd = a => { const i = PHASES.findIndex(p => p.start === a); return i >= 0 && PHASES[i + 1] ? PHASES[i + 1].start : Math.min(a + 60, COL_END); };
 
 const fromDay = (state, d, nowMs, usual) => {
   const { missions } = state, day = d.day;
@@ -107,7 +124,18 @@ const fromDay = (state, d, nowMs, usual) => {
     ...overdue.map(id => ({ k: 'due', id, late: true })),
     ...d.planned.filter(x => !timed.includes(x)).map(x => ({ k: 'plan', id: x.id, from: x.from }))
   ];
-  return { day, rel: line.rel, now, xp: d.xp, body: d.body, blocks: blocks.map(clip), spill, dots, dues, rows, loose };
+  // Calendario a ore: impegni nella corsia di sinistra (tutti, affiancati); a destra le cose fatte (un blocco lungo
+  // quanto la stima che finisce alla chiusura), il timer col tempo vero, gli allenamenti e le programmate nella loro fase.
+  const L = evs.map(e => ({ k: 'event', id: e.id, s: e.start, e: e.end, c: missionContact(missions[e.id]), out: fut(e), miss: miss(e), done: !!e.done }));
+  const R = [
+    ...closes.map(e => { const end = lineMin(e.t, day); return { k: 'done', id: e.missionId, s: end - estimate(missions[e.missionId]), e: end, c: missionContact(missions[e.missionId]), xp: e.xp || 0, entry: e.id, eday: day }; }),
+    ...timers.map(e => { const end = lineMin(e.t, day); return { k: 'time', id: e.missionId || null, s: end - e.mins, e: end, c: entryContact(e.contact), xp: e.xp || 0, label: e.label || '', entry: e.id, eday: day }; }),
+    ...(line.timer && now != null ? [{ k: 'live', id: line.timer.id || null, s: line.timer.start, e: Math.max(now, line.timer.start + 5), c: line.timer.id ? missionContact(missions[line.timer.id]) : null }] : []),
+    ...workouts.map(w => ({ k: 'workout', s: w.s, e: w.s + (Number(w.min) || 30), c: 'salute', w })),
+    ...timed.map(x => { const a = atMinute(x.at); return { k: 'plan', id: x.id, s: a, e: phaseEnd(a), c: missionContact(missions[x.id]), at: x.at, due: !!x.due }; })
+  ].map(clip).filter(x => x.e > x.s);
+  const lanes = { L: packLanes(L.map(clip).filter(x => x.e > x.s)), R: packLanes(R) };
+  return { day, rel: line.rel, now, xp: d.xp, body: d.body, blocks: blocks.map(clip), spill, dots, dues, rows, loose, lanes };
 };
 
 // Tutte le colonne, dal primo giorno del registro a due mesi avanti.
@@ -117,7 +145,13 @@ export const agendaColumns = (state, nowMs) => {
   const a = agendaDays(state, nowMs, { back: span(from, today), ahead: span(today, to) });
   const usual = usualNight(state, today);
   const days = a.days.map(d => fromDay(state, d, nowMs, usual));
-  days.forEach((d, i) => { if (i && days[i - 1].spill.length) d.blocks = [...days[i - 1].spill.map(clip), ...d.blocks]; });
+  days.forEach((d, i) => {
+    const sp = i ? days[i - 1].spill : [];
+    if (!sp.length) return;
+    d.blocks = [...sp.map(clip), ...d.blocks];
+    const evSp = sp.filter(b => b.k === 'event').map(b => ({ k: 'event', id: b.id, s: b.s, e: b.e, c: b.c, out: b.out, miss: b.miss, done: !b.out && !b.miss, spill: true }));
+    if (evSp.length) d.lanes.L = packLanes([...evSp, ...d.lanes.L.map(({ li, ln, ...x }) => x)]);
+  });
   return { today, from, to, days };
 };
 
