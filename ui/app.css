@@ -120,7 +120,7 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { -webkit-a
 .ladbtn { flex: none; line-height: 0; margin: -6px 0 -6px -4px; }
 .head h1 { font-size: min(38px, 9.7vw); font-weight: 900; line-height: 1.05; letter-spacing: -.02em; white-space: nowrap; }
 @media (max-width: 389px) { .head h1 { font-size: 8.6vw; } }
-.htl { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
+.htl { display: flex; flex-wrap: nowrap; align-items: center; column-gap: 4px; }
 .htl { position: relative; }
 #thinkSlot { position: absolute; left: -24px; top: -31px; line-height: 0; z-index: 2; }
 #sideThink { position: absolute; left: 62px; top: 4px; line-height: 0; }
@@ -512,7 +512,7 @@ html.sheet-open, html.sheet-open body, html:has(.veil), html:has(.veil) body { o
 .mgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px 4px; }
 .wdh { text-align: center; color: var(--secondary-ink); }
 .legend { display: flex; gap: 14px; align-items: center; margin-top: 4px; flex-wrap: wrap; }
-.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; }
 .legend svg { width: 14px; }
 .dsheet-veil { z-index: 9; }
 .dtop { align-items: center; }
@@ -864,7 +864,7 @@ html.plus-open, html.plus-open body { overflow: hidden; }
 .pstool { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pstool label { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary-ink); }
 .pstool label .pinp { width: 72px; }
-.pstool button { min-height: 38px; min-width: 38px; padding: 0 11px; border-radius: var(--radius-pill); background: var(--neutral); font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 5px; }
+.pstool button { min-height: 38px; min-width: 38px; padding: 0 11px; border-radius: var(--radius-pill); background: var(--neutral); font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; }
 .pstool button .gl { width: 15px; height: 15px; }
 .pstool button.on { background: var(--ink); color: var(--background); }
 .pstool button:disabled { opacity: .35; }
@@ -964,7 +964,7 @@ html.idk-open, html.idk-open body { overflow: hidden; }
 .offt { display: grid; grid-template-columns: 6px 1fr; gap: 10px; text-align: left; width: 100%; }
 .offt .late { color: var(--red); }
 .offb { display: flex; gap: 6px; padding-left: 16px; flex-wrap: wrap; }
-.offb button { min-height: 40px; padding: 0 13px; border-radius: var(--radius-pill); background: var(--neutral); font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 5px; }
+.offb button { min-height: 40px; padding: 0 13px; border-radius: var(--radius-pill); background: var(--neutral); font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; }
 .offb button .gl { width: 15px; height: 15px; }
 .offb .go { background: var(--ink); color: var(--background); }
 .ohint { line-height: 1.5; }
@@ -1027,7 +1027,7 @@ html.idk-open, html.idk-open body { overflow: hidden; }
 .goal:first-of-type { border-top: 0; }
 .goal:disabled { cursor: default; opacity: 1; color: inherit; }
 .gt { display: flex; flex-direction: column; gap: 1px; }
-.gt b { font-size: 16px; display: inline-flex; align-items: center; gap: 5px; }
+.gt b { font-size: 16px; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; }
 .gt b .gl { width: 16px; height: 16px; color: var(--cura-mark); }
 .gbar { height: 8px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
 .gbar i { display: block; height: 100%; border-radius: 9px; background: var(--ink); transition: width .5s ease; }
@@ -1216,9 +1216,10 @@ html { scroll-padding-top: 16px; }
 .dbub > .mono { max-width: 100%; white-space: nowrap; }
 .dbw { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dbub > .dbo, .dbub > .dbans, .dbub > .durq { margin-top: auto; margin-bottom: 0; }
-/* Cresce dalla punta, senza passare dal trasparente: la dissolvenza sembrava un ricaricamento (Pol, 28/12). */
-.dbub.din { animation: dbubGrow .16s ease-out; transform-origin: var(--x) -6px; }
-@keyframes dbubGrow { from { transform: scale(.94); } }
+/* Il movimento di apertura e chiusura è in bubMove (ui/app.js), dalla punta e senza passare dal trasparente. */
+.dbub { transform-origin: var(--x) -6px; }
+.tpanel { transform-origin: var(--tx) -6px; }
+.bye { pointer-events: none; }
 .dbub::before { content: ''; position: absolute; top: -6px; left: calc(var(--x) - 6px); width: 12px; height: 12px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
 .dbub .mono { font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
 .dbub .mono .gl { width: 12px; height: 12px; }
@@ -1236,7 +1237,6 @@ html { scroll-padding-top: 16px; }
 @keyframes devLive { 0%, 100% { transform: none; } 50% { transform: scaleY(1.12); } }
 @keyframes dtmRun { to { background-position: 24px 0; } }
 @keyframes dtkIn { 0% { transform: scale(0); } 60% { transform: scale(1.6); } 100% { transform: none; } }
-@keyframes dbubIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 /* Fila di quattro tessere (grill-me del 24/12 sera): icona e numero, il dettaglio in un pannello sotto; grigia se manca il dato. */
 .tiles3 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .tile3 { height: 76px; min-width: 0; padding: 0; border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; background: var(--c); color: var(--o); }
@@ -1251,7 +1251,6 @@ html { scroll-padding-top: 16px; }
 .tnone { background: var(--neutral); color: var(--secondary-ink); }
 .trun { transition: stroke-dasharray .6s; }
 .tpanel { position: relative; margin-top: 10px; padding: 14px 16px; border-radius: 18px; background: var(--c); color: var(--o); display: flex; flex-direction: column; gap: 10px; }
-.tpin { animation: dbubIn .18s ease-out; }
 .tpanel::before { content: ''; position: absolute; top: -6px; left: calc(var(--tx) - 7px); width: 14px; height: 14px; border-radius: 3px; background: inherit; transform: rotate(45deg); }
 .tph { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; }
 .tph b { font-weight: 800; font-size: 17px; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
@@ -1288,7 +1287,7 @@ html { scroll-padding-top: 16px; }
 @keyframes yawn { 0%, 100% { transform: none; } 35%, 60% { transform: scale(1.05, .9) translateY(2px); } }
 @keyframes yawnEyes { 0%, 100% { transform: none; } 35%, 60% { transform: scaleY(.25); } }
 .fidget .all { animation: sway .5s ease-in-out 3; }
-@media (prefers-reduced-motion: reduce) { .dev.live, .dtm, .dtk.fresh, .dbub, .tpin, .trun, .tile3.tload svg, .tile3.bump b, .now.fly, .nenter > .now { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .dev.live, .dtm, .dtk.fresh, .trun, .tile3.tload svg, .tile3.bump b, .now.fly, .nenter > .now { animation: none !important; transition: none !important; } }
 /* Agenda nuova (review del 24/12): giorni che scorrono, striscia di 7 esagoni per saltare. */
 .ajump { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
 .ajh { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 0; }
@@ -1318,7 +1317,7 @@ html { scroll-padding-top: 16px; }
 .axp .chev { width: 11px; height: 11px; margin-left: 4px; }
 .axp[aria-expanded="true"] .chev { transform: rotate(180deg); }
 .axpb { display: inline-flex; align-items: center; min-height: 32px; }
-.wkn { display: inline-flex; align-items: center; gap: 5px; }
+.wkn { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; }
 .wkn .hexrow { display: inline-flex; gap: 1px; }
 .wkn .hexrow svg { width: 10px; height: 10px; }
 .msco { display: flex; flex-direction: column; gap: 10px; }
@@ -1393,6 +1392,8 @@ html { scroll-padding-top: 16px; }
 .msx .ssteps li.d .stt { color: color-mix(in srgb, var(--o) 60%, transparent); }
 .mfoot { position: sticky; bottom: 0; z-index: 2; margin: auto -18px 0; padding: 14px 18px max(16px, env(safe-area-inset-bottom)); background: linear-gradient(to bottom, color-mix(in srgb, var(--c) 0%, transparent), var(--c) 30%); }
 .mfoot .btns { margin-top: 0; }
+/* I link stanno affiancati, non uno per riga (Pol, 28/12). */
+.lnkrow { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .mfest { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none; opacity: 0; color: var(--o); }
 .msx.fest .mfest { opacity: 1; background: color-mix(in srgb, var(--c) 94%, transparent); transition: opacity .15s; }
 .mfc { width: 96px; height: 96px; border-radius: 50%; background: var(--o); color: var(--c); display: flex; align-items: center; justify-content: center; transform: scale(.3); }
@@ -1571,9 +1572,8 @@ html { scroll-padding-top: 16px; }
 .dvnow { display: inline-flex; align-items: center; gap: 2px; min-height: var(--min-touch-target); padding: 0 16px; border-radius: var(--radius-pill); background: var(--ink); color: var(--background); font-weight: 800; font-size: 14px; }
 .dvnow .chev { width: 16px; height: 16px; transform: rotate(-90deg); }
 .dvb { display: inline-flex; transform: rotate(180deg); }
-.dvsum { font-size: 13px; color: var(--secondary-ink); text-align: left; padding: 0; min-height: 24px; position: relative; display: flex; align-items: center; }
-/* Alta quanto basta perché titolo e riassunto stiano accanto al Lad: la barra resta ferma passando da un giorno all'altro. */
-.dvsum::after { content: ''; position: absolute; inset: -4px 0 -14px; }
+.dvsum { display: inline-flex; align-items: center; gap: 6px; min-height: var(--min-touch-target); margin-right: auto; padding: 0 14px; border-radius: var(--radius-pill); background: var(--neutral); font-size: 14px; box-shadow: var(--relief); }
+.dvsum svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 3; }
 
 /* ---------- "A motore acceso" (Pol, 25/12): l'avviso di chiusura con gli esagoni ---------- */
 .toast.moto { display: block; background: var(--c); color: var(--o); border-radius: 26px; padding: 10px 16px 16px; max-width: 440px; box-shadow: 0 6px 26px rgb(0 0 0 / .28); }

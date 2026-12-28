@@ -42,17 +42,19 @@ const doneRow = (m, x) => {
   return `<div class="arow done fam-${FAMILY[c]}" data-act="open" data-id="${esc(m.id)}"><span class="mono at">${hm(x.t)}</span><span class="abar"></span><span class="ac"><b>${glyph.check} ${esc(m.title)}</b></span><span class="mono ax">+${x.xp}</span></div>`;
 };
 
-// Un giorno visto da Oggi (Pol, 25/12): il riassunto sotto la data e le cose di quel giorno, con le stesse righe dell'Agenda.
+// Un giorno visto da Oggi (Pol, 25/12): le cose di quel giorno, con le stesse righe dell'Agenda. Accanto e sotto la data
+// niente: Lad, giorno e barra stanno fermi da un giorno all'altro (Pol, 28/12). Nei giorni passati gli XP con l'esagono stanno
+// accanto a Oggi e aprono il Diario.
 const nOf = (k, n) => n ? t(n === 1 ? `dv.${k}One` : `dv.${k}N`, { n }) : '';
-export const daySummary = v => {
-  if (v.rel < 0) return `<button class="dvsum mono" data-act="diaryDay" data-day="${v.day}">${[`+${v.xp} XP`, nOf('done', v.done)].filter(Boolean).join(' · ')}</button>`;
-  const txt = [nOf('ev', v.events.length), nOf('plan', v.planned.length), nOf('due', v.dues.length)].filter(Boolean).join(' · ');
-  return `<span class="dvsum mono">${txt}</span>`;
+const daySummary = v => {
+  if (v.rel >= 0) return '';
+  const say = [`${v.xp} XP`, nOf('done', v.done)].filter(Boolean).join(' · ');
+  return `<button class="dvsum" data-act="diaryDay" data-day="${v.day}" aria-label="${esc(say)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg><b>${v.xp}</b></button>`;
 };
 export const dayBody = (v, { missions, wanted }) => {
   const sec = (title, rows) => rows.length ? `<section class="thens"><div class="sech"><h3>${title}</h3></div>${rows.join('')}</section>` : '';
   const past = v.rel < 0;
-  return `<div class="dview"><div class="dvtop"><button class="dvnow" data-act="dayNow">${past ? '' : BACK}${t('ag.today')}${past ? glyph.chev : ''}</button></div>${past ? bodyLine(v.body) : ''}
+  return `<div class="dview"><div class="dvtop">${daySummary(v)}<button class="dvnow" data-act="dayNow">${past ? '' : BACK}${t('ag.today')}${past ? glyph.chev : ''}</button></div>${past ? bodyLine(v.body) : ''}
     ${sec(t('dv.events'), v.events.map(e => evRow(missions[e.id], e)))}
     ${sec(t('dv.plan'), v.planned.map(x => planRow(missions[x.id], x)))}
     ${sec(t('dv.dues'), v.dues.map(id => dueRow(missions[id], wanted)))}

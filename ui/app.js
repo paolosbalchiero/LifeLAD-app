@@ -41,7 +41,7 @@ import { storyPageHtml } from './storypage.js';
 import { navIcon } from './today.js';
 import { nowCard, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection, motoHtml } from './today.js';
 import { createDaySwipe } from './dayswipe.js';
-import { daySummary, dayBody } from './agenda.js';
+import { dayBody } from './agenda.js';
 import { storyAsk, toggleFollow, dayView, dayBounds, dayLineOf, threadNext, flattenLog, briefView, agendaColumns, phaseAtY, COL_START, COL_END } from '../core/index.js';
 
 const COLLECTIONS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
@@ -239,7 +239,7 @@ const screens = {
         <span><span id="warnSlot"></span><button class="iconbtn" data-act="settings" aria-label="${t('settings')}">${glyph.gear}</button></span></div>
       <div id="warnPop"></div>
       <div id="updSlot"></div>
-      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div class="htl"><h1 id="day" data-act="dayAgenda" role="button" tabindex="0"></h1><div id="wantedSlot"></div><div id="thinkSlot"></div></div><div id="lineSlot"></div></div>
+      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div class="htl"><h1 id="day" data-act="dayAgenda" role="button" tabindex="0"></h1><div id="thinkSlot"></div></div><div id="lineSlot"></div></div>
       <p class="mono small muted status" id="status"></p>
       <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : ' ag'}"></div>
     </section>
@@ -328,12 +328,45 @@ const ladHtml = (size, today) => {
 
 let swipe = null, daySwipe = null, paintLater = false, detail = null, nightDrag = false, health = null;
 // La barra del giorno con la sua nuvoletta. Si riscrive solo se cambia qualcosa: a ogni sincronizzazione la nuvoletta
-// rifaceva l'ingresso (Pol, 28/12). L'ingresso c'è solo quando la apre un tocco (tapLine).
+// rifaceva l'ingresso (Pol, 28/12). L'ingresso c'è solo quando la apre un tocco (tapLine), l'uscita sempre (bubMove).
 let lineDay = null, lineOf = null;
 // Da aprire da sola: prima l'impegno finito e non segnato ("l'hai fatto?", Pol 25/12), poi il prossimo impegno. Chiusa resta
 // chiusa finché sono gli stessi; con "No" l'impegno non lo chiede più oggi (resta fuori posto).
 const autoLine = today => [endedOnLine(today.line, askedNo(today.day)), nextOnLine(today.line)].filter(Boolean);
-const paintLine = () => {
+// Le nuvolette compaiono e spariscono con lo stesso movimento, al contrario (Pol, 28/12): si aprono dalla punta come una
+// tendina e si richiudono lì, e quello che sta sotto le segue senza saltare. `draw` ridisegna; `ref` è il primo elemento sotto,
+// da cui si misura lo spostamento vero; `host` è chi cede lo spazio (la nuvoletta, o la sua casella se dopo non c'è altro).
+const BUB_MS = 200;
+const bubMove = (slot, q, ref, draw, { enter = true, host = null } = {}) => {
+  const find = () => slot?.querySelector(`${q}:not(.bye)`), y = () => ref()?.getBoundingClientRect().top ?? 0;
+  const old = find(), from = y(), idx = old ? [...old.parentElement.children].filter(x => !x.matches('.bye')).indexOf(old) : -1;
+  draw();
+  const now = find();
+  if (!slot || old === now) return;
+  slot.getAnimations().forEach(a => a.cancel());
+  slot.querySelectorAll('.bye').forEach(x => x.remove());
+  if (!motionOk() || (now && !old && !enter)) return;
+  const to = y(), rad = getComputedStyle(now || old).borderTopLeftRadius || '14px', clip = (px, side = 0) => `inset(-14px ${side}px ${px}px ${side}px round ${rad})`, opt = { duration: BUB_MS, easing: 'ease-out' };
+  const el = now || old;
+  if (!now) {
+    // Quella che se ne va resta il tempo del movimento: non si tocca e non ha più id (salvo le sfumature del cielo).
+    el.classList.add('bye');
+    el.inert = true;
+    el.setAttribute('aria-hidden', 'true');
+    for (const x of [el, ...el.querySelectorAll('[id]')]) if (!x.closest('defs')) x.removeAttribute('id');
+    const box = slot.querySelector('.dline') || slot;
+    box.insertBefore(el, box.children[idx] || null);
+  }
+  const base = parseFloat(getComputedStyle(host || el).marginBottom) || 0, full = y(), h = el.offsetHeight;
+  const a = { marginBottom: `${base + from - full}px` }, b = { marginBottom: `${base + to - full}px` };
+  const shut = { clipPath: clip(h), transform: 'scale(.94)' }, open = { clipPath: clip(-8, -14), transform: 'none' };
+  const look = now ? [old ? { clipPath: clip(Math.max(-8, full - from)) } : shut, old ? { clipPath: clip(-8, -14) } : open] : [open, shut];
+  (host || el).animate([a, b], { ...opt, fill: now ? 'none' : 'forwards' });
+  const last = el.animate(look, { ...opt, fill: now ? 'none' : 'forwards' });
+  if (!now) last.onfinish = () => { el.remove(); host?.getAnimations().forEach(x => x.cancel()); };
+};
+let lineWas = '';
+const paintLine = (enter = false) => {
   const today = current, dayV = lineDay;
   // Giorno nuovo (dopo le 5): la nuvoletta di ieri non resta.
   if (lineOf && lineOf !== today.day) { lineSel = null; lineSkip.clear(); }
@@ -343,17 +376,19 @@ const paintLine = () => {
     const nx = autoLine(today).find(e => !lineSkip.has(e.id));
     lineSel = nx ? { k: 'e', id: nx.id, auto: true } : null;
   }
-  setHtml(document.getElementById('lineSlot'), tab === 'today' ? dayLine(dayV?.line ?? today.line, store.all('missions'), dayV?.day ?? today.day, lineSel) : '');
+  const slot = document.getElementById('lineSlot'), key = `${tab}|${dayV?.day ?? today.day}`, same = key === lineWas;
+  lineWas = key;
+  const draw = () => setHtml(slot, tab === 'today' ? dayLine(dayV?.line ?? today.line, store.all('missions'), dayV?.day ?? today.day, lineSel) : '');
+  // Cambiando giorno o schermata si muove già tutto: niente tendina.
+  if (same) bubMove(slot, '.dbub', () => document.getElementById('body'), draw, { enter }); else draw();
 };
 // Toccare un blocco, uno spillo o la striscia del cielo tocca solo la barra: il resto della schermata resta fermo.
 const tapLine = (k, id) => {
-  const was = !!lineSel;
   lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id };
   // Chiusa da un tocco non ne apre un'altra al suo posto.
   if (!lineSel) { if (k === 'e') lineSkip.add(id); if (current) for (const e of autoLine(current)) lineSkip.add(e.id); }
   if (daySwipe?.busy()) { paintLater = true; return; }
-  paintLine();
-  if (!was) document.querySelector('#lineSlot .dbub')?.classList.add('din');
+  paintLine(true);
 };
 
 const paint = () => {
@@ -389,7 +424,6 @@ const paint = () => {
   prevStars = today.wanted.stars;
   if (backOnTrack) setTimeout(() => { haptic('done'); showToast(t('o.backOnTrack')); replayLad(); }, 300);
   $('day').textContent = dayTitle(dayV?.day ?? today.day);
-  $('wantedSlot').innerHTML = dayV ? daySummary(dayV) : '';
   const thought = wantedLine(today.wanted);
   setThought('thinkSlot', dayV ? '' : thought, backOnTrack);
   setThought('sideThink', thought, backOnTrack);
@@ -1794,7 +1828,7 @@ const tilesReady = () => {
 };
 const paintTilePanel = () => {
   const slot = document.getElementById('tpslot');
-  if (slot) slot.innerHTML = tilePanel(tileData, tileOpen, true);
+  if (slot) bubMove(slot, '.tpanel', () => slot.nextElementSibling || document.querySelector('.colday'), () => { slot.innerHTML = tilePanel(tileData, tileOpen); }, { host: slot });
   document.querySelectorAll('.tile3').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.k === tileOpen)));
 };
 // Toccare una tessera apre il suo dettaglio; se il dato manca, porta a metterlo.

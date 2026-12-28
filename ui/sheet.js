@@ -31,7 +31,7 @@ const nextStep = (m, v) => {
 };
 
 const buttons = (m, v, timer) => {
-  if (v.done) return `<div class="btns"><span class="mono closed">${glyph.check}${t('sheet.closed')}</span><button class="done" data-act="reopen">${t('sheet.reopen')}</button></div>`;
+  if (v.done) return `<div class="btns"><span class="mono closed">${glyph.check}${t('sheet.closed')}</span><button class="done" data-act="edit" data-id="${esc(m.id)}">${glyph.pen}${t('sheet.aEdit')}</button><button class="done" data-act="reopen">${t('sheet.reopen')}</button></div>`;
   if (v.blocked?.kind === 'prereq') return `<div class="btns"><button class="done" data-act="close" data-id="${esc(m.id)}" data-force="1">${glyph.check}<span>${t('sheet.doneAnyway')}</span></button></div>`;
   if (v.blocked) return '';
   return `<div class="btns">${v.running
@@ -55,7 +55,7 @@ const notesBlock = m => {
   const links = [...(m.links || []), ...(m.link ? [{ t: m.link, u: m.link }] : [])].filter(l => /^https?:\/\//.test(l.u || ''));
   if (!links.length && !m.notes) return '';
   return `<section class="blk"><div class="sech"><h3>${t('sheet.notes')}</h3></div>
-    ${links.map(l => `<a class="link" href="${esc(l.u)}" target="_blank" rel="noopener"><span>${esc(l.t || l.u)}</span><span class="mono muted">↗</span></a>`).join('')}
+    ${links.length ? `<div class="lnkrow">${links.map(l => `<a class="link" href="${esc(l.u)}" target="_blank" rel="noopener"><span>${esc(l.t || l.u)}</span><span class="mono muted">↗</span></a>`).join('')}</div>` : ''}
     ${m.notes ? `<p class="note">${linkify(m.notes)}</p>` : ''}</section>`;
 };
 
@@ -124,7 +124,7 @@ const storyStrip = (missions, m, v, open) => {
 
 const actionRow = (m, v) => {
   const a = (act, ic, label, extra = '') => `<button class="ma" data-act="${act}" data-id="${esc(m.id)}"${extra}><span class="mac">${ic}</span><span class="mono">${esc(label)}</span></button>`;
-  if (v.done) return `<div class="macts">${a('edit', glyph.pen, t('sheet.aEdit'))}</div>`;
+  if (v.done) return ''; // chiusa: Modifica sta in basso accanto a Riapri (Pol, 28/12)
   return `<div class="macts">
     ${a('queue', v.inQueue ? glyph.check : glyph.plus, v.inQueue ? t('sheet.aQueued') : t('sheet.aQueue'), ` aria-pressed="${v.inQueue}"`)}
     ${a('move', `<span class="mvr">${glyph.back}</span>`, m.plan && m.type !== 'evento' ? dm(m.plan) : t('sheet.aMove'))}

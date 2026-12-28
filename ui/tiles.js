@@ -87,11 +87,11 @@ const PANEL = {
 };
 
 // Pannello sotto la fila: ha la punta sotto la sua tessera.
-export const tilePanel = (d, open, enter = false) => {
+export const tilePanel = (d, open) => {
   const ix = ['xp', 'me', 'bo', 'sy'].indexOf(open);
   const fam = { xp: 'musica', me: 'making', bo: 'cura', sy: d.stories.find(x => x.name === d.storyName)?.fam }[open];
   if (ix < 0 || !fam || (open === 'me' && !d.meteo) || (open === 'bo' && d.sleepH == null)) return '';
-  return `<div class="tpanel fam-${fam}${enter ? ' tpin' : ''}" id="tpanel" style="--tx:${12.5 + 25 * ix}%">${PANEL[open](d)}${open === 'bo' ? `<button class="tcover" data-act="det" data-k="nights" data-id="${d.day}" aria-label="${t('dt.nights')}"></button>` : ''}</div>`;
+  return `<div class="tpanel fam-${fam}" id="tpanel" style="--tx:${12.5 + 25 * ix}%">${PANEL[open](d)}${open === 'bo' ? `<button class="tcover" data-act="det" data-k="nights" data-id="${d.day}" aria-label="${t('dt.nights')}"></button>` : ''}</div>`;
 };
 
 export const tilesStrip = (d, { open = null, bump = new Set(), loading = false } = {}) => {
