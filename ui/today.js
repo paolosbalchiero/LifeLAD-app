@@ -325,16 +325,17 @@ const skyBubble = (sun, nowMin) => {
   const top = Math.max(1, ...sun.els), low = Math.max(1, -Math.min(...sun.els));
   const y = e => e >= 0 ? SKY_Y - e / top * (SKY_Y - 18) : SKY_Y - e / low * (SKY_H - SKY_Y - 12);
   const d = `M${sun.els.map((e, i) => `${(i / (sun.els.length - 1) * 1000).toFixed(1)} ${y(e).toFixed(1)}`).join('L')}`;
-  const on = nowMin != null && nowMin >= LINE_FROM && nowMin <= LINE_TO, sy = on ? y(sun.elev(nowMin)) : 0;
+  // Fuori dalla barra (dopo l'una, prima delle 6) il sole sta al bordo, come il segno rosso di adesso.
+  const on = nowMin != null, at = on ? Math.max(LINE_FROM + 50, Math.min(LINE_TO - 50, nowMin)) : 0, sy = on ? y(sun.elev(at)) : 0;
   const to = nowMin == null ? '' : nowMin < sun.rise ? `↑ ${inH(nowMin, sun.rise)}` : nowMin < sun.set ? `↓ ${inH(nowMin, sun.set)}` : sun.next ? `↑ ${inH(nowMin, sun.next)}` : '';
   const band = (a, b, c) => `<rect x="0" width="1000" y="${y(a).toFixed(1)}" height="${(y(b) - y(a)).toFixed(1)}" fill="${skyColor(c)}"/>`;
-  return `<div class="dbub dsky" style="--x:${on ? pos(nowMin) : 50}%" role="status"><div class="dskc">
+  return `<div class="dbub dsky" style="--x:${on ? pos(at) : 50}%" role="status"><div class="dskc">
     <svg viewBox="0 0 1000 ${SKY_H}" preserveAspectRatio="none" aria-hidden="true">
       <defs><linearGradient id="dskg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${skyColor(30)}"/><stop offset=".45" stop-color="${skyColor(14)}"/><stop offset=".72" stop-color="${skyColor(8)}"/><stop offset=".92" stop-color="${skyColor(3)}"/><stop offset="1" stop-color="${skyColor(0)}"/></linearGradient></defs>
       <rect width="1000" height="${SKY_Y}" fill="url(#dskg)"/>${band(0, -6, -6)}${band(-6, -12, -9)}${band(-12, -18, -12)}${band(-18, -low - 90, -18)}
       <path class="dskp" d="${d}"/><line class="dskh" x1="0" x2="1000" y1="${SKY_Y}" y2="${SKY_Y}"/>
     </svg>
-    ${on ? `<span class="dsks" style="left:${pos(nowMin)}%;top:${sy.toFixed(1)}px;--hz:${(SKY_Y - sy + 9).toFixed(1)}px"></span>` : ''}
+    ${on ? `<span class="dsks" style="left:${pos(at)}%;top:${sy.toFixed(1)}px;--hz:${(SKY_Y - sy + 9).toFixed(1)}px"></span>` : ''}
     <span class="dskl mono" style="left:max(10px, ${pos(sun.rise)}%)">↑ ${hm(sun.rise)}</span><span class="dskl r mono" style="right:max(10px, ${100 - pos(sun.set)}%)">↓ ${hm(sun.set)}</span>
     <span class="dskt"><b>${esc(sun.len)}</b>${to ? `<span class="mono">${esc(to)}</span>` : ''}</span>
   </div></div>`;

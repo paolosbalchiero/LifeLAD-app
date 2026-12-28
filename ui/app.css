@@ -1210,7 +1210,10 @@ html { scroll-padding-top: 16px; }
 .dhrs span { position: absolute; top: 2px; transform: translateX(-50%); }
 .dhrs span:first-child { transform: none; }
 .dhrs span:last-child { transform: translateX(-100%); }
-.dbub { position: relative; margin-top: 8px; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--c, var(--neutral)); color: var(--o, var(--ink)); animation: dbubIn .18s ease-out; }
+.dbub { position: relative; margin-top: 8px; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--c, var(--neutral)); color: var(--o, var(--ink)); }
+/* Cresce dalla punta, senza passare dal trasparente: la dissolvenza sembrava un ricaricamento (Pol, 28/12). */
+.dbub.din { animation: dbubGrow .16s ease-out; transform-origin: var(--x) -6px; }
+@keyframes dbubGrow { from { transform: scale(.94); } }
 .dbub::before { content: ''; position: absolute; top: -6px; left: calc(var(--x) - 6px); width: 12px; height: 12px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
 .dbub .mono { font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
 .dbub .mono .gl { width: 12px; height: 12px; }

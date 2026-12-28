@@ -327,6 +327,30 @@ const ladHtml = (size, today) => {
 };
 
 let swipe = null, daySwipe = null, paintLater = false, detail = null, nightDrag = false, health = null;
+// La barra del giorno con la sua nuvoletta. Si riscrive solo se cambia qualcosa: a ogni sincronizzazione la nuvoletta
+// rifaceva l'ingresso (Pol, 28/12). L'ingresso c'è solo quando la apre un tocco (tapLine).
+let lineDay = null;
+const paintLine = () => {
+  const today = current, dayV = lineDay;
+  // Aperta da sola: prima l'impegno finito e non segnato ("l'hai fatto?", Pol 25/12), poi il prossimo impegno.
+  // Chiusa resta chiusa finché è lo stesso; con "No" l'impegno non lo chiede più oggi (resta fuori posto).
+  if (!dayV && lineSel === null) {
+    const over = endedOnLine(today.line, askedNo(today.day));
+    const nx = over && over.id !== lineSkip ? over : nextOnLine(today.line);
+    if (nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true };
+  }
+  setHtml(document.getElementById('lineSlot'), tab === 'today' ? dayLine(dayV?.line ?? today.line, store.all('missions'), dayV?.day ?? today.day, lineSel) : '');
+};
+// Toccare un blocco, uno spillo o la striscia del cielo tocca solo la barra: il resto della schermata resta fermo.
+const tapLine = (k, id) => {
+  const was = !!lineSel;
+  lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id };
+  if (!lineSel && k === 'e') lineSkip = id;
+  if (daySwipe?.busy()) { paintLater = true; return; }
+  paintLine();
+  if (!was) document.querySelector('#lineSlot .dbub')?.classList.add('din');
+};
+
 const paint = () => {
   if (view !== 'home' || !store) return;
   if (swipe?.busy() || daySwipe?.busy() || tileScroll || tileTouch || nightDrag || openPicker()) { paintLater = true; return; }
@@ -364,15 +388,8 @@ const paint = () => {
   const thought = wantedLine(today.wanted);
   setThought('thinkSlot', dayV ? '' : thought, backOnTrack);
   setThought('sideThink', thought, backOnTrack);
-  // Aperta da sola sul prossimo impegno; chiusa resta chiusa finché il prossimo impegno è lo stesso.
-  // Aperta da sola: prima l'impegno finito e non segnato ("l'hai fatto?", Pol 25/12), poi il prossimo impegno.
-  // Chiusa resta chiusa finché è lo stesso; con "No" l'impegno non lo chiede più oggi (resta fuori posto).
-  if (!dayV && lineSel === null) {
-    const over = endedOnLine(today.line, askedNo(today.day));
-    const nx = over && over.id !== lineSkip ? over : nextOnLine(today.line);
-    if (nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true };
-  }
-  $('lineSlot').innerHTML = tab === 'today' ? dayLine(dayV?.line ?? today.line, missions, dayV?.day ?? today.day, lineSel) : '';
+  lineDay = dayV;
+  paintLine();
   // Tono dell'ora tolto (Pol, 24/12): al suo posto l'arco delle ore di luce.
   const nowM = today.now ? missions[today.now.id] : null;
   if (dayV) $('body').innerHTML = dayBody(dayV, { missions, wanted: new Set(today.wanted.missions) });
@@ -1807,8 +1824,8 @@ const doFollow = name => {
   paint();
   showToast(t(r.followed ? 'tl.followOn' : 'tl.followOff', { v: name }), null, { label: t('undo'), fn: () => { runAction(s => toggleFollow(s, name, Date.now())); paint(); } });
 };
-// La nuvoletta della barra si chiude toccando altrove.
-root.addEventListener('click', e => { if (lineSel && !e.target.closest('.dline')) { if (lineSel.k === 'e') lineSkip = lineSel.id; lineSel = null; paint(); } }, true);
+// La nuvoletta della barra si chiude toccando altrove, ma non sulle tessere: sopra e sotto si aprono e chiudono da sole (Pol, 28/12).
+root.addEventListener('click', e => { if (lineSel && !e.target.closest('.dline, .tile3, #tpslot')) { if (lineSel.k === 'e') lineSkip = lineSel.id; lineSel = null; paint(); } }, true);
 // Il Lad vive: ogni tanto guarda verso Adesso, la sera tardi sbadiglia, si agita se qualcosa scade o inizia tra poco.
 setInterval(() => {
   if (document.visibilityState !== 'visible' || tab !== 'today' || !current || celebrate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -2319,7 +2336,7 @@ root.addEventListener('click', e => {
   else if (act === 'openMe') jumpMe(el);
   else if (act === 'evDone') { const id = el.dataset.id; lineSel = null; lineSkip = id; doClose(id); }
   else if (act === 'evNot') { const id = el.dataset.id; askedAdd(current?.day || todayIso(), id); lineSel = null; lineSkip = id; paint(); }
-  else if (act === 'lineSel') { const k = el.dataset.k, id = el.dataset.id; lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id }; if (!lineSel && k === 'e') lineSkip = id; paint(); }
+  else if (act === 'lineSel') tapLine(el.dataset.k, el.dataset.id);
   else if (act === 'dayNow') showDay(null);
   else if (act === 'briefTab') { briefOpen = briefOpen === el.dataset.k ? null : el.dataset.k; paint(); }
   else if (act === 'briefShut') { const day = todayIso(); localStorage.setItem(BRIEF_KEY, JSON.stringify({ ...briefMine(day), shut: true })); paint(); }
