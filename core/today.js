@@ -14,6 +14,7 @@ import { rankNext, pickThen, reachable, mustDo, LEVEL } from './next.js';
 import { isLater } from './phase.js';
 import { openKids, tappaCloses, tappaXp } from './tree.js';
 import { doneOf } from './done.js';
+import { cooked } from './cook.js';
 
 const MIN = 60000;
 export const THEN_N = 3;
@@ -187,10 +188,10 @@ const timeEntry = (state, nowMs, rand) => {
   return { mins, entry };
 };
 
-const result = ({ writes, added = [], day, prevMissions = {}, prevTimer, summary }) => ({
+const result = ({ writes, added = [], day, prevMissions = {}, prevTimer, docs, summary }) => ({
   writes,
   summary,
-  undo: { day, ids: added.map(e => e.id), missions: prevMissions, timer: prevTimer }
+  undo: { day, ids: added.map(e => e.id), missions: prevMissions, timer: prevTimer, ...(docs?.length ? { docs } : {}) }
 });
 
 export const stopTimer = (state, nowMs, rand) => {
@@ -302,7 +303,9 @@ export const closeMission = (state, id, nowMs, { rand, rules = RULES, force = fa
   const real = evStart == null ? 0 : minuteOfDay(nowMs) + (calendarDay(nowMs) > day ? 1440 : 0) - evStart;
   const begun = real >= 5 && Math.abs((nowMs - prevTimer.start) / MIN - real) <= 15;
   const next = m.repeat ? markRepeat(strip(m), nowMs) : m.again ? { ...strip(m), lastRun: nowMs } : { ...strip(m), ...(begun ? { mins: real } : {}), status: 'done', doneAt: nowMs };
-  writes.push({ coll: 'missions', id, data: next, message: `Chiusa: ${m.title}` });
+  // Un piatto cucinato (core/cook.js): la dispensa scende e il pasto va nel giorno.
+  const ck = cooked(state, m, nowMs);
+  writes.push({ coll: 'missions', id, data: ck ? { ...next, cook: ck.cook } : next, message: `Chiusa: ${m.title}` }, ...(ck?.writes || []));
   if (Array.isArray(m.spawn)) {
     const lab = new Date(nowMs).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'Europe/Rome' });
     m.spawn.forEach((tp, k) => {
@@ -334,7 +337,7 @@ export const closeMission = (state, id, nowMs, { rand, rules = RULES, force = fa
     bonus += tc.added.reduce((s, e) => s + e.xp, 0);
   }
   writes.push({ ...appendLog(state, day, added), message: `Chiusa: ${m.title} +${xp + bonus} XP` });
-  return result({ writes, added, day, prevMissions, prevTimer, summary: { kind: 'close', xp: xp + bonus + (added[0].kind === 'time' ? added[0].xp : 0), close: xp, combo: pos >= 2 ? pos : 0, contact: missionContact(m) } });
+  return result({ writes, added, day, prevMissions, prevTimer, docs: ck?.docs, summary: { kind: 'close', xp: xp + bonus + (added[0].kind === 'time' ? added[0].xp : 0), close: xp, combo: pos >= 2 ? pos : 0, contact: missionContact(m) } });
 };
 
 export const toggleStep = (state, id, index, nowMs, rand) => {
@@ -367,6 +370,9 @@ export const undoWrites = (state, undoIn) => {
     const entries = [...(doc?.entries || []).filter(e => !undo.ids.includes(e.id)), ...undo.restore.entries].sort((a, b) => a.t - b.t);
     writes.push({ coll: 'log', id: undo.day, op: 'set', data: { ...(doc ? strip(doc) : {}), entries }, message: 'Ripristinato nel registro' });
     undo = { ...undo, ids: [], restore: null };
+  }
+  for (const { coll, id, data } of undo.docs || []) {
+    writes.push(data ? { coll, id, op: 'set', data, message: `Annullato: ${coll}/${id}` } : { coll, id, op: 'delete', message: `Annullato: ${coll}/${id}` });
   }
   for (const [id, data] of Object.entries(undo.days || {})) {
     writes.push(data ? { coll: 'days', id, op: 'set', data, message: `Annullato: ${id}` } : { coll: 'days', id, op: 'delete', message: `Annullato: ${id}` });

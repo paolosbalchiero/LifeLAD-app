@@ -1,12 +1,12 @@
 // L'attività del mattino di Claude (docs/mattina.md nel repository dei dati).
 //   node tools/mattina.mjs leggi  <cartella dati> [--at ISO]              → la situazione di oggi, in JSON
 //   node tools/mattina.mjs scrivi <cartella dati> <piano.json> [--at ISO] → controlla e scrive coda, brief e impegni
-// piano.json: { ids: [fino a 3], mails: [{ t, who, at, missionId, u }], events: [{ gcal, title, when, mins, contact, people, place, link, missionId }] }
+// piano.json: { ids: [fino a 3], mails: [{ t, who, at, missionId, u }], dishes: [{ id, t, ico, mins, for, ing: [{ p, q, soon }], steps: [] }], events: [{ gcal, title, when, mins, contact, people, place, link, missionId }] }
 // Se qualcosa non torna non scrive niente: missioni inventate, chiuse, bloccate, che oggi non si possono fare.
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buildToday, dayLineOf, gameDay, addDays, followed, nextStep, estimate, missionContact, bareTitle, isDone, isBlocked, isWaiting, parseHealth, mergeHealth, sleepHours, LAD_CONTACTS } from '../core/index.js';
+import { buildToday, dayLineOf, gameDay, addDays, followed, nextStep, estimate, missionContact, bareTitle, isDone, isBlocked, isWaiting, parseHealth, mergeHealth, sleepHours, LAD_CONTACTS, cookOn, runsOut, ingredients, DISH_ICONS, MEALS } from '../core/index.js';
 import { parseJsonl, serializeJsonl, applyOp } from '../store/jsonl.js';
 
 const HOURS = ['08:15', '11:00', '15:00', '18:00', '21:00'];
@@ -51,6 +51,11 @@ export const situation = (state, nowMs) => {
     followed: followed(state, nowMs).map(s => s.name), storyPick: today.star,
     candidates: candidates(state, nowMs).slice(0, 30).map(r => { const m = missions[r.id]; return { id: r.id, title: m.title, contact: missionContact(m), story: m.story || null, mins: estimate(m), energy: m.energy ?? null, due: m.due || null, why: r.why?.kind || null, from: r.from, step: nextStep(m)?.t || null, people: m.people || null }; }),
     calendar: Object.values(missions).filter(m => m.type === 'evento' && m.when >= day).map(m => ({ id: m.id, gcal: gcalOf(m), title: m.title, when: m.when, mins: m.mins || 0, done: isDone(m, day) })),
+    // CookLAD: la dispensa e cosa si è cucinato negli ultimi giorni. Solo se è acceso (game/cook).
+    ...(cookOn(state.game) ? { cook: {
+      pantry: Object.values(state.pantry || {}).filter(p => Number(p.qty) > 0).map(p => ({ id: p.id, name: p.name, qty: p.qty, unit: p.unit || '', where: p.where || '', expiry: p.expiry || null, soon: runsOut(p, day), notes: p.notes || '' })),
+      last: Object.values(missions).filter(m => m.cook && !m.dropped && m.cook.day >= addDays(day, -7)).map(m => ({ day: m.cook.day, meal: m.cook.meal, title: m.title, done: m.status === 'done' }))
+    } } : {}),
     open: Object.values(missions).filter(m => m.status === 'open' && !m.dropped).map(m => ({ id: m.id, title: m.title, people: m.people || null }))
   };
 };
@@ -98,9 +103,25 @@ export const planWrites = (state, plan, nowMs, rand = Math.random) => {
     writes.push({ coll: 'missions', id, data: { title: e.title.trim(), contact: e.contact, type: 'evento', when: e.when, mins: Number(e.mins) > 0 ? Number(e.mins) : 60, people: e.people || '', place: e.place || '', gcal: e.gcal,
       links: /^https:\/\/(www|calendar)\.google\.com\//.test(e.link || '') ? [{ t: 'Evento su Google Calendar', u: e.link }] : [], ctx: e.ctx || [], energy: 1, boss: false, meta: false, repeat: '', due: '', story: '', notes: '', steps: [], prereqId: '', prereqText: '', status: 'open', createdAt: nowMs + i } });
   });
+  const dishes = plan.dishes || [];
+  if (dishes.length && !cookOn(state.game)) errors.push('piatti: CookLAD è spento');
+  if (dishes.length > 6) errors.push('più di 6 piatti');
+  if (new Set(dishes.map(d => d.id)).size !== dishes.length) errors.push('piatti con lo stesso id');
+  dishes.forEach((d, i) => {
+    const n = `piatto ${i + 1}`;
+    if (!text(d.id, 40)) errors.push(`${n}: manca l'id`);
+    if (!text(d.t, 32)) errors.push(`${n}: nome assente o oltre 32 caratteri`);
+    if (!DISH_ICONS.includes(d.ico)) errors.push(`${n}: icona non valida (${DISH_ICONS.join(', ')})`);
+    if (!(Number(d.mins) >= 1 && Number(d.mins) <= 120)) errors.push(`${n}: minuti non validi`);
+    if (d.for && !MEALS.some(m => m.id === d.for)) errors.push(`${n}: "for" è lunch, dinner o vuoto`);
+    if (!Array.isArray(d.steps) || !d.steps.length || d.steps.length > 8 || !d.steps.every(s => text(s, 90))) errors.push(`${n}: da 1 a 8 passi, massimo 90 caratteri`);
+    for (const x of d.ing || []) if (!state.pantry?.[x.p]) errors.push(`${n}: ${x.p} non è in dispensa`);
+    if (!ingredients(d, state.pantry, day)) errors.push(`${n}: con la dispensa non si può fare`);
+  });
   if (errors.length) return { errors, writes: [] };
   writes.push({ coll: 'game', id: 'queue', data: { day, ids } });
   writes.push({ coll: 'game', id: 'brief', data: { day, ids, mails: mails.map(x => ({ t: x.t.trim(), who: String(x.who || '').slice(0, 30), at: String(x.at || '').slice(0, 5), missionId: x.missionId || '', u: x.u || '' })), savedAt: nowMs } });
+  if (cookOn(state.game)) writes.push({ coll: 'game', id: 'menu', data: { day, dishes: dishes.map(d => ({ id: d.id, t: d.t.trim(), ico: d.ico, mins: Number(d.mins), ...(d.for ? { for: d.for } : {}), ing: d.ing.map(x => ({ p: x.p, q: Number(x.q), ...(x.soon ? { soon: true } : {}) })), steps: d.steps })), savedAt: nowMs } });
   return { errors, writes };
 };
 
@@ -108,7 +129,7 @@ const main = ([cmd, dir, ...rest]) => {
   const i = rest.indexOf('--at'), nowMs = i >= 0 ? Date.parse(rest[i + 1]) : Date.now();
   if (!['leggi', 'scrivi'].includes(cmd) || !dir || Number.isNaN(nowMs)) { console.error('Uso: node tools/mattina.mjs leggi|scrivi <cartella dati> [piano.json] [--at ISO]'); process.exit(2); }
   const path = c => join(dir, 'collezioni', `${c}.jsonl`);
-  const files = Object.fromEntries(['missions', 'log', 'game', 'weeks', 'places', 'days', 'seasons'].map(c => [c, parseJsonl(readFileSync(path(c), 'utf8'))]));
+  const files = Object.fromEntries(['missions', 'log', 'game', 'weeks', 'places', 'days', 'seasons', 'pantry'].map(c => [c, parseJsonl(readFileSync(path(c), 'utf8'))]));
   const state = Object.fromEntries(Object.entries(files).map(([c, f]) => [c, Object.fromEntries([...f.docs].map(([id, d]) => [id, { ...d.data, id }]))]));
   // L'ultimo file di Salute, come fa l'app: qui si legge soltanto, lo scrive l'app.
   try {
@@ -121,6 +142,6 @@ const main = ([cmd, dir, ...rest]) => {
   const iso = new Date(nowMs).toISOString();
   for (const w of writes) files[w.coll] = applyOp(files[w.coll], { op: 'set', id: w.id, data: w.data }, iso);
   for (const c of new Set(writes.map(w => w.coll))) writeFileSync(path(c), serializeJsonl(files[c]));
-  console.log(writes.map(w => `${w.coll}/${w.id}: ${w.data.title ? bareTitle(w.data.title) : (w.data.ids || []).join(', ')}`).join('\n'));
+  console.log(writes.map(w => `${w.coll}/${w.id}: ${w.data.title ? bareTitle(w.data.title) : (w.data.ids || (w.data.dishes || []).map(d => d.t)).join(', ')}`).join('\n'));
 };
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main(process.argv.slice(2));

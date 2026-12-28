@@ -1,4 +1,5 @@
 // La scheda missione (docs/design.md, tavola 5 D): cosa mostrare e le azioni che non stanno in Oggi.
+import { uncooked } from './cook.js';
 import { gameDay } from './dates.js';
 import { isBlocked, isDone, isWaiting, restsToday, unlockAt, chunkOf, unmarkRepeat } from './missions.js';
 import { isLater } from './phase.js';
@@ -104,8 +105,9 @@ export const reopenMission = (state, id, nowMs) => {
   const m = state.missions[id];
   const day = gameDay(nowMs);
   if (!m || m.tappa || !isDone(m, day)) return null;
-  const next = m.repeat ? unmarkRepeat(strip(m)) : { ...strip(m), status: 'open', doneAt: null };
-  const writes = [{ coll: 'missions', id, data: next, message: `Riaperta: ${m.title}` }];
+  const uc = uncooked(state, m);
+  const next = m.repeat ? unmarkRepeat(strip(m)) : { ...strip(m), status: 'open', doneAt: null, ...(uc ? { cook: uc.cook } : {}) };
+  const writes = [{ coll: 'missions', id, data: next, message: `Riaperta: ${m.title}` }, ...(uc?.writes || [])];
   const prev = { [id]: strip(m) }, up = new Set();
   if (!m.repeat) {
     for (let p = state.missions[m.to]; p?.tappa && p.status === 'done' && !p.dropped && !up.has(p.id); p = state.missions[p.to]) {
@@ -131,7 +133,7 @@ export const reopenMission = (state, id, nowMs) => {
   return {
     writes,
     summary: { kind: 'reopen', xp: -removed.flatMap(r => r.entries).reduce((s, e) => s + (e.xp || 0), 0) },
-    undo: { missions: prev, restore: first || null, ...(more.length ? { more } : {}) }
+    undo: { missions: prev, restore: first || null, ...(more.length ? { more } : {}), ...(uc ? { docs: uc.docs } : {}) }
   };
 };
 

@@ -1,7 +1,8 @@
 // Home "Oggi" (docs/design.md, tavola 4, alternativa D): solo disegno, nessuna scrittura.
-import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, skyColor, calendarDay, minuteOfDay, begunAt, isBlocked } from '../core/index.js';
+import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, skyColor, calendarDay, minuteOfDay, begunAt, isBlocked, MEALS } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
+import { dishIcon, ingPills } from './cook.js';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hm = min => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
@@ -68,8 +69,9 @@ export const nowCard = (m, { day, timer, why = null, missions = {} }) => {
   const running = timer && timer.missionId === m.id;
   return `<article class="now fam-${FAMILY[c]}" aria-label="${t('now')}" data-act="open" data-id="${esc(m.id)}">
     <div class="row1">${tag(c)}${reasonBadge(why, missions, m, day)}</div>
-    <h2 class="ntitle">${esc(m.title)}</h2>
+    ${m.cook ? `<div class="dishhd">${dishIcon(m.cook.ico)}<h2 class="ntitle">${esc(m.title)}</h2></div>` : `<h2 class="ntitle">${esc(m.title)}</h2>`}
     ${metaLine(m)}
+    ${ingPills(m)}
     ${stepBlock(m)}
     <div class="btns">
       ${running
@@ -267,6 +269,7 @@ export const reasonBadge = (why, missions, m = null, day = null) => {
   if (k === 'main') return badge('main', RB_HEX, t('rb.main'), t('nx.main'));
   if (k === 'follow' && !(m?.due && !m.repeat)) return badge('week', RB_HEX, why.story, `${t('nx.follow')}: ${why.story}`);
   if (k === 'queue') return badge('q', glyph.pen, t('rb.queue'), t('nx.queue'));
+  if (m?.cook?.day === day) return badge('ev', icon('evento', 'ic'), hm(MEALS.find(x => x.id === m.cook.meal)?.at ?? 0), t(`cook.${m.cook.meal}`));
   // Senza motivo (timer, toccata): la data della missione, se c'è.
   if (m && day) {
     if (m.type === 'evento' && m.when) return badge('ev', icon('evento', 'ic'), m.when.slice(0, 10) === day ? m.when.slice(11, 16) : dm(m.when), whenLabel(m, day));

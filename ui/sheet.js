@@ -1,4 +1,5 @@
 // Scheda missione (docs/design.md, tavola 5, alternativa D). Solo disegno: le azioni le fa app.js.
+import { ingPills } from './cook.js';
 import { personChips } from './people.js';
 import { gameDay, FAMILY, missionContact, estimate, closeXp, isWaitStep, missionPlace, pathUp } from '../core/index.js';
 import { t, lang } from './i18n.js';
@@ -168,6 +169,7 @@ export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl, commit
     ${storyStrip(missions, m, v, false)}
     ${actionRow(m, v)}
     ${v.done ? '' : hoursBadge(m)}
+    ${m.cook ? `<section class="blk"><div class="sech"><h3>${t('cook.ing')}</h3></div>${ingPills(m)}</section>` : ''}
     ${stepsBlock(m, v, splitUrl, commits)}
     ${notesBlock(m)}
     ${contextBlock(m, v, places, missions)}

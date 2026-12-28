@@ -93,6 +93,7 @@ export const chain = (state, steps) => {
     undo.day ??= r.undo.day;
     undo.ids.push(...(r.undo.ids || []));
     for (const [k, v] of Object.entries(r.undo.missions || {})) if (!(k in undo.missions)) undo.missions[k] = v;
+    if (r.undo.docs) undo.docs = [...(undo.docs || []), ...r.undo.docs.filter(d => !undo.docs?.some(x => x.coll === d.coll && x.id === d.id))];
     if (r.undo.timer !== undefined && undo.timer === undefined) undo.timer = r.undo.timer;
     summary = { ...summary, ...r.summary, xp: summary.xp + (r.summary?.xp || 0) };
   }

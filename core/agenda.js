@@ -1,5 +1,6 @@
 // La schermata Agenda rifatta (docs/design.md, grill-me del 21/12, tavola 9): selettore Agenda | Calendario.
 // Agenda: il prossimo impegno (che si espande), Saltati e scaduti, le prossime due settimane. Calendario: il mese.
+import { uncooked } from './cook.js';
 import { bodyDay } from './trend.js';
 import { gameDay, addDays, weekStart, minuteOfDay, calendarDay, normalizeDay } from './dates.js';
 import { isDone, unmarkRepeat } from './missions.js';
@@ -258,13 +259,14 @@ export const removeEntry = (state, d, entryId) => {
   const writes = [];
   const prevMissions = {};
   const m = e.kind === 'mission' && e.missionId && state.missions[e.missionId];
+  const uc = m ? uncooked(state, m) : null;
   if (m) {
     prevMissions[m.id] = strip(m);
-    writes.push({ coll: 'missions', id: m.id, data: m.repeat ? unmarkRepeat(strip(m), e.t) : { ...strip(m), status: 'open', doneAt: null }, message: `Riaperta: ${m.title}` });
+    writes.push({ coll: 'missions', id: m.id, data: m.repeat ? unmarkRepeat(strip(m), e.t) : { ...strip(m), status: 'open', doneAt: null, ...(uc ? { cook: uc.cook } : {}) }, message: `Riaperta: ${m.title}` }, ...(uc?.writes || []));
   }
   const entries = doc.entries.filter(x => x.id !== entryId);
   writes.push(entries.length
     ? { coll: 'log', id: d, data: { ...strip(doc), entries }, message: `Voce annullata: ${e.label}` }
     : { coll: 'log', id: d, op: 'delete', message: `Voce annullata: ${e.label}` });
-  return { writes, summary: { kind: 'remove', xp: -(e.xp || 0) }, undo: { missions: prevMissions, restore: { day: d, entries: [e] } } };
+  return { writes, summary: { kind: 'remove', xp: -(e.xp || 0) }, undo: { missions: prevMissions, restore: { day: d, entries: [e] }, ...(uc ? { docs: uc.docs } : {}) } };
 };

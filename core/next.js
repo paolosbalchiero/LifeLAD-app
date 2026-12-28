@@ -145,7 +145,7 @@ export const rankNext = ({ missions, day, calDay = day, nowMs, nowMin, offIds = 
   const ctx = { events: activeEvents(missions, calDay, nowMin, day), nowMin, month: Number(calDay.slice(5, 7)) - 1 };
   const out = [];
   for (const m of Object.values(missions)) {
-    if (skip.has(m.id) || m.sos || m.type === 'evento' || m.dropped || isDone(m, day) || restsToday(m, day) || isBlocked(m, missions, nowMs) || isWaiting(m) || isLater(m, nowMs)) continue;
+    if (skip.has(m.id) || m.sos || m.type === 'evento' || (m.cook && m.cook.day < day) || m.dropped || isDone(m, day) || restsToday(m, day) || isBlocked(m, missions, nowMs) || isWaiting(m) || isLater(m, nowMs)) continue;
     if (!feasible(needNow(m), ctx)) continue;
     let level, why;
     const due = m.repeat ? '' : m.due || '';

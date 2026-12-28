@@ -1997,3 +1997,24 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 .cmm { margin-left: auto; }
 .cmt .ssteps { padding-left: 13px; }
 .cmore { padding: 4px 0; }
+
+/* Cosa mangio adesso (Pol, 28/12/2026, disegno A) */
+.cookx { width: 44px; height: 44px; margin: -10px -12px -10px -6px; display: grid; place-items: center; color: inherit; opacity: .7; flex: none; }
+.cookx .gl { width: 18px; height: 18px; }
+.cook .row1 .tag { margin-right: auto; }
+.dishes { display: flex; gap: 8px; margin-top: 6px; }
+.dish { flex: 1 1 0; min-width: 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; color: inherit; }
+.dish b { font-size: 14px; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
+.dish > .mono { font-size: 12px; }
+.dish:active .dhx { transform: scale(.95); }
+.dhx { position: relative; width: 86px; height: 96px; display: grid; place-items: center; transition: transform .12s; }
+.dhb { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--o); }
+.dhi { position: relative; width: 44px; height: 44px; fill: currentColor; flex: none; }
+.dhx .dhi { fill: var(--c); }
+.dsoon { position: absolute; right: -1px; top: -1px; height: 24px; padding: 0 7px; border-radius: 99px; background: var(--yellow); color: #141518; display: flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; }
+.dsoon svg { width: 13px; height: 13px; fill: currentColor; }
+.dishhd { display: flex; align-items: center; gap: 12px; }
+.ings { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.ings > span { min-height: 30px; padding: 4px 10px; border-radius: 15px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; background: color-mix(in srgb, var(--background) 62%, transparent); color: var(--o); }
+.ings .mono { font-size: 12px; font-weight: 500; font-style: normal; }
+.ings > .isoon { background: var(--yellow); color: #141518; }

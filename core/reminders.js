@@ -1,12 +1,13 @@
 // Promemoria del guscio nativo (docs/guscio.md, tappa 2): cosa l'iPhone deve ricordare quando l'app è chiusa.
 // Il nucleo decide *cosa e quando*; il guscio li programma come notifiche locali e li rifà a ogni apertura.
-// Tre cose, le stesse che l'app già mette davanti: un impegno che sta per cominciare, uno finito e non segnato,
-// un'attesa scaduta. Niente altro: una notifica che non porta a un gesto è rumore (docs/design.md).
+// Le stesse che l'app già mette davanti: un impegno che sta per cominciare, uno finito e non segnato,
+// un'attesa scaduta, cosa si può cucinare prima di pranzo e cena. Niente altro: una notifica che non porta a un gesto è rumore (docs/design.md).
 import { isDone, isWaiting } from './missions.js';
 import { bareTitle } from './text.js';
 import { waitInfo } from './extras.js';
 import { romeMs } from './phrase.js';
 import { gameDay } from './dates.js';
+import { cookReminders } from './cook.js';
 
 const MIN = 60000;
 
@@ -22,7 +23,7 @@ const eventStart = m => m.type === 'evento' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.
   : null;
 
 /// I promemoria da qui in avanti, in ordine di tempo. `at` in millisecondi.
-export const reminders = ({ missions = {} }, nowMs, { days = DAYS_AHEAD, beforeMin = BEFORE_MIN, max = MAX_PENDING } = {}) => {
+export const reminders = ({ missions = {}, game = {}, pantry = {} }, nowMs, { days = DAYS_AHEAD, beforeMin = BEFORE_MIN, max = MAX_PENDING } = {}) => {
   const until = nowMs + days * 24 * 60 * MIN;
   const out = [];
   const add = (kind, m, at, body) => {
@@ -44,5 +45,6 @@ export const reminders = ({ missions = {} }, nowMs, { days = DAYS_AHEAD, beforeM
       if (w?.end) add('wait', m, w.end, "L'attesa è finita");
     }
   }
+  out.push(...cookReminders({ missions, game, pantry }, nowMs));
   return out.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id)).slice(0, max);
 };
