@@ -72,7 +72,7 @@ export const trophies = ({ log, missions }, day) => {
   const best = bestStreak(activeDays(entries)), cur = currentStreak(activeDays(entries), day);
   const studioH = Math.floor(entries.filter(e => e.kind === 'time' && entryContact(e.contact) === 'studio').reduce((s, e) => s + (e.mins || 0), 0) / 60);
   const lv = Math.max(...Object.values(contactLevels(entries)).map(x => x.level));
-  const boss = closes.some(e => missions[e.missionId]?.boss);
+  const boss = entries.some(e => (e.kind === 'mission' || e.tag === 'branch') && missions[e.missionId]?.boss);
   const stories = [...new Set(Object.values(missions).map(m => m.story).filter(Boolean))];
   const storyDone = stories.some(s => { const l = Object.values(missions).filter(m => m.story === s && !m.dropped); return l.length > 1 && l.every(m => m.status === 'done'); });
   const t = (id, title, done, left) => ({ id, title, done, left: done ? '' : left });

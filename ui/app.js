@@ -28,7 +28,7 @@ import { briefCard, askBox, waitStrips, habitsSection, idkCard, idkLink, idkShee
 import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
-import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
+import { gameDay, addDays, insideXp, tappaXp, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { APP_VERSION } from './version.js';
 import { createPull } from './pull.js';
@@ -1662,6 +1662,12 @@ const showOnMap = id => {
   go();
 };
 
+// Un contenitore: gli XP raccolti dentro e il bonus (quello preso, se è chiuso).
+const boxOf = (st, m) => {
+  const got = Object.values(st.log || {}).flatMap(d => d.entries || []).find(e => e.missionId === m.id && (e.tag === 'branch' || e.kind === 'mission'));
+  return { inside: insideXp(st.missions, st.log, m.id), xp: m.status === 'done' && got ? got.xp : tappaXp(st.missions, st.log, m.id) };
+};
+
 // Cosa c'è in una scheda del sentiero: null se non esiste più.
 const cardHtml = c => {
   const missions = store.all('missions'), places = store.all('places');
@@ -1669,7 +1675,7 @@ const cardHtml = c => {
     const m = missions[c.id];
     if (!m) return null;
     const st = snapshot();
-    return sheetHtml({ m, v: missionView(st, c.id, Date.now()), missions, places: st.places, timer: st.game.timer?.active ? st.game.timer : null, tab: sheetTab, splitUrl: claudeUrl(t('sheet.splitQ', { v: m.title, id: m.id })), commits: commitmentsOf(st, c.id) });
+    return sheetHtml({ m, v: missionView(st, c.id, Date.now()), missions, places: st.places, timer: st.game.timer?.active ? st.game.timer : null, tab: sheetTab, splitUrl: claudeUrl(t('sheet.splitQ', { v: m.title, id: m.id })), commits: commitmentsOf(st, c.id), box: m.tappa ? boxOf(st, m) : null });
   }
   if (c.k === 's') { const day = gameDay(Date.now()); return storyPageHtml({ p: storyPage(missions, c.id, day, Date.now(), c.m), missions, day, all: !!c.all, picks: new Set(picksOf(snapshot().game, day)) }); }
   if (c.k === 'k') return FAMILY[c.id] ? listSheetHtml(t(`contact.${c.id}`), contactPage(contactBoard(snapshot(), c.id, Date.now()), rowCtx(current), { showClosed, family: FAMILY[c.id], top: c.id === 'persone' ? personeTop() : '' })) : null;

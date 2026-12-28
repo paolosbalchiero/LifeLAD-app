@@ -131,6 +131,8 @@ test('mission place: saved place, coordinates, same name, address; never the bar
   assert.match(missionPlace({ place: 'Campo di Bowser', lat: 45.5, lon: 11.6 }, places).u, /coordinate=45.5,11.6/);
   assert.deepEqual(missionPlace({ place: 'Pizza di Mario, Corso Fungo' }, places), { id: 'pizza', u: null });
   assert.match(missionPlace({ place: 'Castello di Peach, Via dei Funghi 4, Milano' }, places).u, /query=Via%20dei%20Funghi%204/);
+  assert.match(missionPlace({ place: 'Bar di Toad, Contrà dei Funghi 12, Vicenza' }, places).u, /query=Contr/);
+  assert.deepEqual(missionPlace({ place: 'Contrabbando 3' }, places), { id: null, u: null });
   assert.deepEqual(missionPlace({ place: 'Padel Wario Vicenza' }, places), { id: null, u: null }, 'the bare name has no search link');
   assert.equal(missionPlace({}, places), null);
 });

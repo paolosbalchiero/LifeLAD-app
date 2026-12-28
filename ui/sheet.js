@@ -31,7 +31,8 @@ const nextStep = (m, v) => {
 };
 
 const buttons = (m, v, timer) => {
-  if (v.done) return `<div class="btns"><span class="mono closed">${glyph.check}${t('sheet.closed')}</span><button class="done" data-act="edit" data-id="${esc(m.id)}">${glyph.pen}${t('sheet.aEdit')}</button><button class="done" data-act="reopen">${t('sheet.reopen')}</button></div>`;
+  if (v.done) return `<div class="btns"><span class="mono closed">${glyph.check}${t('sheet.closed')}</span><button class="done" data-act="edit" data-id="${esc(m.id)}">${glyph.pen}${t('sheet.aEdit')}</button>${m.tappa ? '' : `<button class="done" data-act="reopen">${t('sheet.reopen')}</button>`}</div>`;
+  if (m.tappa) return '';
   if (v.blocked?.kind === 'prereq') return `<div class="btns"><button class="done" data-act="close" data-id="${esc(m.id)}" data-force="1">${glyph.check}<span>${t('sheet.doneAnyway')}</span></button></div>`;
   if (v.blocked) return '';
   return `<div class="btns">${v.running
@@ -78,7 +79,7 @@ const contextBlock = (m, v, places, missions) => {
   if (where.length) rows.push([t('sheet.where'), where.join('')]);
   if (v.story.name) rows.push([t('sheet.story'), `<button class="klink" data-act="storyToggle"><b>${esc(v.story.name)}</b> <span class="mono muted">${v.story.done}/${v.story.list.length}</span></button>`]);
   if (m.due) rows.push([t('sheet.due'), v.done ? dm(m.due) : `<button class="klink" data-act="move" data-id="${esc(m.id)}">${dm(m.due)}${m.due < v.day ? ` · <b class="late">${t('sheet.passed')}</b>` : ''}</button>`]);
-  rows.push([t('sheet.energy'), `<button class="klink" data-act="edit" data-id="${esc(m.id)}">${t(`sheet.energyLv.${Number(m.energy) || 2}`)} · ${estimate(m)} min</button>`]);
+  if (!m.tappa) rows.push([t('sheet.energy'), `<button class="klink" data-act="edit" data-id="${esc(m.id)}">${t(`sheet.energyLv.${Number(m.energy) || 2}`)} · ${estimate(m)} min</button>`]);
   if (v.unlocks.length) rows.push([t('sheet.unlocks'), v.unlocks.map(id => `<button class="chip pchip" data-act="open" data-id="${esc(id)}">${esc(missions[id]?.short || missions[id]?.title || id)}</button>`).join('')]);
   return `<section class="blk"><div class="sech"><h3>${t('sheet.context')}</h3></div><dl class="kv">${rows.map(([a, b]) => `<dt class="mono">${a}</dt><dd>${b}</dd>`).join('')}</dl></section>`;
 };
@@ -126,7 +127,7 @@ const actionRow = (m, v) => {
   const a = (act, ic, label, extra = '') => `<button class="ma" data-act="${act}" data-id="${esc(m.id)}"${extra}><span class="mac">${ic}</span><span class="mono">${esc(label)}</span></button>`;
   if (v.done) return ''; // chiusa: Modifica sta in basso accanto a Riapri (Pol, 28/12)
   return `<div class="macts">
-    ${a('queue', v.inQueue ? glyph.check : glyph.plus, v.inQueue ? t('sheet.aQueued') : t('sheet.aQueue'), ` aria-pressed="${v.inQueue}"`)}
+    ${m.tappa ? '' : a('queue', v.inQueue ? glyph.check : glyph.plus, v.inQueue ? t('sheet.aQueued') : t('sheet.aQueue'), ` aria-pressed="${v.inQueue}"`)}
     ${a('move', `<span class="mvr">${glyph.back}</span>`, m.plan && m.type !== 'evento' ? dm(m.plan) : t('sheet.aMove'))}
     ${a('edit', glyph.pen, t('sheet.aEdit'))}
     ${a('settle', glyph.close, t('sheet.aDrop'), ' data-how="drop"')}
@@ -149,11 +150,11 @@ const commitsBlock = (m, v, { list, loose, left }) => {
 const stepsBlock = (m, v, splitUrl, commits) => {
   const steps = m.steps || [];
   if (commits?.list.length > 1) return commitsBlock(m, v, commits);
-  if (!steps.length) return v.done ? '' : `<a class="msplit" href="${esc(splitUrl)}" target="_blank" rel="noopener"><span class="mac">${glyph.plus}</span><b>${t('sheet.split')}</b><span class="arrow">${glyph.back}</span></a>`;
+  if (!steps.length) return v.done || m.tappa ? '' : `<a class="msplit" href="${esc(splitUrl)}" target="_blank" rel="noopener"><span class="mac">${glyph.plus}</span><b>${t('sheet.split')}</b><span class="arrow">${glyph.back}</span></a>`;
   return `<section class="blk"><div class="sech"><h3>${t('sheet.steps')}</h3><span class="mono">${v.stepsDone}/${steps.length}</span></div>${stepsList(m, v)}</section>`;
 };
 
-export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl, commits }) => {
+export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl, commits, box }) => {
   const c = missionContact(m);
   const fam = FAMILY[c];
   return `<div class="veil msheet-veil mxv" data-act="shut"><div class="msheet msx fam-${fam}" role="dialog" aria-modal="true" aria-label="${esc(m.title)}" data-act="noop">
@@ -161,7 +162,7 @@ export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl, commit
     <header class="mxhead">
       <div class="row1">${tagTo(c)}<span class="mono due">${v.wanted ? `${glyph.star} ` : ''}${esc(whenLabel(m, v.day))}</span></div>
       <h2 class="stitle">${esc(m.title)}</h2>
-      ${metaLine(m)}
+      ${metaLine(m, box ? `<span>${t('st.inside', { n: box.inside })}</span><span>+${box.xp} XP</span>` : '')}
       ${blockLine(v.blocked, v.day)}
     </header>
     ${storyStrip(missions, m, v, false)}
@@ -172,7 +173,7 @@ export const sheetHtml = ({ m, v, missions, places, timer, tab, splitUrl, commit
     ${contextBlock(m, v, places, missions)}
     ${linkedBlock(missions, v)}
     <div class="mfoot">${buttons(m, v, timer)}</div>
-    <div class="mfest" aria-hidden="true"><span class="mfc">${glyph.check}</span><b class="mono">+${closeXp(m)} XP</b></div>
+    <div class="mfest" aria-hidden="true"><span class="mfc">${glyph.check}</span><b class="mono">+${box ? box.xp : closeXp(m)} XP</b></div>
   </div></div>`;
 };
 

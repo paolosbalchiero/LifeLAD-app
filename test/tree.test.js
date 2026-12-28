@@ -1,7 +1,7 @@
 // Storyline ad albero (docs/design.md "Storyline ad albero", 26/12/2026). Missioni inventate.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isBlocked, blockReason, closeMission, dropMission, pathUp, below, orderOpen, missionView, supersededBy, BRANCH_XP } from '../core/index.js';
+import { isBlocked, blockReason, closeMission, dropMission, pathUp, below, orderOpen, missionView, supersededBy, BRANCH_XP, questXp, insideXp, reopenMission, absorbMission, undoWrites } from '../core/index.js';
 
 const T0 = Date.parse('2026-12-26T11:00:00+01:00');
 const DAY = '2026-12-26';
@@ -90,4 +90,60 @@ test('the mission sheet says what a mission leads to', () => {
   const s = tree();
   assert.deepEqual(missionView(s, 'take', T0).unlocks, ['mix']);
   assert.deepEqual(missionView(s, 'uscita', T0).blocked.kind, 'prereq');
+});
+
+// Contenitore (Pol, 28/12/2026): una main quest `tappa` si chiude con l'ultima missione e dà il 20% degli XP raccolti dentro.
+const day = () => ({ missions: Object.fromEntries([
+  M('festa', { main: true, tappa: true, boss: true, mins: 600 }), M('spesa', { to: 'gita' }), M('gita', { to: 'festa' }), M('cena', { to: 'festa' })
+].map(m => [m.id, m])), log: {}, game: {}, places: {} });
+
+test('quest bonus: 20% rounded to 5, from 40 to 200', () => {
+  assert.deepEqual([0, 100, 520, 540, 1000, 5000].map(questXp), [40, 40, 105, 110, 200, 200]);
+});
+
+test('a container main quest closes with its last mission, with a bonus on what is inside', () => {
+  let s = day();
+  s.log['2026-12-26'] = { id: '2026-12-26', entries: [{ id: 'x', t: T0 - 9e6, kind: 'time', missionId: 'spesa', contact: 'studio', xp: 400, mins: 1200, label: 'x' }, { id: 'y', t: T0 - 8e6, kind: 'time', missionId: 'altra', contact: 'studio', xp: 999, mins: 9, label: 'y' }] };
+  for (const [i, id] of ['spesa', 'gita'].entries()) s = apply(s, closeMission(s, id, T0 + i * 3 * 3600000, { rand }));
+  assert.equal(s.missions.festa.status, 'open');
+  const r = closeMission(s, 'cena', T0 + 7 * 3600000, { rand });
+  const before = s;
+  s = apply(s, r);
+  assert.equal(s.missions.festa.status, 'done');
+  const inside = insideXp(s.missions, s.log, 'festa');
+  const e = Object.values(s.log).flatMap(d => d.entries).find(x => x.missionId === 'festa');
+  assert.equal(inside, 460);
+  assert.equal(e.xp, questXp(inside));
+  assert.equal(e.label, 'Completata: festa');
+  // Riaprire una missione dentro riapre il contenitore e toglie il bonus; Annulla rimette tutto.
+  const o = reopenMission(s, 'gita', T0 + 8 * 3600000);
+  const open = apply(s, o);
+  assert.equal(open.missions.festa.status, 'open');
+  assert.ok(!Object.values(open.log).flatMap(d => d.entries).some(x => x.missionId === 'festa'));
+  const back = apply(open, { writes: undoWrites(open, o.undo) });
+  assert.deepEqual(back.missions, s.missions);
+  assert.deepEqual(back.log['2026-12-26'].entries.map(x => x.id).sort(), s.log['2026-12-26'].entries.map(x => x.id).sort());
+  assert.equal(reopenMission(s, 'festa', T0 + 8 * 3600000), null, 'a container does not reopen by itself');
+  assert.equal(before.missions.festa.status, 'open');
+});
+
+test('reopening on another day: the bonus of the container goes back where it was', () => {
+  let s = day();
+  s = apply(s, closeMission(s, 'spesa', T0, { rand }));
+  s = apply(s, closeMission(s, 'gita', T0 + 3600000, { rand }));
+  s = apply(s, closeMission(s, 'cena', T0 + 30 * 3600000, { rand }));
+  assert.equal(s.missions.festa.status, 'done');
+  const o = reopenMission(s, 'gita', T0 + 31 * 3600000), open = apply(s, o);
+  const ids = x => Object.values(x.log).flatMap(d => d.entries).map(e => e.id).sort();
+  assert.equal(ids(open).length, ids(s).length - 1 - (s.log['2026-12-26'].entries.some(e => e.tag === 'combo') ? 1 : 0) - 1);
+  assert.deepEqual(ids(apply(open, { writes: undoWrites(open, o.undo) })), ids(s));
+});
+
+test('a last branch done inside another mission also closes the container', () => {
+  let s = day();
+  s.missions.extra = M('extra', { status: 'done', doneAt: T0 });
+  for (const [i, id] of ['spesa', 'gita'].entries()) s = apply(s, closeMission(s, id, T0 + i * 3600000, { rand }));
+  const r = absorbMission(s, 'cena', 'extra', T0 + 3 * 3600000, rand);
+  assert.equal(apply(s, r).missions.festa.status, 'done');
+  assert.ok(r.undo.missions.festa);
 });

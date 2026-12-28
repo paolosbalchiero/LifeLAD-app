@@ -60,7 +60,7 @@ export const trophyView = (state, day, id, ranked = []) => {
   } else if (id === 'ep' || id === 'epout') {
     const m = missions[id === 'ep' ? 'e3' : 'e4'];
     v = one(m && { id: m.id }, m ? (isBlocked(m, missions, Date.now()) ? nextOf(x => x.story && x.story === m.story) || m.id : m.id) : null);
-  } else if (id === 'boss') v = one(byClose(closes.filter(e => missions[e.missionId]?.boss))[0], nextOf(m => m.boss));
+  } else if (id === 'boss') v = one(byClose(entries.filter(e => (e.kind === 'mission' || e.tag === 'branch') && missions[e.missionId]?.boss))[0], nextOf(m => m.boss));
   else v = one(byClose([...closes].sort((a, b) => a.t - b.t))[0], nextOf(() => true));
   return { id, title: base.title, done: base.done, day: base.done ? wonOn(state, id) : null, record: null, ...v };
 };

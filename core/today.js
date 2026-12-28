@@ -12,7 +12,7 @@ import { offTrack } from './ontrack.js';
 import { storyPickOf } from './follow.js';
 import { rankNext, pickThen, reachable, mustDo, LEVEL } from './next.js';
 import { isLater } from './phase.js';
-import { openKids, tappaCloses } from './tree.js';
+import { openKids, tappaCloses, tappaXp } from './tree.js';
 import { doneOf } from './done.js';
 
 const MIN = 60000;
@@ -281,7 +281,7 @@ export const closeMission = (state, id, nowMs, { rand, rules = RULES, force = fa
     prevTimer = strip(tm);
     writes.push({ coll: 'game', id: 'timer', data: { active: false }, message: 'Timer fermato' });
   }
-  const xp = closeXp(m);
+  const xp = m.tappa ? tappaXp(missions, state.log, id, added) : closeXp(m);
   const entry = { id: newId('e', nowMs, rand), t: nowMs + 1, kind: 'mission', contact: m.contact, xp, missionId: id, meta: !!m.meta, label: m.title };
   const pos = comboPosition(state, m, nowMs, rules);
   if (pos >= 2) entry.combo = pos;
@@ -329,7 +329,7 @@ export const closeMission = (state, id, nowMs, { rand, rules = RULES, force = fa
   }
   // Ramo finito: le tappe sopra si chiudono da sole (solo alla chiusura vera, non per le ripetibili).
   if (!m.repeat && !m.again) {
-    const tc = tappaCloses(missions, [id], nowMs, ms => newId('e', ms, rand));
+    const tc = tappaCloses(missions, [id], nowMs, ms => newId('e', ms, rand), state.log, added);
     writes.push(...tc.writes); added.push(...tc.added); Object.assign(prevMissions, tc.prev);
     bonus += tc.added.reduce((s, e) => s + e.xp, 0);
   }
@@ -384,6 +384,11 @@ export const undoWrites = (state, undoIn) => {
     const doc = docOf(state, 'log', undo.restore.day);
     const entries = [...(doc?.entries || []), ...undo.restore.entries].sort((a, b) => a.t - b.t);
     writes.push({ coll: 'log', id: undo.restore.day, op: 'set', data: { ...(doc ? strip(doc) : {}), entries }, message: 'Ripristinato nel registro' });
+  }
+  // Voci tolte in un altro giorno (la tappa si era chiusa un giorno diverso dalla missione riaperta).
+  for (const r of undo.more || []) {
+    const doc = docOf(state, 'log', r.day);
+    writes.push({ coll: 'log', id: r.day, op: 'set', data: { ...(doc ? strip(doc) : {}), entries: [...(doc?.entries || []), ...r.entries].sort((a, b) => a.t - b.t) }, message: 'Ripristinato nel registro' });
   }
   if (undo.timer !== undefined && undo.timer !== null) writes.push({ coll: 'game', id: 'timer', op: 'set', data: undo.timer, message: 'Timer ripristinato' });
   if (undo.game && 'queue' in undo.game) {

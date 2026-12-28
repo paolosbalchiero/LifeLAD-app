@@ -2,7 +2,7 @@
 // Ogni missione porta a una cosa sola (`to`, una missione della stessa storyline); la radice è la main quest (`main`).
 // Una missione con dei rami sotto aspetta che siano chiusi tutti. Una missione-tappa (`tappa`) non ha lavoro suo:
 // si chiude da sola quando l'ultimo ramo si chiude, con +20 XP "Ramo chiuso".
-import { BRANCH_XP } from './rules.js';
+import { BRANCH_XP, questXp } from './rules.js';
 
 const shut = m => !m || m.status === 'done';
 const cache = new WeakMap();
@@ -37,9 +37,18 @@ export const below = (missions, id) => {
   return out;
 };
 
+// Gli XP raccolti nelle missioni sotto a questa, dal registro (più `extra`, voci che si stanno scrivendo). Solo da vedere e
+// per il bonus: sono già contati (Pol, 28/12/2026).
+export const insideXp = (missions, log, id, extra = []) => {
+  const ids = below(missions, id);
+  return [...Object.values(log || {}).flatMap(d => d.entries || []), ...extra].reduce((s, e) => s + (ids.has(e.missionId) ? e.xp || 0 : 0), 0);
+};
+// Il bonus di una tappa: fisso per un ramo, in proporzione per la main quest che è solo un contenitore.
+export const tappaXp = (missions, log, id, extra = []) => missions[id]?.main ? questXp(insideXp(missions, log, id, extra)) : BRANCH_XP;
+
 // Le missioni-tappa che si chiudono per la chiusura (o la rinuncia) di `ids`, salendo: ognuna dà il suo bonus.
-// `missions` è lo stato prima della chiusura; `mkId(ms)` dà l'id di una voce del registro.
-export const tappaCloses = (missions, ids, nowMs, mkId) => {
+// `missions` e `log` sono lo stato prima della chiusura, `extra` le voci della chiusura; `mkId(ms)` dà l'id di una voce.
+export const tappaCloses = (missions, ids, nowMs, mkId, log = {}, extra = []) => {
   const closing = new Set(ids), writes = [], added = [], prev = {};
   let k = 0;
   for (const id of ids) {
@@ -49,8 +58,8 @@ export const tappaCloses = (missions, ids, nowMs, mkId) => {
       closing.add(p.id);
       const { id: pid, ...data } = p;
       prev[pid] = data;
-      writes.push({ coll: 'missions', id: pid, data: { ...data, status: 'done', doneAt: nowMs }, message: `Ramo chiuso: ${p.title}` });
-      added.push({ id: mkId(nowMs + 10 + k), t: nowMs + 10 + k++, kind: 'bonus', tag: 'branch', missionId: pid, contact: p.contact, xp: BRANCH_XP, label: `Ramo chiuso: ${p.title}` });
+      writes.push({ coll: 'missions', id: pid, data: { ...data, status: 'done', doneAt: nowMs }, message: `${p.main ? 'Completata' : 'Ramo chiuso'}: ${p.title}` });
+      added.push({ id: mkId(nowMs + 10 + k), t: nowMs + 10 + k++, kind: 'bonus', tag: 'branch', missionId: pid, contact: p.contact, xp: tappaXp(missions, log, pid, [...extra, ...added]), label: `${p.main ? 'Completata' : 'Ramo chiuso'}: ${p.title}` });
     }
   }
   return { writes, added, prev };

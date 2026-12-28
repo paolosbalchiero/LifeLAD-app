@@ -99,28 +99,39 @@ export const missionView = (state, id, nowMs, opts = {}) => {
 // ---------- azioni ----------
 
 // Riapri (dashbored reopen): la missione torna aperta e dal registro esce la sua ultima chiusura, con i premi legati.
+// Le tappe sopra che si erano chiuse da sole tornano aperte e perdono il bonus; una tappa non si riapre da sola (28/12/2026).
 export const reopenMission = (state, id, nowMs) => {
   const m = state.missions[id];
   const day = gameDay(nowMs);
-  if (!m || !isDone(m, day)) return null;
+  if (!m || m.tappa || !isDone(m, day)) return null;
   const next = m.repeat ? unmarkRepeat(strip(m)) : { ...strip(m), status: 'open', doneAt: null };
   const writes = [{ coll: 'missions', id, data: next, message: `Riaperta: ${m.title}` }];
-  const closes = flattenLog(state.log || {}).filter(e => e.kind === 'mission' && e.missionId === id).sort((a, b) => b.t - a.t);
-  const last = closes[0];
-  const removed = [];
-  if (last) {
-    const doc = state.log[last.day];
-    const drop = e => e.id === last.id || (e.kind === 'bonus' && ['combo', 'rush'].includes(e.tag) && e.missionId === id && Math.abs(e.t - last.t) < 10);
-    const entries = (doc.entries || []).filter(e => !drop(e));
-    removed.push(...(doc.entries || []).filter(drop));
-    writes.push(entries.length
-      ? { coll: 'log', id: last.day, data: { ...strip(doc), entries }, message: `Riaperta: ${m.title}` }
-      : { coll: 'log', id: last.day, op: 'delete', message: `Riaperta: ${m.title}` });
+  const prev = { [id]: strip(m) }, up = new Set();
+  if (!m.repeat) {
+    for (let p = state.missions[m.to]; p?.tappa && p.status === 'done' && !p.dropped && !up.has(p.id); p = state.missions[p.to]) {
+      up.add(p.id);
+      prev[p.id] = strip(p);
+      writes.push({ coll: 'missions', id: p.id, data: { ...strip(p), status: 'open', doneAt: null }, message: `Riaperta: ${p.title}` });
+    }
   }
+  const last = flattenLog(state.log || {}).filter(e => e.kind === 'mission' && e.missionId === id).sort((a, b) => b.t - a.t)[0];
+  const drop = e => (last && (e.id === last.id || (e.kind === 'bonus' && ['combo', 'rush'].includes(e.tag) && e.missionId === id && Math.abs(e.t - last.t) < 10)))
+    || (up.has(e.missionId) && (e.kind === 'mission' || e.tag === 'branch'));
+  const removed = [];
+  for (const [d, doc] of Object.entries(state.log || {})) {
+    const out = (doc.entries || []).filter(drop);
+    if (!out.length) continue;
+    removed.push({ day: d, entries: out });
+    const entries = doc.entries.filter(e => !drop(e));
+    writes.push(entries.length
+      ? { coll: 'log', id: d, data: { ...strip(doc), entries }, message: `Riaperta: ${m.title}` }
+      : { coll: 'log', id: d, op: 'delete', message: `Riaperta: ${m.title}` });
+  }
+  const [first, ...more] = removed;
   return {
     writes,
-    summary: { kind: 'reopen', xp: -removed.reduce((s, e) => s + (e.xp || 0), 0) },
-    undo: { missions: { [id]: strip(m) }, restore: last ? { day: last.day, entries: removed } : null }
+    summary: { kind: 'reopen', xp: -removed.flatMap(r => r.entries).reduce((s, e) => s + (e.xp || 0), 0) },
+    undo: { missions: prev, restore: first || null, ...(more.length ? { more } : {}) }
   };
 };
 

@@ -46,6 +46,9 @@ export const START_XP = 10;
 export const RUSH_XP = 20;
 // Ramo chiuso (Pol, 26/12/2026): una missione-tappa si chiude da sola quando i suoi rami sono chiusi.
 export const BRANCH_XP = 20;
+// Contenitore finito (Pol, 28/12/2026): una main quest che è solo un contenitore (`main` e `tappa`) dà il 20% degli XP
+// raccolti nelle sue missioni, arrotondato ai 5, da 40 a 200.
+export const questXp = inside => Math.min(200, Math.max(40, Math.round((inside || 0) * 0.2 / 5) * 5));
 export const RUSH_WINDOW_MIN = 45;
 
 // §6: dal livello n al n+1 servono 100 · n XP.

@@ -5,7 +5,7 @@ import { isDone, isBlocked } from './missions.js';
 
 export const swipeActions = (m, { missions, day, nowMs, past = false, picks = [] }) => {
   if (!m) return { left: [], full: null, right: null };
-  if (isDone(m, day)) return { left: ['reopen', 'more'], full: null, right: null };
+  if (isDone(m, day)) return { left: m.tappa ? ['more'] : ['reopen', 'more'], full: null, right: null };
   // Riga del Diario di una missione che si ripete ed è di nuovo aperta: si guarda e basta.
   if (past) return { left: ['more'], full: null, right: null };
   if (isBlocked(m, missions, nowMs)) return { left: ['move', 'more'], full: null, right: null };

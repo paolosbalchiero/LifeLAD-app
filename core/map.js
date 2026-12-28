@@ -175,7 +175,7 @@ export const mapsSearch = text => `https://maps.apple.com/search?query=${encodeU
 // Il posto di una missione nella scheda (Pol, 27/12/2026: cercare il nome su Mappe porta nel posto sbagliato).
 // In ordine: il posto salvato (scheda con le coordinate), le coordinate della missione, un posto salvato con lo
 // stesso nome, l'indirizzo scritto nel testo. Col solo nome niente ricerca: { id: null, u: null } (si sceglie da Dove).
-const STREET = /\b(via|viale|corso|piazza|piazzale|largo|vicolo|ripa|strada|alzaia|bastioni|galleria)\b/i;
+const STREET = /\b(via|viale|corso|piazza|piazzale|largo|vicolo|ripa|strada|alzaia|bastioni|galleria)\b|\bcontr(?:à|a'|ada)(?=\s)/i;
 const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 export const missionPlace = (m, places = {}) => {
   if (m.placeId && places[m.placeId]) return { id: m.placeId, u: null };

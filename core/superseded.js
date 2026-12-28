@@ -59,9 +59,12 @@ export const absorbMission = (state, id, byId, nowMs, rand) => {
   const xp = closeXp(m);
   const entry = { id: newId('e', at + 7, rand), t: at, kind: 'mission', contact: m.contact, xp, missionId: id, meta: !!m.meta, label: m.title };
   const doc = state.log?.[day];
+  // L'ultimo ramo di una tappa: si chiude anche lei.
+  const tc = tappaCloses(state.missions, [id], at, ms => newId('e', ms, rand), state.log, [entry]);
   const writes = [
     { coll: 'missions', id, data: { ...strip(m), steps, status: 'done', doneAt: at, doneIn: byId }, message: `Fatta dentro «${by.title}»: ${m.title}` },
-    { coll: 'log', id: day, data: { ...(doc ? strip(doc) : {}), entries: [...(doc?.entries || []), entry].sort((a, b) => a.t - b.t) }, message: `Chiusa: ${m.title} +${xp} XP` }
+    { coll: 'log', id: day, data: { ...(doc ? strip(doc) : {}), entries: [...(doc?.entries || []), entry, ...tc.added].sort((a, b) => a.t - b.t) }, message: `Chiusa: ${m.title} +${xp} XP` },
+    ...tc.writes
   ];
   if (left.length) {
     writes.push({ coll: 'missions', id: byId, message: `Passi da «${m.title}»`, data: {
@@ -70,8 +73,8 @@ export const absorbMission = (state, id, byId, nowMs, rand) => {
   }
   return {
     writes,
-    summary: { kind: 'absorb', xp, contact: missionContact(m) },
-    undo: { day, ids: [entry.id], missions: { [id]: strip(m), ...(left.length ? { [byId]: strip(by) } : {}) } }
+    summary: { kind: 'absorb', xp: xp + tc.added.reduce((s, e) => s + e.xp, 0), contact: missionContact(m) },
+    undo: { day, ids: [entry.id, ...tc.added.map(e => e.id)], missions: { [id]: strip(m), ...tc.prev, ...(left.length ? { [byId]: strip(by) } : {}) } }
   };
 };
 
@@ -79,7 +82,7 @@ export const absorbMission = (state, id, byId, nowMs, rand) => {
 export const dropMission = (state, id, nowMs, rand = Math.random) => {
   const m = state.missions[id];
   if (!live(m)) return null;
-  const tc = tappaCloses(state.missions, [id], nowMs, ms => newId('e', ms, rand));
+  const tc = tappaCloses(state.missions, [id], nowMs, ms => newId('e', ms, rand), state.log);
   const day = gameDay(nowMs);
   const doc = state.log?.[day];
   const log = tc.added.length ? { coll: 'log', id: day, data: { ...(doc ? strip(doc) : {}), entries: [...(doc?.entries || []), ...tc.added] } } : null;

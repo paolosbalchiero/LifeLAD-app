@@ -30,7 +30,8 @@ export const whenLabel = (m, day) => {
   return t('dueBy', { d: dm(m.due) });
 };
 
-export const metaLine = (m, extra = '') => `<span class="mono meta">${weightMark(m)}<span>${estimate(m)} min</span><span>+${closeXp(m)} XP</span>${extra}</span>`;
+// Un contenitore non ha minuti né XP suoi (Pol, 28/12/2026).
+export const metaLine = (m, extra = '') => m.tappa ? `<span class="mono meta">${weightMark(m)}${extra}</span>` : `<span class="mono meta">${weightMark(m)}<span>${estimate(m)} min</span><span>+${closeXp(m)} XP</span>${extra}</span>`;
 
 const clock = ms => {
   const s = Math.max(0, Math.floor(ms / 1000));

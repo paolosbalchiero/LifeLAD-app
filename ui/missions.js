@@ -22,7 +22,7 @@ export const missionRow = (m, { day, missions, nowMs, wanted }) => {
     m.due && m.status !== 'done' ? dueText(m.due, day) : '',
     perWeek(m) && m.status !== 'done' ? `<span class="wkn" aria-label="${esc(t('weekN', { a: weekRuns(m, day), b: perWeek(m) }))}">${hexes(perWeek(m), Math.min(perWeek(m), weekRuns(m, day)))}${t('weekN', { a: weekRuns(m, day), b: perWeek(m) })}</span>` : '',
     steps.length ? t('stepsN', { a: steps.filter(s => s.done).length, b: steps.length }) : '',
-    `${estimate(m)} min`, `+${closeXp(m)} XP`
+    ...(m.tappa ? [] : [`${estimate(m)} min`, `+${closeXp(m)} XP`])
   ].filter(Boolean);
   const why = blocked ? (missions[m.prereqId]?.status !== 'done' && missions[m.prereqId] ? t('sheet.blockedPrereq', { v: missions[m.prereqId].title }) : m.prereqText ? t('sheet.blockedText', { v: m.prereqText }) : t('blocked')) : '';
   return `<div class="mrow fam-${FAMILY[c]}${blocked ? ' lock' : ''}${m.status === 'done' ? ' closed' : ''}" data-act="open" data-id="${esc(m.id)}">
