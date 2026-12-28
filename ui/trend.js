@@ -99,7 +99,7 @@ const tile = (k, x) => {
 export const trendSection = x => `<div class="trend">${big(x)}<div class="trts">${MEASURES.filter(m => m !== 'sleep').map(m => tile(m, x)).join('')}</div></div>`;
 
 // ---------- la scheda a tutto schermo di una misura ----------
-const dayShort = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).replace('.', '');
+export const dayShort = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).replace('.', '');
 const monthName = ym => new Date(`${ym}-15T12:00:00Z`).toLocaleDateString(loc(), { month: 'long', timeZone: 'UTC' });
 const cap = s => s.replace(/^\p{L}/u, c => c.toUpperCase());
 const bar = (from, to, cls = '') => `<span class="hbar ${cls}"><i style="left:${(from * 100).toFixed(1)}%;width:${(Math.max(.015, to - from) * 100).toFixed(1)}%"></i></span>`;

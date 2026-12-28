@@ -1,8 +1,10 @@
-// Fila di quattro tessere in Oggi (grill-me del 24/12 sera): icona e numero, toccandola si apre sotto un pannello del suo colore.
-// Giornata (XP e streak), meteo (Open-Meteo, coordinate fisse del centro di Milano), notte, storyline (si scorre).
-// Sono sempre quattro: senza dato la tessera è grigia e toccarla serve a riempirla.
+// La griglia delle tessere in Oggi (Pol, 28/12): 4×2, mezze, singole e doppie nell'ordine che sceglie Pol (core/tiles.js).
+// Icona e numero; le doppie dicono anche la prossima cosa da fare. Toccandone una si apre sotto un pannello del suo colore.
+// Senza dato la tessera è grigia e toccarla serve a riempirla.
 import { t } from './i18n.js';
 import { esc, HEX } from './today.js';
+import { bodyIcon, dayShort, kilo, one, face as mood } from './trend.js';
+import { workoutCounts } from '../core/index.js';
 
 // ---------- meteo ----------
 const METEO_URL = 'https://api.open-meteo.com/v1/forecast?latitude=45.46&longitude=9.19&current=temperature_2m,weather_code&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min&timezone=Europe%2FRome&forecast_days=1';
@@ -64,12 +66,14 @@ const pct = f => `<span class="mono">${f}</span>`;
 export const storyPages = d => d.stories.length ? d.stories : [null];
 
 const face = (ico, num) => `${ico}<b>${num}</b>`;
+const wide = (ico, num, text) => `${ico}<span class="tdx"><b>${num}</b>${text ? `<i>${esc(text)}</i>` : ''}</span>`;
 const storyFace = (s, i) => s
-  ? `<span class="tpg fam-${s.fam}">${face(hexFill(frac(s.done, s.total), `tsf${i}`), `${s.done}/${s.total}`)}</span>`
+  ? `<span class="tpg fam-${s.fam}">${wide(hexFill(frac(s.done, s.total), `tsf${i}`), `${s.done}/${s.total}`, s.next)}</span>`
   : `<span class="tpg tnone">${HEX_EMPTY}</span>`;
 
 // Segui: l'esagono si riempie; vale nella tessera e nelle carte di Missioni.
 export const followBtn = (name, on) => `<button class="tweekb${on ? ' chosen' : ''}" data-act="follow" data-name="${esc(name)}" aria-pressed="${on}" aria-label="${esc(`${t('tl.follow')}: ${name}`)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/>${CHECK}</svg></button>`;
+const avg = (v, f) => v == null ? '' : pct(t('tl.avgOf', { v: f(v) }));
 const PANEL = {
   xp: d => `<span class="tph"><b>${d.xp} XP</b><button class="tfl" data-act="det" data-k="streak"><span class="mono">${t('tl.best', { n: d.best })}</span>${FLAME}<b>${d.streak}</b></button></span>
     <button class="tweek" data-act="det" data-k="streak" aria-label="Streak">${d.weekDays.map(w => `<svg viewBox="0 0 24 24" class="${w.active ? 'on' : w.future ? 'fu' : ''}"><path d="${HEX}"/></svg>`).join('')}</button>
@@ -77,8 +81,15 @@ const PANEL = {
   me: d => `<span class="tph"><b>Milano ${d.meteo.temp}°</b></span>
     <span class="tpr">${pct(`↑${d.meteo.max}°`)}${pct(`↓${d.meteo.min}°`)}${d.meteo.rain != null ? pct(t('tl.rain', { n: d.meteo.rain })) : ''}</span>
     <span class="tpr">${pct(t('tl.meteoAt', { t: time(d.meteo.at) }))}</span>`,
-  bo: d => `<span class="tph"><b>${hours(d.sleepH)}</b>${d.energy != null ? dots(d.energy) : ''}</span>
-    <span class="tpr">${d.bed && d.wake ? pct(`${d.bed} → ${d.wake}`) : ''}${d.energy != null ? pct(t('tl.energy', { n: d.energy })) : ''}${d.steps != null ? pct(t('tl.steps', { n: d.steps.toLocaleString(loc()) })) : ''}</span>`,
+  bo: d => `<span class="tph"><b>${hours(d.sleepH)}</b></span>
+    <span class="tpr">${d.bed && d.wake ? pct(`${d.bed} → ${d.wake}`) : ''}${avg(d.trend.sleep.avg, v => `${one(v)}h`)}</span>`,
+  en: d => `<span class="tph"><b>${d.energy}/5</b>${dots(d.energy)}</span>
+    <span class="tpr">${d.mood != null ? `<span class="mono">${mood(d.mood)}</span>` : ''}${avg(d.trend.energy.avg, one)}</span>`,
+  st: d => `<span class="tph"><b>${t('tl.steps', { n: d.walk.steps.toLocaleString(loc()) })}</b><span class="mono">${dayShort(d.walk.day)}</span></span>
+    <span class="tpr">${d.walk.hr != null ? pct(`${t('tr.hr')} ${Math.round(d.walk.hr)}`) : ''}${avg(d.trend.body.avg, kilo)}</span>`,
+  tr: d => `<span class="tph"><b>${d.trend.train.goal ? `${d.trend.train.n}/${d.trend.train.goal}` : d.trend.train.n}</b></span>
+    ${d.trend.train.goal ? hexes(Math.min(d.trend.train.n, d.trend.train.goal), d.trend.train.goal) : ''}
+    ${d.gym ? `<span class="tpr">${pct(`${dayShort(d.gym.day)} · ${d.gym.workouts.filter(workoutCounts).map(w => `${t(`tr.k.${w.k}`)} ${w.min}′`).join(', ')}`)}</span>` : ''}`,
   // Le scadenze di oggi e domani: il numero lo dice già la tessera.
   du: d => d.dues.map(x => `<button class="dbrow fam-${x.fam}" data-act="open" data-id="${esc(x.id)}"><span class="lnbar o"></span><span>${esc(x.title)}</span><span class="mono">${t(x.today ? 'o2.today' : 'o2.tomorrow')}</span></button>`).join(''),
   sy: d => {
@@ -89,23 +100,36 @@ const PANEL = {
   }
 };
 
-// Pannello sotto la fila: ha la punta sotto la sua tessera.
+// Dove sta una tessera: percentuali della griglia e mezze righe da 48 px (40 più lo spazio).
+export const tileBox = p => ({ left: `calc((100% + 8px) * ${p.c / 4})`, top: `${p.r * 48}px`, width: `calc((100% + 8px) * ${p.w / 4} - 8px)`, height: `${p.h * 48 - 8}px` });
+const css = p => Object.entries(tileBox(p)).map(([k, v]) => `${k}:${v}`).join(';');
+const fams = d => ({ xp: 'day', me: d.night ? 'skyn' : 'sky', bo: 'making', en: 'musica', st: 'doveri', tr: 'cura', du: 'due', sy: d.stories.find(x => x.name === d.storyName)?.fam });
+const blank = { me: d => !d.meteo, bo: d => d.sleepH == null, en: d => d.energy == null, st: d => !d.walk, du: d => !d.dues.length };
+// Il tocco sul pannello porta allo storico: la notte e l'energia si correggono, passi e allenamento stanno nel Personaggio.
+const COVER = { bo: d => `data-act="det" data-k="nights" data-id="${d.day}"`, en: d => `data-act="det" data-k="nights" data-id="${d.day}"`, st: () => 'data-act="tileTrend" data-k="body"', tr: () => 'data-act="tileTrend" data-k="train"' };
+
+// Pannello sotto la griglia: ha la punta sotto la sua tessera.
 export const tilePanel = (d, open) => {
-  const ix = ['xp', 'me', 'bo', 'sy', 'du'].indexOf(open);
-  const fam = { xp: 'musica', me: 'making', bo: 'cura', du: d.dues.length ? 'due' : null, sy: d.stories.find(x => x.name === d.storyName)?.fam }[open];
-  if (ix < 0 || !fam || (open === 'me' && !d.meteo) || (open === 'bo' && d.sleepH == null)) return '';
-  return `<div class="tpanel fam-${fam}" id="tpanel" style="--tx:${(ix + .5) * 100 / (d.dues.length ? 5 : 4)}%">${PANEL[open](d)}${open === 'bo' ? `<button class="tcover" data-act="det" data-k="nights" data-id="${d.day}" aria-label="${t('dt.nights')}"></button>` : ''}</div>`;
+  const p = open && d.lay[open] || d.gone[open], fam = fams(d)[open];
+  if (!p || !fam || blank[open]?.(d)) return '';
+  return `<div class="tpanel fam-${fam}" id="tpanel" style="--tx:${(p.c + p.w / 2) * 25}%">${PANEL[open](d)}${COVER[open] ? `<button class="tcover" ${COVER[open](d)} aria-label="${t('dt.nights')}"></button>` : ''}</div>`;
 };
 
 export const tilesStrip = (d, { open = null, bump = new Set(), loading = false } = {}) => {
-  const btn = (k, fam, html, label, empty) => `<button class="tile3${empty ? ' tempty' : ` fam-${fam}`}${bump.has(k) ? ' bump' : ''}${loading && k === 'me' && empty ? ' tload' : ''}" data-act="tile" data-k="${k}" aria-expanded="${open === k}" aria-label="${esc(label)}">${html}</button>`;
-  const w = d.meteo, pages = storyPages(d);
-  const s = d.stories.find(x => x.name === d.storyName);
-  return `<div class="tiles3">
-    ${btn('xp', 'musica', face(hexRing(frac(d.xp, d.xpAvg)), d.xp), `${t('tl.xpLabel', { n: d.xp })}, ${t('tl.streakLabel', { n: d.streak })}`)}
-    ${btn('me', 'making', w ? face(W_ICO[kind(w.code)], `${w.temp}°`) : W_ICO.sun, w ? t('tl.meteoLabel', { n: w.temp }) : t('tl.meteoNone'), !w)}
-    ${btn('bo', 'cura', d.sleepH != null ? face(MOON, hours(d.sleepH)) : MOON, d.sleepH != null ? `${t('tl.sleep')} ${hours(d.sleepH)}` : t('tl.noNight'), d.sleepH == null)}
-    <button class="tile3 tstory${bump.has('sy') ? ' bump' : ''}" data-act="tile" data-k="sy" aria-expanded="${open === 'sy'}" aria-label="${esc(s ? `${s.name}, ${s.done}/${s.total}` : t('tl.storyNone'))}"><span class="tscr" id="tscr">${pages.map(storyFace).join('')}</span></button>
-    ${d.dues.length ? btn('du', 'due', face(CLOCK, d.dues.length), t(d.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: d.dues.length })) : ''}
-  </div><div id="tpslot">${tilePanel(d, open)}</div>`;
+  const w = d.meteo, pages = storyPages(d), s = d.stories.find(x => x.name === d.storyName), fam = fams(d), body = k => bodyIcon(k).replace('class="gl" ', ''), tn = d.trend.train;
+  const F = {
+    xp: () => [face(hexRing(frac(d.xp, d.xpAvg)), d.xp), `${t('tl.xpLabel', { n: d.xp })}, ${t('tl.streakLabel', { n: d.streak })}`],
+    me: () => w ? [face(W_ICO[kind(w.code)], `${w.temp}°`), t('tl.meteoLabel', { n: w.temp })] : [W_ICO.sun, t('tl.meteoNone')],
+    bo: () => d.sleepH != null ? [face(MOON, hours(d.sleepH)), `${t('tl.sleep')} ${hours(d.sleepH)}`] : [MOON, t('tl.noNight')],
+    en: () => d.energy != null ? [face(body('energy'), `${d.energy}/5`), t('tl.energy', { n: d.energy })] : [body('energy'), t('tr.energy')],
+    st: () => d.walk ? [face(body('body'), kilo(d.walk.steps)), `${t('tl.steps', { n: d.walk.steps })}, ${dayShort(d.walk.day)}`] : [body('body'), t('tr.body')],
+    tr: () => [face(body('train'), tn.goal ? `${tn.n}/${tn.goal}` : tn.n), `${t('tr.train')} ${tn.n}`],
+    sy: () => [`<span class="tscr" id="tscr">${pages.map(storyFace).join('')}</span>`, s ? `${s.name}, ${s.done}/${s.total}` : t('tl.storyNone')],
+    du: () => [wide(CLOCK, d.dues.length, d.dues[0]?.short), t(d.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: d.dues.length })]
+  };
+  const tile = k => {
+    const p = d.lay[k] || d.gone[k], no = blank[k]?.(d), [html, label] = F[k]();
+    return `<button class="tile3 tz${p.size}${k === 'sy' ? ' tstory' : no ? ' tempty' : ` fam-${fam[k]}`}${bump.has(k) ? ' bump' : ''}${loading && k === 'me' && no ? ' tload' : ''}" style="${css(p)}" data-act="tile" data-k="${k}" aria-expanded="${open === k}" aria-label="${esc(label)}">${html}</button>`;
+  };
+  return `<div class="tiles3">${d.order.filter(k => d.lay[k] || d.gone[k]).map(tile).join('')}</div><div id="tpslot">${tilePanel(d, open)}</div>`;
 };

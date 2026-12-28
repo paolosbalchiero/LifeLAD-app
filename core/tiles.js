@@ -1,0 +1,47 @@
+// La griglia delle tessere di Oggi (Pol, 28/12/2026): quattro colonne per due righe, riempita per intero.
+// Tre misure: mezza (h), singola (s), doppia (d). L'ordine lo sceglie Pol trascinandole (`game/tiles`).
+export const TILES = ['xp', 'me', 'bo', 'sy', 'en', 'st', 'tr', 'du'];
+export const COLS = 4, ROWS = 4; // righe da mezza tessera
+const SPAN = { h: [1, 1], s: [1, 2], d: [2, 2] };
+
+// L'ordine salvato, senza doppioni né tessere sconosciute; quelle che mancano vanno in fondo.
+export const tileOrder = saved => [...new Set((saved || []).filter(k => TILES.includes(k))), ...TILES.filter(k => !(saved || []).includes(k))];
+
+// Di che misura: ci sono tutte, e senza scadenze le mezze crescono al posto della doppia che manca.
+export const tileSizes = due => { const s = due ? 'h' : 's'; return { xp: 's', me: s, bo: s, sy: 'd', en: s, st: s, tr: 's', ...(due && { du: 'd' }) }; };
+
+// Ogni tessera nel primo posto in cui sta, riga per riga da sinistra; due mezze di fila finiscono una sopra l'altra.
+export const packTiles = (order, sizes) => {
+  const used = Array.from({ length: ROWS }, () => Array(COLS).fill(false)), out = {};
+  for (const k of order) {
+    if (!sizes[k]) continue;
+    const [w, h] = SPAN[sizes[k]];
+    find: for (let band = 0; band < ROWS; band += 2) for (let c = 0; c + w <= COLS; c++) for (let r = band; r + h <= band + 2; r++) {
+      let free = true;
+      for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (used[y][x]) free = false;
+      if (!free) continue;
+      for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) used[y][x] = true;
+      out[k] = { k, size: sizes[k], c, r, w, h };
+      break find;
+    }
+  }
+  return out;
+};
+
+// Trascinando `k` fin lì (in colonne e mezze righe): l'ordine che la mette più vicina al dito, cambiando il meno possibile.
+export const dropTile = (order, sizes, k, x, y) => {
+  const rest = order.filter(q => q !== k), at = order.indexOf(k), tries = [order];
+  for (let i = 0; i <= rest.length; i++) tries.push([...rest.slice(0, i), k, ...rest.slice(i)]);
+  for (let i = 0; i < order.length; i++) if (i !== at) { const o = [...order]; [o[i], o[at]] = [o[at], o[i]]; tries.push(o); }
+  const was = packTiles(order, sizes);
+  let best = null;
+  for (const o of tries) {
+    const now = packTiles(o, sizes), p = now[k];
+    if (Object.keys(now).length < Object.keys(was).length) continue;
+    const far = Math.hypot(p.c + p.w / 2 - x, (p.r + p.h / 2 - y) / 2), moved = Object.keys(now).filter(q => now[q].c !== was[q].c || now[q].r !== was[q].r).length;
+    const score = far + moved * 0.02;
+    if (!best || score < best.score - 1e-9) best = { o, score };
+  }
+  return best.o;
+};
+export const saveTiles = order => ({ writes: [{ coll: 'game', id: 'tiles', op: 'set', data: { order }, message: 'Tessere di Oggi riordinate' }] });
