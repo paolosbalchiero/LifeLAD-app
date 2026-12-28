@@ -25,7 +25,7 @@ import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft,
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { briefCard, askBox, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
-import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing } from '../core/index.js';
+import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
 import { gameDay, addDays, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
@@ -34,7 +34,9 @@ import { APP_VERSION } from './version.js';
 import { createPull } from './pull.js';
 import { createSwipe } from './swipe.js';
 import { swipeActions } from '../core/index.js';
-import { tilesStrip, tilePanel, tileBox, storyPages, loadMeteo, meteoCached, meteoFresh } from './tiles.js';
+import { createLad } from './ladmotion.js';
+import { tileCardHtml, LAD_SEAT } from './tilecard.js';
+import { tilesStrip, tileBox, storyPages, loadMeteo, meteoCached, meteoFresh } from './tiles.js';
 import { storyPicks } from '../core/index.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
@@ -64,7 +66,6 @@ let error = '';
 let busy = false;
 let sheet = false;
 let signOutArmed = false;
-let shownLad = null;
 let syncTimer = null;
 let lastUndo = null;
 // Giorno guardato in Oggi scorrendo la barra; null = oggi.
@@ -320,11 +321,28 @@ const setThought = (id, html, burst) => {
   setTimeout(() => { if (!slot.thought) slot.innerHTML = ''; }, 600);
 };
 
-const ladHtml = (size, today) => {
-  const fam = celebrate ? celebrate.family : today?.now ? familyOf(store.all('missions')[today.now.id] || {}) : null;
-  const state = today?.lad ?? 'pronto';
-  const anim = celebrate ? FAMILY_ANIM[celebrate.family] : STATE_ANIM[state];
-  return { key: `${state}|${fam}|${celebrate?.at ?? ''}|${lang()}`, html: lad({ state, family: fam, anim, size, label: 'Lad' }) };
+// Il Lad di Oggi è uno solo (ui/ladmotion.js): sta in testata e, aperta la schermata di una tessera, ci si trasferisce.
+const theLad = createLad(78), sideLadEl = createLad(56);
+const LAD_BIG = 132;
+let ladTrip = false; // in viaggio tra la testata e una schermata
+const moodOf = (today, card = tileCard) => {
+  if (celebrate) return { mood: celebrate.family };
+  const d = tileData;
+  return ladMood({ card, sel: tab === 'today' ? lineSel : null, line: today?.line, shown: lineDay?.line ?? today?.line, missions: store?.all('missions') || {}, energy: d?.energy, story: d?.stories.find(s => s.name === tileStory)?.fam, meteo: d?.meteo, night: sunElevation(Date.now()) < -4 });
+};
+const moodLad = (today = current, card = tileCard) => {
+  const { mood, arg, rest } = moodOf(today, card), state = today?.lad ?? 'pronto';
+  for (const l of [theLad, sideLadEl]) { l.state(state, STATE_ANIM[state]); l.set(mood, arg, !!rest); }
+  if (celebrate && celebrate.at !== ladParty) { ladParty = celebrate.at; theLad.play('hop'); sideLadEl.play('hop'); }
+};
+let ladParty = null;
+const seatLad = () => {
+  if (!ladTrip) {
+    const seat = document.getElementById('tclad') || document.getElementById('ladSlot');
+    if (seat && theLad.el.parentNode !== seat) { theLad.size(seat.id === 'tclad' ? LAD_BIG : 78); seat.replaceChildren(theLad.el); }
+  }
+  const side = document.getElementById('sideLad');
+  if (side && sideLadEl.el.parentNode !== side) side.replaceChildren(sideLadEl.el);
 };
 
 let swipe = null, daySwipe = null, paintLater = false, detail = null, nightDrag = false, health = null;
@@ -336,12 +354,12 @@ let lineDay = null, lineOf = null;
 const autoLine = today => [endedOnLine(today.line, askedNo(today.day)), nextOnLine(today.line)].filter(Boolean);
 // Le nuvolette compaiono e spariscono con lo stesso movimento, al contrario (Pol, 28/12): si aprono dalla punta come una
 // tendina e si richiudono lì, e quello che sta sotto le segue senza saltare. `draw` ridisegna; `ref` è il primo elemento sotto,
-// da cui si misura lo spostamento vero; `host` è chi cede lo spazio (la nuvoletta, o la sua casella se dopo non c'è altro).
+// da cui si misura lo spostamento vero.
 // Safari su iPhone può ignorare il blocco dello zoom scritto nella pagina: qui si fermano anche i suoi gesti, e il pizzico del trackpad.
 for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
 document.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 const BUB_MS = 200;
-const bubMove = (slot, q, ref, draw, { enter = true, host = null } = {}) => {
+const bubMove = (slot, q, ref, draw, { enter = true } = {}) => {
   const find = () => slot?.querySelector(`${q}:not(.bye)`), y = () => ref()?.getBoundingClientRect().top ?? 0;
   const old = find(), from = y(), oldH = old?.offsetHeight, oldBg = old && getComputedStyle(old).backgroundColor, idx = old ? [...old.parentElement.children].filter(x => !x.matches('.bye')).indexOf(old) : -1;
   draw();
@@ -370,13 +388,13 @@ const bubMove = (slot, q, ref, draw, { enter = true, host = null } = {}) => {
     const box = slot.querySelector('.dline') || slot;
     box.insertBefore(el, box.children[idx] || null);
   }
-  const base = parseFloat(getComputedStyle(host || el).marginBottom) || 0, full = y(), h = el.offsetHeight;
+  const base = parseFloat(getComputedStyle(el).marginBottom) || 0, full = y(), h = el.offsetHeight;
   const a = { marginBottom: `${base + from - full}px` }, b = { marginBottom: `${base + to - full}px` };
   const shut = { clipPath: clip(h), transform: 'scale(.94)' }, open = { clipPath: clip(-8, -14), transform: 'none' };
   const look = now ? [shut, open] : [open, shut];
-  (host || el).animate([a, b], { ...opt, fill: now ? 'none' : 'forwards' });
+  el.animate([a, b], { ...opt, fill: now ? 'none' : 'forwards' });
   const last = el.animate(look, { ...opt, fill: now ? 'none' : 'forwards' });
-  if (!now) last.onfinish = () => { el.remove(); host?.getAnimations().forEach(x => x.cancel()); };
+  if (!now) last.onfinish = () => el.remove();
 };
 let lineWas = '';
 const paintLine = (enter = false) => {
@@ -402,11 +420,12 @@ const tapLine = (k, id) => {
   if (!lineSel) { if (k === 'e') lineSkip.add(id); if (current) for (const e of autoLine(current)) lineSkip.add(e.id); }
   if (daySwipe?.busy()) { paintLater = true; return; }
   paintLine(true);
+  moodLad();
 };
 
 const paint = () => {
   if (view !== 'home' || !store) return;
-  if (agDrag || tileDrag || agMoving || swipe?.busy() || daySwipe?.busy() || tileScroll || tileTouch || nightDrag || openPicker()) { paintLater = true; return; }
+  if (ladTrip || agDrag || tileDrag || agMoving || swipe?.busy() || daySwipe?.busy() || tileScroll || tileTouch || nightDrag || openPicker()) { paintLater = true; return; }
   const st = store.status;
   const $ = id => document.getElementById(id);
   if (!$('body')) return;
@@ -471,12 +490,8 @@ const paint = () => {
   paintOff(today);
   paintEntry();
   paintDetail();
-  const small = ladHtml(78, today);
-  if (small.key !== shownLad) {
-    $('ladSlot').innerHTML = small.html;
-    $('sideLad').innerHTML = ladHtml(56, today).html;
-    shownLad = small.key;
-  }
+  seatLad();
+  moodLad(today);
   // La testata è completa solo ora: l'Agenda misura di nuovo lo spazio che le resta.
   if (tab === 'agenda' && !agMonthOpen) agSize();
 };
@@ -1143,8 +1158,7 @@ const doPlusGo = () => {
     const by = store.all('missions')[sm.closedId];
     if (by?.status === 'done') { askQueue = supersededBy(store.all('missions'), by, Date.now()); askTot = askQueue.length; }
     celebrate = { family: familyOf(by || {}), at: Date.now() };
-    shownLad = null;
-    setTimeout(() => { celebrate = null; shownLad = null; paint(); }, 2600);
+    setTimeout(() => { celebrate = null; paint(); }, 2600);
   }
   paint();
   const name = sm.contact ? t(`contact.${sm.contact}`) : '';
@@ -1424,26 +1438,92 @@ const doQuarter = name => {
 // ---------- Personaggio (grill-me del 22/12) ----------
 let meHtml = '';
 const paintMeCard = (st, day, x) => {
-  const slot = document.getElementById('mcSlot'), html = meCard ? measureSheet(meCard, x, { year: trMode === 'y' ? yearTrend(st, day, meCard) : null, months: trMode === 'y' ? monthTrend(st, day, meCard) : [], sel: trMode === 'h' ? null : trSel, one24: trMode === 'h' ? dayTrend(x, meCard, trSel) : null }) : '';
+  const slot = document.getElementById('mcSlot'), page = tileCard && !MEASURE[tileCard];
+  const html = page ? tileCardHtml(tileCard, tileData, { missions: st.missions, nowMs: Date.now(), doneOpen: tcDone }) : meCard ? measureSheet(meCard, x, { year: trMode === 'y' ? yearTrend(st, day, meCard) : null, months: trMode === 'y' ? monthTrend(st, day, meCard) : [], sel: trMode === 'h' ? null : trSel, one24: trMode === 'h' ? dayTrend(x, meCard, trSel) : null, top: tileCard ? LAD_SEAT : '' }) : '';
+  // Il dato non c'è più (l'ultima scadenza chiusa da qui): si torna a Oggi.
+  if (page && !html) { setTimeout(() => shutTile()); return; }
   const old = slot.querySelector('.msheet');
   if (!old || !html) slot.innerHTML = html;
-  else { const tmp = document.createElement('div'), y = old.scrollTop; tmp.innerHTML = html; old.innerHTML = tmp.querySelector('.msheet').innerHTML; old.scrollTop = y; }
+  else { const tmp = document.createElement('div'), y = old.scrollTop; tmp.innerHTML = html; old.className = tmp.querySelector('.msheet').className; old.innerHTML = tmp.querySelector('.msheet').innerHTML; seatLad(); old.scrollTop = y; }
   const w = document.getElementById('wipSlot');
   if (wipOpen !== !!w.firstChild) w.innerHTML = wipOpen ? wipSheet() : '';
 };
 const openMeCard = k => { meCard = k; trSel = null; history.pushState({ mc: 1 }, ''); paint(); };
 const closeMeCard = (fromHistory = false) => { meCard = trSel = null; paint(); if (!fromHistory && history.state?.mc) { skipPop = true; history.back(); } };
+// Le tessere di Oggi si aprono a tutto schermo (Pol, 28/12): la tessera cresce fino a riempirlo e il Lad ci va dentro;
+// chiudendo si torna per la stessa strada. Sonno, energia, passi e allenamento usano la scheda del Personaggio.
+const MEASURE = { bo: 'sleep', en: 'energy', st: 'body', tr: 'train' }, TILE_OF = { sleep: 'bo', energy: 'en', body: 'st', train: 'tr' };
+const TRIP = { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'both' };
+let tileCard = null, tcDone = false;
+const tileRect = k => srcOf(document.querySelector(`.tiles3 [data-k=${k}]`));
+const isWide = () => matchMedia('(min-width: 900px)').matches;
+// Il Lad vola da un posto all'altro sopra tutto; `fam` gli dà i colori della schermata.
+const flyLad = (from, to, fam, opt) => {
+  const out = document.createElement('div'), b = to.width / from.width;
+  out.className = `ladtrip ${fam}`;
+  Object.assign(out.style, { left: `${from.left}px`, top: `${from.top}px` });
+  theLad.size(from.width);
+  out.append(theLad.el);
+  document.body.append(out);
+  return { out, run: out.animate([{ transform: 'none' }, { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${b})` }], opt) };
+};
+const openTile = k => {
+  if (tileCard || ladTrip) return;
+  const src = isWide() ? null : tileRect(k), head = theLad.el.getBoundingClientRect();
+  tileCard = k; tcDone = false; meCard = MEASURE[k] || null; trSel = null;
+  if (meCard) trMode = k === 'tr' ? 'd' : 'h';
+  history.pushState({ mc: 1 }, '');
+  paintMe(current);
+  seatLad();
+  moodLad();
+  const box = document.querySelector('#mcSlot .tcard');
+  if (!box || !motionOk()) return;
+  if (!src || !head.width) { box.animate([{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'ease-out' }); return; }
+  const seat = theLad.el.getBoundingClientRect();
+  ladTrip = true;
+  const { out, run } = flyLad(head, seat, box.className.match(/fam-\w+/)[0], TRIP);
+  box.animate([{ clipPath: clipOf(box, src) }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { ...TRIP, fill: 'none' });
+  for (const x of box.children) if (x.id !== 'tclad') x.animate([{ opacity: 0, transform: 'translateY(22px)' }, { opacity: 0, transform: 'translateY(22px)', offset: .25 }, { opacity: getComputedStyle(x).opacity, transform: 'none' }], { ...TRIP, fill: 'none' });
+  run.onfinish = () => { ladTrip = false; seatLad(); out.remove(); if (paintLater) { paintLater = false; paint(); } };
+};
+const shutTile = (motion = {}, fromHistory = false) => {
+  if (!tileCard || ladTrip) { if (ladTrip && fromHistory) history.pushState({ mc: 1 }, ''); return; }
+  const box = document.querySelector('#mcSlot .tcard'), k = tileCard, tile = document.querySelector(`.tiles3 [data-k=${k}]`);
+  const end = out => {
+    ladTrip = false; tileCard = meCard = trSel = null; trMode = 'd';
+    document.getElementById('mcSlot').innerHTML = '';
+    seatLad();
+    out?.remove();
+    paintLater = false;
+    paint();
+  };
+  if (!fromHistory && history.state?.mc) { skipPop = true; history.back(); }
+  const home = document.getElementById('ladSlot').getBoundingClientRect();
+  if (!box || !motionOk() || isWide() || !home.width) { end(); return; }
+  const from = theLad.el.getBoundingClientRect(), dy = Math.max(0, motion.from || 0), opt = { ...TRIP, duration: 380 };
+  ladTrip = true;
+  moodLad(current, null);
+  box.style.transition = 'none'; box.style.transform = box.style.borderRadius = '';
+  const src = tile && srcOf(tile);
+  const { out, run } = flyLad(from, { left: home.left, top: home.top, width: 78 }, '', opt);
+  const cut = `inset(0px 0px 0px 0px round ${dy ? 28 : 0}px)`, shut = clipOf(box, src);
+  box.animate([{ transform: `translateY(${dy}px)`, clipPath: cut, opacity: 1 }, { opacity: 1, offset: .6 }, { transform: 'none', clipPath: shut, opacity: 0 }], opt);
+  for (const x of box.children) x.animate([{ opacity: getComputedStyle(x).opacity }, { opacity: 0, offset: .35 }, { opacity: 0 }], opt);
+  box.parentElement.animate([{ backgroundColor: getComputedStyle(box.parentElement).backgroundColor }, { backgroundColor: 'transparent' }], opt);
+  run.onfinish = () => end(out);
+};
 const paintMe = today => {
   const slot = document.getElementById('meSlot');
   if (!slot) return;
-  if (!meShown()) { slot.innerHTML = meHtml = document.getElementById('mcSlot').innerHTML = ''; return; }
+  if (!meShown() && !(tileCard && tab === 'today')) { slot.innerHTML = meHtml = document.getElementById('mcSlot').innerHTML = ''; return; }
   const st = { ...snapshot(), seasons: store.all('seasons'), days: store.all('days'), char: store.all('char') };
   const trendData = trend(st, today.day);
   paintMeCard(st, today.day, trendData);
+  if (!meShown()) { slot.innerHTML = meHtml = ''; return; }
   const html = meSheet({
     me: st.char.me, streak: streakInfo(st.log, today.day), season: seasonView(st, today.day), contacts: today.contacts,
     trendData,
-    trophyList: trophies(st, today.day), trophyOpen, ladState: today.lad, ladFamily: today.now ? familyOf(st.missions[today.now.id] || {}) : null
+    trophyList: trophies(st, today.day), trophyOpen, ladState: today.lad, ladFamily: (k => FAMILY_ANIM[k] ? k : null)(ladMood({ line: today.line, missions: st.missions }).mood)
   });
   const old = slot.querySelector('.msheet');
   if (old && html === meHtml) return;
@@ -1462,6 +1542,7 @@ const leavePage = () => {
   if (c) c.y = document.querySelector('#sheetSlot .msheet')?.scrollTop || 0;
   pageY[tab] = sheetScrollY ?? window.scrollY;
   under[tab] = { detail, offOpen, idk: idk.sheet };
+  if (tileCard) tileCard = meCard = null;
   detail = null; offOpen = false; idk.sheet = false; moveId = null; sheetScrollY = null;
   if (history.state) history.replaceState(null, '');
 };
@@ -1788,7 +1869,7 @@ const HAPTIC = {
 // La griglia: dov'erano le tessere, il movimento in corso, le ultime scadenze viste e la tessera che si sta trascinando.
 const TILE_MS = 380;
 let tileLay = null, tileMove = null, dueLast = [], tileDrag = null;
-let tileOpen = null, tileStory = null, tileData = null, tileScroll = false, tileTouch = false, tileGo = false, meteoBusy = false, tilePrev = {};
+let tileStory = null, tileData = null, tileScroll = false, tileTouch = false, tileGo = false, meteoBusy = false, tilePrev = {};
 const refreshMeteo = (force = false) => loadMeteo(force).then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); return true; }).catch(() => false);
 refreshMeteo();
 setInterval(() => { if (document.visibilityState === 'visible') refreshMeteo(); }, 30 * 60e3);
@@ -1805,25 +1886,23 @@ const tilesHtml = today => {
   const stories = picks.list.map(s => ({ name: s.name, done: s.done, total: s.total, next: s.next ? (st.missions[s.next]?.short || st.missions[s.next]?.title) : '', nextId: s.next || null, fam: FAMILY[s.contact] || 'musica' }));
   // La storyline che stai guardando resta finché esiste; altrimenti la prima che segui (o la tessera vuota).
   if (!stories.some(s => s.name === tileStory)) tileStory = picks.follow[0] || null;
-  if (tileOpen === 'sy' && !tileStory) tileOpen = null;
   const due = today.line.dues.map(x => ({ id: x.id, title: st.missions[x.id].title, short: st.missions[x.id].short || st.missions[x.id].title, today: x.due === day, fam: FAMILY[st.missions[x.id].contact] || 'making' })).sort((a, b) => b.today - a.today);
   const order = tileOrder(store.all('game').tiles?.order), lay = packTiles(order, tileSizes(!!due.length));
   // Cambiata la griglia (arriva o se ne va una scadenza) ogni tessera scivola e cresce dal posto di prima; chi sparisce resta disegnata finché serve.
-  if (tileLay && motionOk() && JSON.stringify(tileLay) !== JSON.stringify(lay)) tileMove = { from: tileLay, at: performance.now(), pan: tileLay[tileOpen] && !lay[tileOpen] ? tileOpen : null };
+  if (tileLay && motionOk() && JSON.stringify(tileLay) !== JSON.stringify(lay)) tileMove = { from: tileLay, at: performance.now() };
   if (tileMove && performance.now() - tileMove.at >= TILE_MS) tileMove = null;
   tileLay = lay;
   if (due.length) dueLast = due;
-  if (tileMove?.pan && !tileOpen && performance.now() - tileMove.at < BUB_MS) tileOpen = tileMove.pan;
-  if (tileOpen && !lay[tileOpen] && !tileMove) tileOpen = null;
   const gone = Object.fromEntries(Object.entries(tileMove?.from || {}).filter(([k]) => !lay[k]));
-  const x28 = trend({ ...st, days }, day), walk = dayTrend(x28, 'body', day).row, gym = dayTrend(x28, 'train').row;
+  const x28 = trend({ ...st, days }, day), walk = dayTrend(x28, 'body', day).row;
   const d = {
-    order, lay, gone, trend: x28, walk: walk && walk.day >= addDays(day, -2) ? walk : null, gym, mood: dd.mood != null ? Number(dd.mood) : null,
-    dues: due.length || !gone.du ? due : dueLast,
+    order, lay, gone, trend: x28, walk: walk && walk.day >= addDays(day, -2) ? walk : null,
+    dues: due.length || !gone.du ? due : dueLast, dueNow: due.length,
     xp, xpAvg, closed: entries.filter(e => e.kind === 'mission').length, timerMin: entries.filter(e => e.kind === 'time').reduce((a, e) => a + (e.mins || 0), 0),
     streak: sk.current, best: sk.best, weekDays: sk.week, meteo: meteoFresh(meteo),
     sleepH: sleepH != null && !Number.isNaN(sleepH) ? sleepH : null, steps: dd.steps != null ? Number(dd.steps) : null, energy: dd.energy != null ? Number(dd.energy) : null,
-    night: sunElevation(Date.now()) < -6, day, bed: dd.bed || null, wake: dd.wake || null,
+    night: sunElevation(Date.now()) < -6, day,
+    xpDays: xpDays(log, day), did: xpRows(entries, st.missions).map(x => ({ ...x, fam: FAMILY[x.contact] || 'making' })),
     stories, follow: picks.follow, storyName: tileStory
   };
   // Un numero che cambia fa un piccolo salto (bump).
@@ -1833,10 +1912,10 @@ const tilesHtml = today => {
   if (!String(vals.sy).startsWith(`${tileSeen}|`)) bump.delete('sy');
   tileSeen = tileStory;
   tileData = d;
-  return tilesStrip(d, { open: tileOpen, bump, loading: meteoBusy });
+  return tilesStrip(d, { bump, loading: meteoBusy });
 };
 let tileSeen = null;
-// Dopo ogni ridisegno la tessera torna sulla storyline che si stava guardando; scorrendola cambia anche il pannello aperto.
+// Dopo ogni ridisegno la tessera torna sulla storyline che si stava guardando; la schermata si apre su quella.
 const tilesReady = () => {
   const el = document.getElementById('tscr');
   if (!el || !tileData) return;
@@ -1859,17 +1938,11 @@ const tilesReady = () => {
     tileStory = tileSeen = tileData.storyName = name;
     const s = tileData.stories.find(x => x.name === name);
     el.parentElement.setAttribute('aria-label', s ? `${s.name}, ${s.done}/${s.total}` : t('tl.storyNone'));
-    if (tileOpen === 'sy') { if (!name) tileOpen = null; paintTilePanel(); }
   }, { passive: true });
   el.addEventListener('touchstart', () => { tileTouch = true; tileGo = false; }, { passive: true });
   for (const ev of ['touchend', 'touchcancel']) el.addEventListener(ev, () => { tileTouch = false; clearTimeout(timer); timer = setTimeout(settle, 160); }, { passive: true });
 };
-const paintTilePanel = () => {
-  const slot = document.getElementById('tpslot');
-  if (slot) bubMove(slot, '.tpanel', () => slot.nextElementSibling || document.querySelector('.colday'), () => { slot.innerHTML = tilePanel(tileData, tileOpen); }, { host: slot });
-  document.querySelectorAll('.tile3').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.k === tileOpen)));
-};
-// Il movimento della griglia: larghezze, altezze e posti veri, il pannello aperto segue la sua tessera (Pol, 28/12).
+// Il movimento della griglia: larghezze, altezze e posti veri (Pol, 28/12).
 // Se nel mezzo lo schermo si ridisegna, riprende da dov'era.
 const TILE_EASE = 'cubic-bezier(.3, .7, .2, 1)';
 const tilesMorph = scr => {
@@ -1885,18 +1958,10 @@ const tilesMorph = scr => {
       if (!b) el.inert = true;
     }
   }
-  if (tileOpen && !tileLay[tileOpen]) {
-    tileOpen = null;
-    paintTilePanel();
-    const slot = document.getElementById('tpslot');
-    for (const x of [...slot.getAnimations(), ...(slot.querySelector('.bye')?.getAnimations() || [])]) x.currentTime = went;
-  }
   const page = Math.max(0, storyPages(tileData).findIndex(p => (p?.name || null) === tileStory));
   const follow = () => {
     if (!box.isConnected) return;
     scr.scrollLeft = page * scr.clientWidth;
-    const pan = document.querySelector('#tpslot .tpanel:not(.bye)'), on = tileOpen && box.querySelector(`[data-k=${tileOpen}]`);
-    if (pan && on) { const b = box.getBoundingClientRect(), r = on.getBoundingClientRect(); pan.style.setProperty('--tx', `${(r.left + r.width / 2 - b.left) / b.width * 100}%`); }
     if (performance.now() - m.at < TILE_MS) { requestAnimationFrame(follow); return; }
     for (const el of [...box.children]) if (!tileLay[el.dataset.k]) el.remove();
     run.forEach(a => a.cancel());
@@ -1928,7 +1993,6 @@ const tileShift = lay => {
     if (motionOk()) el.animate([from, { left: to.left, top: to.top }], { duration: 240, easing: TILE_EASE });
   }
   tileLay = tileData.lay = lay;
-  if (tileOpen) document.getElementById('tpanel')?.style.setProperty('--tx', `${(lay[tileOpen].c + lay[tileOpen].w / 2) * 25}%`);
 };
 root.addEventListener('touchstart', e => {
   const el = tab === 'today' && e.touches.length === 1 && !tileMove && e.target.closest('.tiles3 .tile3');
@@ -1968,7 +2032,7 @@ const tileDrop = e => {
   d.ghost.animate([{}, { left: `${at.left}px`, top: `${at.top}px`, transform: 'none' }], { duration: 180, easing: TILE_EASE, fill: 'forwards' }).onfinish = end;
 };
 for (const ev of ['touchend', 'touchcancel']) root.addEventListener(ev, tileDrop);
-// Toccare una tessera apre il suo dettaglio; se il dato manca, porta a metterlo.
+// Toccare una tessera la apre a tutto schermo; se il dato manca, porta a metterlo.
 const tapTile = k => {
   const d = tileData;
   if (!d) return;
@@ -1984,15 +2048,10 @@ const tapTile = k => {
   if (k === 'sy' && !d.storyName) {
     if (!d.stories.length) { goTab('missions'); return; }
     tileStory = tileSeen = d.storyName = d.stories[0].name;
-    tileOpen = 'sy';
-    const el = document.getElementById('tscr');
-    tileGo = true;
-    el?.scrollTo({ left: el.clientWidth, behavior: motionOk() ? 'smooth' : 'auto' });
-    paintTilePanel();
+    openTile('sy');
     return;
   }
-  tileOpen = tileOpen === k ? null : k;
-  paintTilePanel();
+  openTile(k);
 };
 const doFollow = name => {
   const r = runAction(s => toggleFollow(s, name, Date.now()));
@@ -2003,16 +2062,13 @@ const doFollow = name => {
 };
 // Il Lad vive: ogni tanto guarda verso Adesso, la sera tardi sbadiglia, si agita se qualcosa scade o inizia tra poco.
 setInterval(() => {
-  if (document.visibilityState !== 'visible' || tab !== 'today' || !current || celebrate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const svg = document.querySelector('#ladSlot svg.lad');
+  if (document.visibilityState !== 'visible' || tab !== 'today' || !current || celebrate || ladTrip || tileCard || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!theLad.resting()) return;
   if (!svg) return;
   const hr = new Date(Date.now()).getHours(), line = current.line;
   const soon = line?.events.some(ev => ev.start - line.nowMin > 0 && ev.start - line.nowMin <= 30);
   const anim = soon ? 'fidget' : (hr >= 23 || hr < 5) ? 'yawn' : 'peek';
-  svg.classList.remove('peek', 'yawn', 'fidget');
-  void svg.getBoundingClientRect();
-  svg.classList.add(anim);
-  setTimeout(() => svg.classList.remove(anim), 2200);
+  theLad.play(anim);
 }, 20000);
 
 let pplOpen = null; // gruppo di persone aperto nel contatto Persone
@@ -2054,7 +2110,7 @@ const shutNow = (fromHistory = false) => {
   if (!fromHistory && history.state?.sheet) { skipPop = true; history.back(); }
 };
 // Trascina giù, X, tocco fuori, Esc, entrata: una regola sola per tutti i fogli (ui/sheets.js).
-createSheets({ root, own: motion => shutSheet(false, motion), sourceOf: srcOf, grow: (box, from) => box.animate([{ clipPath: clipOf(box, from) }, { clipPath: `inset(0px 0px 0px 0px round ${box.matches('.mcard') ? '0px' : '22px 22px 0px 0px'})` }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' }) });
+createSheets({ root, own: (motion, box) => box.matches('.tcard') ? shutTile(motion) : shutSheet(false, motion), sourceOf: srcOf, grow: (box, from) => box.animate([{ clipPath: clipOf(box, from) }, { clipPath: `inset(0px 0px 0px 0px round ${box.matches('.mcard') ? '0px' : '22px 22px 0px 0px'})` }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' }) });
 window.addEventListener('popstate', () => {
   if (skipPop) { skipPop = false; return; }
   if (plus) closePlus(true);
@@ -2063,7 +2119,8 @@ window.addEventListener('popstate', () => {
   else if (offOpen && !openId && !moveId) closeOff(true);
   else if (detail && !openId && !placeOpen && !moveId) closeDetail(true);
   else if (openId || placeOpen) backCard(true);
-  else if (meShown() && wipOpen) { wipOpen = false; paint(); }
+  else if ((meShown() || tileCard) && wipOpen) { wipOpen = false; paint(); }
+  else if (tileCard) shutTile({}, true);
   else if (meShown() && meCard) closeMeCard(true);
   else if (meShown()) closeMe(true);
 });
@@ -2330,9 +2387,8 @@ const doCloseNow = (id, force = false, atNow = false) => {
   }
   const fam = familyOf(store.all('missions')[id] || {});
   celebrate = { family: fam, at: Date.now() };
-  shownLad = null;
   paint();
-  setTimeout(() => { celebrate = null; shownLad = null; paint(); }, 2600);
+  setTimeout(() => { celebrate = null; paint(); }, 2600);
   const undo = r.undo;
   showMoto(r, id, at, at < Date.now() - 60000 ? { label: t('markNow'), fn: () => { applyWrites(undoWrites(snapshot(), undo)); doCloseNow(id, force, true); } } : null);
 };
@@ -2414,7 +2470,6 @@ const render = () => {
   mapSheet?.destroy();
   mapView = mapSheet = null;
   root.innerHTML = view === 'step' ? screens[`step${step}`]() : screens[view]();
-  shownLad = null;
   paint();
   ensureNav();
 };
@@ -2451,7 +2506,8 @@ const finish = async () => {
 };
 
 const replayLad = () => {
-  const svg = document.querySelector(meShown() ? '.melad svg.lad' : '#ladSlot svg.lad');
+  if (!meShown()) { theLad.play(STATE_ANIM[current?.lad ?? 'pronto']); return; }
+  const svg = document.querySelector('.melad svg.lad');
   if (!svg) return;
   const classes = [...svg.classList].filter(c => c !== 'lad');
   svg.classList.remove(...classes);
@@ -2525,13 +2581,13 @@ root.addEventListener('click', e => {
   else if (act === 'meShut') closeMe();
   else if (act === 'diaryDay') { agOpenOn = el.dataset.day; trails.agenda = []; goTab('agenda'); }
   else if (act === 'ckSkip') doSkipNight();
-  else if (act === 'tileTrend') { openMe(); openMeCard(el.dataset.k); }
   else if (act === 'trOpen') openMeCard(el.dataset.k);
-  else if (act === 'trShut') closeMeCard();
+  else if (act === 'trShut') { if (tileCard) shutTile(); else closeMeCard(); }
+  else if (act === 'tcDone') { tcDone = !tcDone; paint(); }
   else if (act === 'trDay') { trSel = trSel === el.dataset.day ? null : el.dataset.day; paint(); }
   else if (act === 'trSpan') { if (trMode === 'y' || el.dataset.v === 'y') trSel = null; trMode = el.dataset.v; paint(); }
   else if (act === 'trDayGo') { trSel = el.dataset.day || trSel; paint(); }
-  else if (act === 'trSwap') { meCard = el.dataset.k; trSel = el.dataset.day; paint(); }
+  else if (act === 'trSwap') { meCard = el.dataset.k; if (tileCard) tileCard = TILE_OF[meCard]; trSel = el.dataset.day; paint(); }
   else if (act === 'wipOpen') { wipOpen = true; history.pushState({ wip: 1 }, ''); paint(); }
   else if (act === 'wipShut') { wipOpen = false; paint(); if (history.state?.wip) { skipPop = true; history.back(); } }
   else if (act === 'trophies') { trophyOpen = !trophyOpen; paint(); }
@@ -2684,7 +2740,7 @@ root.addEventListener('click', e => {
 let updateReady = false;
 let swReg = null;
 const UPDATE_MS = 5 * 60 * 1000;
-const appBusy = () => Boolean(openPicker() || plusPick || plus || openId || moveId || entryOpen || placeOpen || offOpen || detail || nightDrag || idk.sheet || sheet || meShown() || ladFlying());
+const appBusy = () => Boolean(openPicker() || plusPick || plus || openId || moveId || entryOpen || placeOpen || offOpen || detail || nightDrag || idk.sheet || sheet || tileCard || ladTrip || meShown() || ladFlying());
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
@@ -2783,7 +2839,7 @@ addEventListener('keydown', e => {
 // Il punto in cui si era resta sul telefono: iOS può chiudere l'app mentre si è in Mappe, e tornando si ritrova tutto.
 // Dopo 30 minuti fuori si riparte da Oggi, pulita, a meno che non si stia scrivendo qualcosa.
 const freshNav = () => {
-  meCard = trSel = null; wipOpen = false;
+  tileCard = meCard = trSel = null; wipOpen = false;
   trails = emptyTrails(); pageY = {}; under = {}; meOf = null; mapAt = null; mapSel = null; viewDay = null; sheetScrollY = null;
   detail = null; offOpen = false; idk.sheet = false; query = ''; filters = {}; agSel = null; pplOpen = null; stillOpen = false; roadOpen = null; lensOpen = false; tab = 'today';
   syncTop();

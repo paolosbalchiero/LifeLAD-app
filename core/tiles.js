@@ -1,5 +1,8 @@
 // La griglia delle tessere di Oggi (Pol, 28/12/2026): quattro colonne per due righe, riempita per intero.
 // Tre misure: mezza (h), singola (s), doppia (d). L'ordine lo sceglie Pol trascinandole (`game/tiles`).
+import { addDays } from './dates.js';
+import { missionContact } from './rules.js';
+
 export const TILES = ['xp', 'me', 'bo', 'sy', 'en', 'st', 'tr', 'du'];
 export const COLS = 4, ROWS = 4; // righe da mezza tessera
 const SPAN = { h: [1, 1], s: [1, 2], d: [2, 2] };
@@ -45,3 +48,18 @@ export const dropTile = (order, sizes, k, x, y) => {
   return best.o;
 };
 export const saveTiles = order => ({ writes: [{ coll: 'game', id: 'tiles', op: 'set', data: { order }, message: 'Tessere di Oggi riordinate' }] });
+
+// ---------- la schermata della giornata ----------
+const sum = list => (list || []).reduce((a, e) => a + (e.xp || 0), 0);
+export const xpDays = (log, day, n = 14) => Array.from({ length: n }, (_, i) => addDays(day, i - n + 1)).map(d => ({ day: d, xp: sum(log[d]?.entries) }));
+// Quello che hai fatto, una riga per missione con tutti i suoi XP (tempo, chiusura, premi), dall'ultima.
+export const xpRows = (entries, missions) => {
+  const by = new Map();
+  for (const e of [...(entries || [])].sort((a, b) => a.t - b.t)) {
+    if (!e.xp) continue;
+    const m = missions[e.missionId], key = m ? e.missionId : e.id, was = by.get(key);
+    by.delete(key);
+    by.set(key, { id: m ? e.missionId : null, title: m ? m.short || m.title : e.label || '', contact: m ? missionContact(m) : e.contact, xp: (was?.xp || 0) + e.xp });
+  }
+  return [...by.values()].reverse();
+};

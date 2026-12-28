@@ -136,9 +136,10 @@ const others = (k, r) => !r ? '' : `<div class="trts dayts">${MEASURES.filter(m 
   const v = m === 'train' ? workMin(r) || null : val[m](r);
   return v == null ? '' : `<button class="trt fam-${FAM[m]}" data-act="trSwap" data-k="${m}" data-day="${r.day}"><span>${bodyIcon(m)}${m === 'train' ? t('tr.trainShort') : name(m)}</span><strong>${m === 'train' ? `${v}<small>′</small>` : `${number(m, v)}<small>${UNIT[m]}</small>`}</strong></button>`;
 }).join('')}</div>`;
-const dayNav = d => !d.row ? '' : `<span class="dnav mono"><button data-act="trDayGo" data-day="${d.prev || ''}"${d.prev ? '' : ' disabled'} aria-label="←">${glyph.back}</button><b>${dayShort(d.row.day)}</b><button class="nx" data-act="trDayGo" data-day="${d.next || ''}"${d.next ? '' : ' disabled'} aria-label="→">${glyph.back}</button></span>`;
+// La notte e l'energia si correggono dalla matita.
+const dayNav = (d, fix) => !d.row ? '' : `<span class="dnav mono">${fix ? `<button data-act="det" data-k="nights" data-id="${d.row.day}" aria-label="${t('dt.nights')}">${glyph.pen}</button>` : ''}<button data-act="trDayGo" data-day="${d.prev || ''}"${d.prev ? '' : ' disabled'} aria-label="←">${glyph.back}</button><b>${dayShort(d.row.day)}</b><button class="nx" data-act="trDayGo" data-day="${d.next || ''}"${d.next ? '' : ' disabled'} aria-label="→">${glyph.back}</button></span>`;
 
-export const measureSheet = (k, x, { year = null, months = [], sel = null, one24 = null } = {}) => {
+export const measureSheet = (k, x, { year = null, months = [], sel = null, one24 = null, top = '' } = {}) => {
   picked = sel;
   const tr = k === 'train', y = year, w = y && sel ? y.weeks.find(q => q.from === sel) : null, r = !y && sel ? x.rows.find(q => q.day === sel) : null;
   const h = one24, v = h ? (h.row ? (tr ? workMin(h.row) : val[k](h.row)) : null) : r ? val[k](r) : w ? (tr ? w.n : w.v) : tr ? (y ? y.n : x.train.n) : (y ?? x[k]).avg;
@@ -150,10 +151,10 @@ export const measureSheet = (k, x, { year = null, months = [], sel = null, one24
   const under = seen.length > 1 ? `<div class="trsub"><b>${k === 'energy' ? `${face(x.energy.mood ?? 3)}${cap(t('me.mood'))}` : cap(t('tr.hr'))}</b><span class="mono">${k === 'energy' ? one((y ?? x.energy).mood) : `${Math.round(lo)}–${Math.round(hi)}`}</span></div>${k === 'energy' ? strip(second, 1, 5) : strip(second, lo - 2, hi + 2)}` : '';
   const chart = h ? dayView24(k, x, h.row) : chartOf(k, x, y), list = h ? [] : y ? monthRows(k, months) : dayRows(k, x);
   picked = null;
-  return `<div class="veil msheet-veil mc-veil" data-act="trShut"><div class="msheet mcard fam-${FAM[k]}" role="dialog" aria-modal="true" aria-label="${name(k)}" data-act="noop">
-    <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="trShut" aria-label="${t('close')}">${glyph.close}</button></div>
+  return `<div class="veil msheet-veil mc-veil" data-act="trShut"><div class="msheet mcard${top ? ' tcard' : ''} fam-${FAM[k]}" role="dialog" aria-modal="true" aria-label="${name(k)}" data-act="noop">
+    <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="trShut" aria-label="${t('close')}">${glyph.close}</button></div>${top}
     <div class="trh"><b>${bodyIcon(k)}${name(k)}</b><span class="trseg">${seg}</span></div>
-    <div class="trn"><strong>${num}<small>${unit}</small></strong>${y || tr || sel || h ? '' : vsMark(k, x[k].vs)}${h ? dayNav(h) : `<span class="mono">${info}</span>`}</div>
+    <div class="trn"><strong>${num}<small>${unit}</small></strong>${y || tr || sel || h ? '' : vsMark(k, x[k].vs)}${h ? dayNav(h, k === 'sleep' || k === 'energy') : `<span class="mono">${info}</span>`}</div>
     ${chart}${under}
     ${tr ? `<button class="tgo" data-act="wipOpen">${bodyIcon('train')}<span>${t('tr.openTrain')}</span>${CHEV}</button>` : ''}
     ${h ? others(k, h.row) : `<div class="hist">${list.join('')}</div>`}</div></div>`;

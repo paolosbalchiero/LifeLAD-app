@@ -26,13 +26,13 @@ export const sheetOut = (box, { from = 0, speed = 0 } = {}) => new Promise(done 
   setTimeout(done, ms + 10);
 });
 
-// La scheda missione (`.msx`) ha la sua entrata e la sua uscita a tutto schermo: `own` le gestisce.
+// La scheda missione (`.msx`) e le schermate delle tessere (`.tcard`) hanno la loro entrata e la loro uscita: `own` le gestisce.
 export const createSheets = ({ root, own, sourceOf, grow }) => {
   let passing = false, leaving = null, source = null;
 
   const close = (veil, motion) => {
     const box = veil.firstElementChild, act = veil.dataset.act;
-    if (box.matches('.msx')) { own(motion); return; }
+    if (box.matches('.msx, .tcard')) { own(motion, box); return; }
     if (leaving) return;
     leaving = act;
     // Se intanto la pagina si è ridisegnata si chiude il foglio che ha preso il suo posto.
@@ -63,7 +63,7 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
     for (const veil of root.querySelectorAll('.veil')) {
       const box = veil.firstElementChild, key = veil.dataset.act;
       now.add(key);
-      if (open.has(key) || !box || box.matches('.msx, .plus') || !motionOk()) continue;
+      if (open.has(key) || !box || box.matches('.msx, .plus, .tcard') || !motionOk()) continue;
       const b = box.getBoundingClientRect();
       if (veil.dataset.fly) continue;
       if (veil.matches('[data-top]')) box.animate([{ transform: 'translateY(-100%)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
@@ -98,7 +98,7 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
     if (past !== drag.past) { drag.past = past; haptic('tick'); }
     drag.pts = [...drag.pts.slice(-9), { y: drag.dy, t: e.timeStamp }];
     drag.box.style.transform = `translateY(${drag.dy * drag.dir}px)`;
-    if (drag.box.matches('.msx')) drag.box.style.borderRadius = `${Math.min(28, drag.dy / 4)}px ${Math.min(28, drag.dy / 4)}px 0 0`;
+    if (drag.box.matches('.msx, .tcard')) drag.box.style.borderRadius = `${Math.min(28, drag.dy / 4)}px ${Math.min(28, drag.dy / 4)}px 0 0`;
     if (drag.dir < 0) drag.box.style.borderRadius = `0 0 ${Math.min(28, drag.dy / 3)}px ${Math.min(28, drag.dy / 3)}px`;
     drag.veil.style.backgroundColor = tint(drag.veil, 1 - drag.dy / (drag.dir > 0 ? 400 : 700));
   }, { passive: false });

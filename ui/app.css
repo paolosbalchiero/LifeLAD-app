@@ -70,7 +70,7 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { -webkit-a
 .pop { background: var(--warning-container); color: var(--warning-ink); border: 1px solid var(--warning-ink); border-radius: var(--radius-small); padding: 10px 12px; font-size: 14px; margin-top: 8px; }
 .status { display: flex; gap: 6px; align-items: center; }
 .lad .all, .lad .eyes, .lad .acc { transform-box: view-box; }
-.lad .body { fill: var(--ink); }
+.lad .body { fill: var(--ladb, var(--ink)); }
 .lad .acc { fill: var(--mark); }
 .lad .all { transform-origin: 26px 34px; }
 .lad .eyes { transform-origin: 26px 24px; }
@@ -1219,7 +1219,7 @@ html { scroll-padding-top: 16px; }
 .dbub > .dbo, .dbub > .dbans, .dbub > .durq { margin-top: auto; margin-bottom: 0; }
 /* Il movimento di apertura e chiusura è in bubMove (ui/app.js), dalla punta e senza passare dal trasparente. */
 .dbub { transform-origin: var(--x) -6px; }
-.tpanel { transform-origin: var(--tx) -6px; }
+
 .bye { pointer-events: none; }
 .dbub::before { content: ''; position: absolute; top: -6px; left: calc(var(--x) - 6px); width: 12px; height: 12px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
 .dbub .mono { font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
@@ -1238,7 +1238,6 @@ html { scroll-padding-top: 16px; }
 /* Griglia 4×2 di tessere (Pol, 28/12): mezze alte 40 ma da toccare 48, singole, doppie; la posizione la dà core/tiles.js. */
 .tiles3 { position: relative; height: 184px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .tiles3 .tile3 { position: absolute; container-type: inline-size; }
-.tiles3 .tile3[aria-expanded="true"] { outline: 2.5px solid var(--ink); outline-offset: 1.5px; }
 .tile3.tzh { flex-direction: row; gap: 6px; border-radius: 13px; }
 .tile3.tzh svg { width: 19px; height: 19px; }
 .tile3.tzh b { font-size: 15px; }
@@ -1271,27 +1270,33 @@ html { scroll-padding-top: 16px; }
 .tpg { flex: 0 0 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; background: var(--c); color: var(--o); }
 .tnone { background: var(--neutral); color: var(--secondary-ink); }
 .trun { transition: stroke-dasharray .6s; }
-.tpanel { position: relative; margin-top: 10px; min-height: 114px; justify-content: center; padding: 14px 16px; border-radius: 18px; background: var(--c); color: var(--o); display: flex; flex-direction: column; gap: 10px; }
-.tpanel::before { content: ''; position: absolute; top: -6px; left: calc(var(--tx) - 7px); width: 14px; height: 14px; border-radius: 3px; background: inherit; transform: rotate(45deg); }
-.tph { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; }
-.tph b { font-weight: 800; font-size: 17px; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
-.tpr { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.tpanel .mono { font-size: 12px; }
-.tfl { display: inline-flex; align-items: center; gap: 3px; }
-.tfl svg { width: 20px; height: 20px; fill: var(--red); }
-.tdots { display: flex; gap: 4px; }
-.tdots i { width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--o) 22%, transparent); }
-.tdots i.on { background: var(--o); }
-.thex, .tweek { display: flex; gap: 4px; flex-wrap: wrap; }
-.thex svg, .tweek svg { width: 20px; height: 20px; fill: currentColor; opacity: .22; }
-.thex svg.d, .tweek svg.on { opacity: 1; }
-.tweek svg.fu { opacity: .1; }
-.tweekb { width: 44px; height: 44px; margin: -8px -8px -8px 0; flex: none; display: grid; place-items: center; color: inherit; }
-.tweekb svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-.tweekb svg path + path { opacity: .35; }
-.tweekb.chosen svg { fill: currentColor; }
-.tweekb.chosen svg path + path { stroke: var(--c); opacity: 1; }
-.tnext { min-height: 44px; margin: -8px 0; display: flex; align-items: center; gap: 8px; text-align: left; color: inherit; font-size: 14px; font-weight: 600; line-height: 1.25; }
+/* Le schermate intere delle tessere (ui/tilecard.js): in cima il posto del Lad, poi il numero grande e il resto. */
+.ladbtn { width: 78px; height: 78px; }
+.lad { overflow: visible; }
+.lad .body, .lad [data-b] path { transition: fill .3s; }
+.msheet.mcard, .ladtrip { --eye: var(--c); }
+.ladtrip { position: fixed; z-index: 13; pointer-events: none; line-height: 0; transform-origin: 0 0; }
+.fam-day, .fam-skyn { --ladb: var(--o); }
+.lad { --sky: #3B6FE0; --shade: #3B6FE0; --moon: #FFC21A; }
+.fam-skyn .lad { --sky: #8FB0FF; }
+@media (prefers-color-scheme: dark) { .lad { --sky: #7FA6FF; --shade: #7FA6FF; } }
+.tclad { flex: none; height: 158px; display: flex; justify-content: center; align-items: flex-end; line-height: 0; pointer-events: none; }
+.tcard > * { flex-shrink: 0; }
+.tile3, .tcrow { -webkit-tap-highlight-color: transparent; }
+/* Niente velo scuro sul telefono: la tessera cresce sopra Oggi e basta. */
+@media (max-width: 899px) { .mc-veil:has(.tcard) { --veil-a: 0; } }
+.tcfl { margin-left: auto; min-height: 44px; display: flex; align-items: center; gap: 4px; color: inherit; } .tcfl svg { width: 30px; height: 30px; fill: var(--red); } .tcfl b { font-size: 24px; font-weight: 900; }
+.tccols { position: relative; display: flex; gap: 6px; height: 170px; } .tccols > div { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.tccols b { font-size: 12px; font-weight: 800; height: 22px; line-height: 18px; } .tccols div > i { width: 100%; border-radius: 6px; background: var(--k); opacity: .3; } .tccols .on > i { opacity: 1; } .tccols .mono { height: 22px; padding-top: 6px; font-size: 12px; line-height: 16px; }
+.tcavg { position: absolute; left: 0; right: 0; border-top: 2px dashed currentColor; opacity: .45; }
+.tchrs { display: flex; gap: 6px; } .tchrs span { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; } .tchrs svg { width: 20px; height: 20px; fill: currentColor; } .tchrs .mono { font-size: 11px; font-style: normal; height: 14px; }
+.tcstat { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; opacity: .85; }
+.tclist { display: flex; flex-direction: column; }
+.tcrow { display: grid; grid-template-columns: 6px 1fr auto; align-items: center; gap: 12px; min-height: 52px; width: 100%; padding: 6px 0; text-align: left; color: inherit; font-size: 16px; font-weight: 600; line-height: 1.25; border-top: 1px solid color-mix(in srgb, var(--o) 14%, transparent); }
+.tcrow b { font-weight: 800; } .tcdot { width: 6px; height: 26px; border-radius: 3px; background: var(--k); }
+.thex { display: flex; gap: 4px; flex-wrap: wrap; }
+.thex svg { width: 20px; height: 20px; fill: currentColor; opacity: .22; }
+.thex svg.d { opacity: 1; }
 @keyframes tLoad { to { transform: rotate(360deg); } }
 @keyframes tBump { 0% { transform: scale(.7); } 60% { transform: scale(1.25); } 100% { transform: none; } }
 #day[data-act] { cursor: pointer; }
@@ -1577,7 +1582,7 @@ html { scroll-padding-top: 16px; }
 .dload { min-height: 300px; display: grid; place-items: center; color: var(--secondary-ink); }
 .mestr { text-align: left; } .wk7, .hwd, .tro { color: inherit; text-align: inherit; }
 .hwd { padding: 0; } .xcard[data-act] { cursor: pointer; }
-.tpanel { position: relative; } .tcover { position: absolute; inset: 0; border-radius: inherit; }
+
 .ckhand .gl { width: 18px; height: 18px; }
 @media (prefers-reduced-motion: reduce) { .comb.fill .dhc.on, .dcal { animation: none !important; } }
 
@@ -1868,10 +1873,10 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 /* Le nuvolette (Pol, 28/12): stesso rilievo leggero e un'ombra che le stacca dal fondo; anche la punta prende la luce. */
 :root { --lift: 0 3px 8px rgb(0 0 0 / .1); --tip: inset 1px 1px 0 rgb(255 255 255 / .55); }
 @media (prefers-color-scheme: dark) { :root { --lift: 0 3px 10px rgb(0 0 0 / .4); --tip: inset 1px 1px 0 rgb(255 255 255 / .16); } }
-.dbub, .tpanel { box-shadow: var(--relief), var(--lift); }
-.dbub::before, .tpanel::before { box-shadow: var(--tip); }
+.dbub { box-shadow: var(--relief), var(--lift); }
+.dbub::before { box-shadow: var(--tip); }
 .dskc::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--relief); pointer-events: none; }
-:where(.bigcard, .now, .tile, .tile3, .tpanel, .lcard, .ncard, .ask, .hc, .brief, .brc, .ng, .lvc, .spnow, .ptile, .pgr, .pgp, .tro, .trbig, .trt, .mseason, .dte, .dday2, .moreday, .mv, .pex, .rbadge, .chip, .pill, .pill2, .play, .lens, .more, .agtoday, .agplus, .settle .strow, .pquick button, .epick button, .offb button, .agmenu button, .seg button.on, .pseg button.on, .tabs button.on) { box-shadow: var(--relief); }
+:where(.bigcard, .now, .tile, .tile3, .lcard, .ncard, .ask, .hc, .brief, .brc, .ng, .lvc, .spnow, .ptile, .pgr, .pgp, .tro, .trbig, .trt, .mseason, .dte, .dday2, .moreday, .mv, .pex, .rbadge, .chip, .pill, .pill2, .play, .lens, .more, .agtoday, .agplus, .settle .strow, .pquick button, .epick button, .offb button, .agmenu button, .seg button.on, .pseg button.on, .tabs button.on) { box-shadow: var(--relief); }
 /* Tutti i pulsanti (Pol, 28/12): chiari come le tessere; quelli pieni e scuri con meno luce sopra e più ombra; quelli col solo
    bordo con un velo del loro colore, così si vedono sporgere anche loro. Fuori: righe, caselle da spuntare, celle del mese. */
 :root { --relief-ink: inset 0 1px 0 rgb(255 255 255 / .3), inset 0 -1px 0 rgb(0 0 0 / .24), 0 1px 3px rgb(0 0 0 / .2); }
