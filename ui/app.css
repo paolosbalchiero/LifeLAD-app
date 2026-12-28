@@ -1210,7 +1210,12 @@ html { scroll-padding-top: 16px; }
 .dhrs span { position: absolute; top: 2px; transform: translateX(-50%); }
 .dhrs span:first-child { transform: none; }
 .dhrs span:last-child { transform: translateX(-100%); }
-.dbub { position: relative; margin-top: 8px; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--c, var(--neutral)); color: var(--o, var(--ink)); }
+.dbub { position: relative; margin-top: 8px; display: flex; flex-direction: column; gap: 2px; min-height: 112px; padding: 10px 12px; border-radius: 14px; background: var(--c, var(--neutral)); color: var(--o, var(--ink)); }
+/* Tutte alte uguali (Pol, 28/12): titolo su una riga, pulsanti in fondo. Cresce solo quella con un elenco dentro. */
+.dbub > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbub > .mono { max-width: 100%; white-space: nowrap; }
+.dbw { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dbub > .dbo, .dbub > .dbans, .dbub > .durq { margin-top: auto; margin-bottom: 0; }
 /* Cresce dalla punta, senza passare dal trasparente: la dissolvenza sembrava un ricaricamento (Pol, 28/12). */
 .dbub.din { animation: dbubGrow .16s ease-out; transform-origin: var(--x) -6px; }
 @keyframes dbubGrow { from { transform: scale(.94); } }
@@ -1416,13 +1421,13 @@ html { scroll-padding-top: 16px; }
 .dhrs[data-act] { display: block; width: 100%; margin-top: 6px; padding: 0; background: none; }
 .dhrs[data-act]::after { content: ''; position: absolute; inset: 0 0 -14px; }
 .dsky { padding: 0; background: rgb(128 176 252); color: #fff; }
-.dskc { position: relative; height: 132px; border-radius: inherit; overflow: hidden; }
+.dskc { position: relative; height: 112px; border-radius: inherit; overflow: hidden; }
 .dskc svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dskp { fill: none; stroke: rgb(255 255 255 / .9); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .dskh { stroke: rgb(255 255 255 / .45); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .dsks { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid #fff; background: linear-gradient(#fff var(--hz), rgb(42 58 130) var(--hz)) border-box; }
-.dskl { position: absolute; top: 90px; padding: 0 6px; white-space: nowrap; }
-.dskt { position: absolute; top: 9px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; color: rgb(26 36 92); }
+.dskl { position: absolute; top: calc(var(--hy) + 7px); padding: 0 6px; white-space: nowrap; }
+.dskt { position: absolute; top: 7px; right: 12px; display: flex; flex-direction: row-reverse; align-items: baseline; gap: 8px; color: rgb(26 36 92); }
 
 /* Righe trascinabili (grill-me del 24/12): solo icone, colori di senso (verde Fatta, giallo Sposta, grigio Altro, famiglia il timer). */
 .mrow[data-id], .arow[data-id], .srow[data-id] { touch-action: pan-y; }

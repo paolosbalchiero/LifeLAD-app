@@ -203,7 +203,7 @@ const bubble = (line, missions, day, sel) => {
     const acts = over
       ? `<div class="dbans"><button class="dbo yes" data-act="evDone" data-id="${esc(m.id)}">${glyph.check}${t('o3.didYes')}</button><button class="dbo" data-act="evNot" data-id="${esc(m.id)}">${t('o3.didNo')}</button></div>`
       : `<button class="dbo" data-act="open" data-id="${esc(m.id)}">${t('sheet.open')}</button>`;
-    return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((e.start + e.end) / 2))} role="status"><span class="mono">${hm24(e.start)}–${hm24(e.end)}${line.rel > 0 ? '' : ` · ${esc(state)}`}</span><b data-act="open" data-id="${esc(m.id)}">${esc(bareTitle(m.title))}</b>${where ? `<span class="mono">${glyph.pin}${esc(where)}</span>` : ''}${inside.map(x => `<button class="dbrow fam-${FAMILY[missionContact(missions[x.id])]}" data-act="open" data-id="${esc(x.id)}"><span class="lnbar o"></span><span>${esc(missions[x.id].title)}</span><span class="mono">${hm24(x.start)}</span></button>`).join('')}${acts}</div>`;
+    return `<div class="dbub fam-${FAMILY[missionContact(m)]}" ${at(pos((e.start + e.end) / 2))} role="status"><span class="mono">${hm24(e.start)}–${hm24(e.end)}${line.rel > 0 ? '' : ` · ${esc(state)}`}${where ? `${glyph.pin}<span class="dbw">${esc(where)}</span>` : ''}</span><b data-act="open" data-id="${esc(m.id)}">${esc(bareTitle(m.title))}</b>${inside.map(x => `<button class="dbrow fam-${FAMILY[missionContact(missions[x.id])]}" data-act="open" data-id="${esc(x.id)}"><span class="lnbar o"></span><span>${esc(missions[x.id].title)}</span><span class="mono">${hm24(x.start)}</span></button>`).join('')}${acts}</div>`;
   }
   if (sel.k === 't') {
     const k = line.ticks.find(x => x.entry === sel.id); const m = k?.id && missions[k.id];
@@ -318,21 +318,21 @@ const hoursRow = (sun, open) => {
   if (!sun) return `<div class="dhrs mono" aria-hidden="true">${hours}</div>`;
   return `<button class="dhrs mono" data-act="lineSel" data-k="s" data-id="0" aria-expanded="${open}" aria-label="${esc(t('sunBar', { r: hm(sun.rise), s: hm(sun.set), l: sun.len }))}">${hours}</button>`;
 };
-// La nuvoletta del sole: sulla stessa scala della barra. Sopra l'orizzonte la curva è scalata sul punto più alto del giorno,
-// sotto sul più basso, così d'inverno si legge comunque.
-const SKY_H = 132, SKY_Y = 80;
+// La nuvoletta del sole: sulla stessa scala della barra. La curva è una sola onda, senza spezzature (Pol, 28/12): l'altezza
+// vera del sole con la stessa scala sopra e sotto l'orizzonte. Cambia l'orizzonte: alto d'inverno, basso d'estate.
+const SKY_H = 112, SKY_TOP = 14, SKY_LOW = 98;
 const skyBubble = (sun, nowMin) => {
-  const top = Math.max(1, ...sun.els), low = Math.max(1, -Math.min(...sun.els));
-  const y = e => e >= 0 ? SKY_Y - e / top * (SKY_Y - 18) : SKY_Y - e / low * (SKY_H - SKY_Y - 12);
+  const h = e => Math.sin(e * Math.PI / 180), top = h(Math.max(...sun.els)), low = h(Math.min(...sun.els));
+  const y = e => SKY_TOP + (top - h(e)) / (top - low) * (SKY_LOW - SKY_TOP), SKY_Y = y(0);
   const d = `M${sun.els.map((e, i) => `${(i / (sun.els.length - 1) * 1000).toFixed(1)} ${y(e).toFixed(1)}`).join('L')}`;
   // Fuori dalla barra (dopo l'una, prima delle 6) il sole sta al bordo, come il segno rosso di adesso.
   const on = nowMin != null, at = on ? Math.max(LINE_FROM + 50, Math.min(LINE_TO - 50, nowMin)) : 0, sy = on ? y(sun.elev(at)) : 0;
   const to = nowMin == null ? '' : nowMin < sun.rise ? `↑ ${inH(nowMin, sun.rise)}` : nowMin < sun.set ? `↓ ${inH(nowMin, sun.set)}` : sun.next ? `↑ ${inH(nowMin, sun.next)}` : '';
   const band = (a, b, c) => `<rect x="0" width="1000" y="${y(a).toFixed(1)}" height="${(y(b) - y(a)).toFixed(1)}" fill="${skyColor(c)}"/>`;
-  return `<div class="dbub dsky" style="--x:${on ? pos(at) : 50}%" role="status"><div class="dskc">
+  return `<div class="dbub dsky" style="--x:${on ? pos(at) : 50}%;--hy:${SKY_Y.toFixed(1)}px" role="status"><div class="dskc">
     <svg viewBox="0 0 1000 ${SKY_H}" preserveAspectRatio="none" aria-hidden="true">
       <defs><linearGradient id="dskg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${skyColor(30)}"/><stop offset=".45" stop-color="${skyColor(14)}"/><stop offset=".72" stop-color="${skyColor(8)}"/><stop offset=".92" stop-color="${skyColor(3)}"/><stop offset="1" stop-color="${skyColor(0)}"/></linearGradient></defs>
-      <rect width="1000" height="${SKY_Y}" fill="url(#dskg)"/>${band(0, -6, -6)}${band(-6, -12, -9)}${band(-12, -18, -12)}${band(-18, -low - 90, -18)}
+      <rect width="1000" height="${SKY_Y}" fill="url(#dskg)"/>${band(0, -6, -6)}${band(-6, -12, -9)}${band(-12, -18, -12)}<rect x="0" width="1000" y="${y(-18).toFixed(1)}" height="${SKY_H}" fill="${skyColor(-18)}"/>
       <path class="dskp" d="${d}"/><line class="dskh" x1="0" x2="1000" y1="${SKY_Y}" y2="${SKY_Y}"/>
     </svg>
     ${on ? `<span class="dsks" style="left:${pos(at)}%;top:${sy.toFixed(1)}px;--hz:${(SKY_Y - sy + 9).toFixed(1)}px"></span>` : ''}
