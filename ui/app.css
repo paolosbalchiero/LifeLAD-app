@@ -1857,6 +1857,12 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
    :where() non pesa: gli stati che hanno già un loro box-shadow (scelto, acceso, in pausa) restano come sono. */
 :root { --relief: inset 0 1px 0 rgb(255 255 255 / .5), inset 1px 0 0 rgb(255 255 255 / .22), inset -1px 0 0 rgb(0 0 0 / .07), inset 0 -1px 0 rgb(0 0 0 / .1), 0 1px 2px rgb(0 0 0 / .06); }
 @media (prefers-color-scheme: dark) { :root { --relief: inset 0 1px 0 rgb(255 255 255 / .14), inset 1px 0 0 rgb(255 255 255 / .06), inset -1px 0 0 rgb(0 0 0 / .22), inset 0 -1px 0 rgb(0 0 0 / .3), 0 1px 2px rgb(0 0 0 / .3); } }
+/* Le nuvolette (Pol, 28/12): stesso rilievo leggero e un'ombra che le stacca dal fondo; anche la punta prende la luce. */
+:root { --lift: 0 3px 8px rgb(0 0 0 / .1); --tip: inset 1px 1px 0 rgb(255 255 255 / .55); }
+@media (prefers-color-scheme: dark) { :root { --lift: 0 3px 10px rgb(0 0 0 / .4); --tip: inset 1px 1px 0 rgb(255 255 255 / .16); } }
+.dbub, .tpanel { box-shadow: var(--relief), var(--lift); }
+.dbub::before, .tpanel::before { box-shadow: var(--tip); }
+.dskc::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--relief); pointer-events: none; }
 :where(.bigcard, .now, .tile, .tile3, .tpanel, .lcard, .ncard, .ask, .hc, .brief, .brc, .ng, .lvc, .spnow, .ptile, .pgr, .pgp, .tro, .trbig, .trt, .mseason, .dte, .dday2, .moreday, .mv, .pex, .rbadge, .chip, .pill, .pill2, .play, .lens, .more, .agtoday, .agplus, .settle .strow, .pquick button, .epick button, .offb button, .agmenu button, .seg button.on, .pseg button.on, .tabs button.on) { box-shadow: var(--relief); }
 
 /* ---------- Agenda: calendario a ore ed elenco (grill-me del 27/12/2026, docs/design.md) ---------- */

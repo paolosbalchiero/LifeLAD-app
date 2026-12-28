@@ -329,15 +329,19 @@ const ladHtml = (size, today) => {
 let swipe = null, daySwipe = null, paintLater = false, detail = null, nightDrag = false, health = null;
 // La barra del giorno con la sua nuvoletta. Si riscrive solo se cambia qualcosa: a ogni sincronizzazione la nuvoletta
 // rifaceva l'ingresso (Pol, 28/12). L'ingresso c'è solo quando la apre un tocco (tapLine).
-let lineDay = null;
+let lineDay = null, lineOf = null;
+// Da aprire da sola: prima l'impegno finito e non segnato ("l'hai fatto?", Pol 25/12), poi il prossimo impegno. Chiusa resta
+// chiusa finché sono gli stessi; con "No" l'impegno non lo chiede più oggi (resta fuori posto).
+const autoLine = today => [endedOnLine(today.line, askedNo(today.day)), nextOnLine(today.line)].filter(Boolean);
 const paintLine = () => {
   const today = current, dayV = lineDay;
-  // Aperta da sola: prima l'impegno finito e non segnato ("l'hai fatto?", Pol 25/12), poi il prossimo impegno.
-  // Chiusa resta chiusa finché è lo stesso; con "No" l'impegno non lo chiede più oggi (resta fuori posto).
-  if (!dayV && lineSel === null) {
-    const over = endedOnLine(today.line, askedNo(today.day));
-    const nx = over && over.id !== lineSkip ? over : nextOnLine(today.line);
-    if (nx && lineSkip !== nx.id) lineSel = { k: 'e', id: nx.id, auto: true };
+  // Giorno nuovo (dopo le 5): la nuvoletta di ieri non resta.
+  if (lineOf && lineOf !== today.day) { lineSel = null; lineSkip.clear(); }
+  lineOf = today.day;
+  // Quella aperta da sola segue la giornata; quella aperta da un tocco resta finché non si ritocca lo stesso punto (Pol, 28/12).
+  if (!dayV && (lineSel === null || lineSel.auto)) {
+    const nx = autoLine(today).find(e => !lineSkip.has(e.id));
+    lineSel = nx ? { k: 'e', id: nx.id, auto: true } : null;
   }
   setHtml(document.getElementById('lineSlot'), tab === 'today' ? dayLine(dayV?.line ?? today.line, store.all('missions'), dayV?.day ?? today.day, lineSel) : '');
 };
@@ -345,7 +349,8 @@ const paintLine = () => {
 const tapLine = (k, id) => {
   const was = !!lineSel;
   lineSel = lineSel && lineSel.k === k && String(lineSel.id) === id ? null : { k, id };
-  if (!lineSel && k === 'e') lineSkip = id;
+  // Chiusa da un tocco non ne apre un'altra al suo posto.
+  if (!lineSel) { if (k === 'e') lineSkip.add(id); if (current) for (const e of autoLine(current)) lineSkip.add(e.id); }
   if (daySwipe?.busy()) { paintLater = true; return; }
   paintLine();
   if (!was) document.querySelector('#lineSlot .dbub')?.classList.add('din');
@@ -1714,7 +1719,7 @@ root.addEventListener('change', e => {
 });
 
 // ---------- Oggi dinamica (grill-me del 24/12) ----------
-let lineSel = null, lineSkip = null, nowEnter = false, meteo = meteoCached();
+let lineSel = null, lineSkip = new Set(), nowEnter = false, meteo = meteoCached();
 // Vibrazione (solo nel guscio nativo, ui/native.js; vocabolario lì). Successo quando una cosa si chiude, scatto secco
 // quando parte il timer e morbido quando si ferma, scatto di selezione quando scegli tra voci, tocco leggero sul resto.
 // Aprire una scheda o cambiare pagina non vibra: su iOS la navigazione è muta.
@@ -1824,8 +1829,6 @@ const doFollow = name => {
   paint();
   showToast(t(r.followed ? 'tl.followOn' : 'tl.followOff', { v: name }), null, { label: t('undo'), fn: () => { runAction(s => toggleFollow(s, name, Date.now())); paint(); } });
 };
-// La nuvoletta della barra si chiude toccando altrove, ma non sulle tessere: sopra e sotto si aprono e chiudono da sole (Pol, 28/12).
-root.addEventListener('click', e => { if (lineSel && !e.target.closest('.dline, .tile3, #tpslot')) { if (lineSel.k === 'e') lineSkip = lineSel.id; lineSel = null; paint(); } }, true);
 // Il Lad vive: ogni tanto guarda verso Adesso, la sera tardi sbadiglia, si agita se qualcosa scade o inizia tra poco.
 setInterval(() => {
   if (document.visibilityState !== 'visible' || tab !== 'today' || !current || celebrate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -2334,8 +2337,8 @@ root.addEventListener('click', e => {
   else if (act === 'habAll') { habAll = !habAll; paint(); }
   else if (act === 'idkOpen') openIdk();
   else if (act === 'openMe') jumpMe(el);
-  else if (act === 'evDone') { const id = el.dataset.id; lineSel = null; lineSkip = id; doClose(id); }
-  else if (act === 'evNot') { const id = el.dataset.id; askedAdd(current?.day || todayIso(), id); lineSel = null; lineSkip = id; paint(); }
+  else if (act === 'evDone') { const id = el.dataset.id; lineSel = null; lineSkip.add(id); doClose(id); }
+  else if (act === 'evNot') { const id = el.dataset.id; askedAdd(current?.day || todayIso(), id); lineSel = null; lineSkip.add(id); paint(); }
   else if (act === 'lineSel') tapLine(el.dataset.k, el.dataset.id);
   else if (act === 'dayNow') showDay(null);
   else if (act === 'briefTab') { briefOpen = briefOpen === el.dataset.k ? null : el.dataset.k; paint(); }
@@ -2587,7 +2590,7 @@ setTimeout(swipeHint, 2500);
 const showDay = (d, dir = 0) => {
   const from = viewDay || current?.day;
   viewDay = d && d !== current?.day ? d : null;
-  lineSel = null; lineSkip = null;
+  lineSel = null; lineSkip.clear();
   paint();
   const body = document.getElementById('body');
   const way = dir || Math.sign(Date.parse(viewDay || current.day) - Date.parse(from));
