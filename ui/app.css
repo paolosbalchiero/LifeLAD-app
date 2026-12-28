@@ -269,7 +269,7 @@ html.sheet-open, html.sheet-open body, html:has(.veil), html:has(.veil) body { o
 .msheet .blk { display: flex; flex-direction: column; gap: 8px; }
 .tabs { display: flex; background: var(--neutral); border-radius: var(--radius-pill); padding: 4px; gap: 4px; }
 .tabs button { flex: 1; min-height: 40px; border-radius: var(--radius-pill); font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.tabs button.on { background: var(--active-pill); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+.tabs button.on { background: var(--active-pill); box-shadow: var(--relief); }
 .tabs .mono { color: var(--secondary-ink); }
 .ssteps { list-style: none; padding: 0; display: flex; flex-direction: column; }
 .ssteps li { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); font-size: 14px; }
@@ -529,7 +529,7 @@ html.sheet-open, html.sheet-open body, html:has(.veil), html:has(.veil) body { o
 /* Agenda rifatta (tavola 9): selettore, prossimo impegno che si espande, Saltati e scaduti, mese con il giorno sotto */
 .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--neutral); border-radius: var(--radius-pill); padding: 4px; }
 .seg button { min-height: 40px; border-radius: var(--radius-pill); font-weight: 700; font-size: 15px; color: var(--secondary-ink); }
-.seg button.on { background: var(--background); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
+.seg button.on { background: var(--background); color: var(--ink); box-shadow: var(--relief); }
 .wline { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .wline span { display: inline-flex; align-items: center; gap: 4px; }
 .wline .gl { width: 13px; height: 13px; }
@@ -657,12 +657,12 @@ html.ask-open .toast { top: max(14px, env(safe-area-inset-top)); bottom: auto; }
 .mseg button.on { background: var(--ink); color: var(--background); }
 .mleg { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 54px); left: var(--screen-side); right: var(--screen-side); display: flex; gap: 4px; }
 .mleg[hidden] { display: none; }
-.mleg button { flex: 1; min-width: 0; height: var(--min-touch-target); border-radius: var(--radius-pill); background: var(--background); color: var(--secondary-ink); display: grid; place-items: center; box-shadow: 0 1px 5px rgb(0 0 0 / .13); font-weight: 700; font-size: 14px; }
+.mleg button { flex: 1; min-width: 0; height: var(--min-touch-target); border-radius: var(--radius-pill); background: var(--background); color: var(--secondary-ink); display: grid; place-items: center; box-shadow: var(--relief), 0 1px 5px rgb(0 0 0 / .13); font-weight: 700; font-size: 14px; }
 .mleg .mall { flex: 1.5; }
 .mleg button.on { background: var(--ink); color: var(--background); }
 .mleg .ic, .mrt .ic { width: 20px; height: 20px; fill: currentColor; }
 .mrt { position: absolute; right: var(--screen-side); bottom: calc(var(--peek, 0px) + 14px); display: grid; gap: 8px; }
-.mrt button { width: var(--min-touch-target); height: var(--min-touch-target); border-radius: 50%; background: var(--background); color: var(--ink); display: grid; place-items: center; box-shadow: 0 1px 6px rgb(0 0 0 / .2); }
+.mrt button { width: var(--min-touch-target); height: var(--min-touch-target); border-radius: 50%; background: var(--background); color: var(--ink); display: grid; place-items: center; box-shadow: var(--relief), 0 1px 6px rgb(0 0 0 / .2); }
 .mrt button.on { background: #FF5B14; color: #16171A; }
 .mrt button.off { color: color-mix(in srgb, var(--ink) 32%, transparent); }
 .mrt button.here { color: #2F86FF; }
@@ -752,7 +752,7 @@ html.ask-open .toast { top: max(14px, env(safe-area-inset-top)); bottom: auto; }
 }
 
 /* ---------- Il + e Modifica (tavola 10: anteprima A, la matita apre le righe B) ---------- */
-.plusfab { position: fixed; right: var(--screen-side); bottom: max(14px, env(safe-area-inset-bottom)); width: 58px; height: 58px; border-radius: 50%; background: var(--ink); color: var(--background); display: inline-flex; align-items: center; justify-content: center; z-index: 5; box-shadow: 0 3px 10px rgb(0 0 0 / .2); transition: transform .15s ease; }
+.plusfab { position: fixed; right: var(--screen-side); bottom: max(14px, env(safe-area-inset-bottom)); width: 58px; height: 58px; border-radius: 50%; background: var(--ink); color: var(--background); display: inline-flex; align-items: center; justify-content: center; z-index: 5; box-shadow: var(--relief-ink), 0 3px 10px rgb(0 0 0 / .2); transition: transform .15s ease; }
 .plusfab:active { transform: scale(.92); }
 .plusfab .gl { width: 26px; height: 26px; }
 .sideplus { display: none; }
@@ -839,7 +839,7 @@ html.plus-open, html.plus-open body { overflow: hidden; }
 .pshort { width: 96px; }
 .pseg { display: flex; background: var(--neutral); border-radius: var(--radius-pill); padding: 4px; gap: 2px; }
 .pseg button { flex: 1; min-height: 38px; border-radius: var(--radius-pill); font-weight: 700; font-size: 14px; color: var(--secondary-ink); transition: background-color .18s, color .18s; }
-.pseg button.on { background: var(--active-pill); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
+.pseg button.on { background: var(--active-pill); color: var(--ink); box-shadow: var(--relief); }
 .pquick { display: flex; flex-wrap: wrap; gap: 6px; }
 .pquick button { min-height: 36px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--neutral); font-weight: 700; font-size: 13px; transition: background-color .15s; }
 .pquick button.on { background: var(--ink); color: var(--background); }
@@ -1864,6 +1864,16 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 .dbub::before, .tpanel::before { box-shadow: var(--tip); }
 .dskc::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--relief); pointer-events: none; }
 :where(.bigcard, .now, .tile, .tile3, .tpanel, .lcard, .ncard, .ask, .hc, .brief, .brc, .ng, .lvc, .spnow, .ptile, .pgr, .pgp, .tro, .trbig, .trt, .mseason, .dte, .dday2, .moreday, .mv, .pex, .rbadge, .chip, .pill, .pill2, .play, .lens, .more, .agtoday, .agplus, .settle .strow, .pquick button, .epick button, .offb button, .agmenu button, .seg button.on, .pseg button.on, .tabs button.on) { box-shadow: var(--relief); }
+/* Tutti i pulsanti (Pol, 28/12): chiari come le tessere; quelli pieni e scuri con meno luce sopra e più ombra; quelli col solo
+   bordo con un velo del loro colore, così si vedono sporgere anche loro. Fuori: righe, caselle da spuntare, celle del mese. */
+:root { --relief-ink: inset 0 1px 0 rgb(255 255 255 / .3), inset 0 -1px 0 rgb(0 0 0 / .24), 0 1px 3px rgb(0 0 0 / .2); }
+:where(.go, .primary, .wres, .tgo, .pgo, .dvnow, .updbar, .sideplus, .cplus, .mln, .dbo.yes, .pill2.strong, .mseg .on, .trseg .on) { box-shadow: var(--relief-ink); }
+:where(.secondary, button.done, .dbo:not(.yes), .idkbtn, .unl, .reroll, .ngplus, .pchip, .pen, .ptag, .spadd, .mvd, .mstory, .scqr, .agmnav button, .durq button, .tbtns button) { box-shadow: var(--relief); }
+:where(.mac, .pillnav, .nind) { box-shadow: var(--relief); }
+/* Le pagine colorate della tessera storyline coprono il rilievo della tessera: si ridisegna sopra. */
+.tile3.tstory { position: relative; }
+.tile3.tstory::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--relief); pointer-events: none; }
+.btns .done, .ask .done, .dbo:not(.yes), .idkbtn, .unl, .reroll { background: color-mix(in srgb, currentColor 6%, transparent); }
 
 /* ---------- Agenda: calendario a ore ed elenco (grill-me del 27/12/2026, docs/design.md) ---------- */
 .akh { position: sticky; top: 0; z-index: 4; margin: calc(-1 * env(safe-area-inset-top)) calc(-1 * var(--screen-side)) 0; padding: env(safe-area-inset-top) var(--screen-side) 6px; background: var(--background); }
