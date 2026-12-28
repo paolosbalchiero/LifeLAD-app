@@ -1555,13 +1555,17 @@ html { scroll-padding-top: 16px; }
 #lineSlot { position: relative; touch-action: pan-y; }
 .htl { touch-action: pan-y; }
 .head.dsw { overflow-x: clip; margin-inline: calc(-1 * var(--screen-side)); padding-inline: var(--screen-side); }
+/* Niente può sporgere di lato (Pol, 28/12): bastavano 10 px di un'animazione e il telefono rimpiccioliva tutta l'app. */
+@media (max-width: 560px) { #app { overflow-x: clip; } }
 .dnear { position: absolute; top: 0; width: 100%; pointer-events: none; }
 .dview { display: flex; flex-direction: column; gap: 22px; grid-column: 1 / -1; max-width: 640px; width: 100%; }
 .dvtop { display: flex; justify-content: flex-end; }
 .dvnow { display: inline-flex; align-items: center; gap: 2px; min-height: var(--min-touch-target); padding: 0 16px; border-radius: var(--radius-pill); background: var(--ink); color: var(--background); font-weight: 800; font-size: 14px; }
 .dvnow .chev { width: 16px; height: 16px; transform: rotate(-90deg); }
 .dvb { display: inline-flex; transform: rotate(180deg); }
-.dvsum { font-size: 13px; color: var(--secondary-ink); text-align: left; padding: 0; min-height: 34px; display: flex; align-items: center; }
+.dvsum { font-size: 13px; color: var(--secondary-ink); text-align: left; padding: 0; min-height: 24px; position: relative; display: flex; align-items: center; }
+/* Alta quanto basta perché titolo e riassunto stiano accanto al Lad: la barra resta ferma passando da un giorno all'altro. */
+.dvsum::after { content: ''; position: absolute; inset: -4px 0 -14px; }
 
 /* ---------- "A motore acceso" (Pol, 25/12): l'avviso di chiusura con gli esagoni ---------- */
 .toast.moto { display: block; background: var(--c); color: var(--o); border-radius: 26px; padding: 10px 16px 16px; max-width: 440px; box-shadow: 0 6px 26px rgb(0 0 0 / .28); }
