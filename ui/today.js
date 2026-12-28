@@ -1,5 +1,5 @@
 // Home "Oggi" (docs/design.md, tavola 4, alternativa D): solo disegno, nessuna scrittura.
-import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, skyColor, calendarDay, minuteOfDay, nextOnLine, begunAt, isBlocked } from '../core/index.js';
+import { offHours, FAMILY, missionContact, weight, estimate, closeXp, comboXp, addDays, isWaitStep, bareTitle, nextStep, sunTimes, sunElevation, skyColor, calendarDay, minuteOfDay, begunAt, isBlocked } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 
@@ -234,10 +234,6 @@ const bubble = (line, missions, day, sel) => {
 
 export const dayLine = (line, missions, day, sel = null) => {
   const evs = [...line.passedEvents, ...line.events].sort((a, b) => a.start - b.start || b.end - a.end);
-  const next = line.rel ? null : nextOnLine(line);
-  const short = v => v.length > 15 ? `${v.slice(0, 14).trim()}…` : v;
-  // La riga del prossimo impegno solo a nuvoletta chiusa: aperta lo dice già lei.
-  const lead = next && !sel ? `${hm(next.start)} ${short(bareTitle(missions[next.id].title))} · ${inH(line.nowMin, next.start)}` : '';
   const dues = line.dues.length ? t(line.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: line.dues.length }) : '';
   const isSel = (k, id) => sel && sel.k === k && String(sel.id) === String(id);
   const fresh = t0 => Date.now() - t0 < 90000;
@@ -257,7 +253,7 @@ export const dayLine = (line, missions, day, sel = null) => {
     </div>
     ${hoursRow(sun, sel?.k === 's')}
     ${sel?.k === 's' && sun ? skyBubble(sun, line.rel ? null : line.nowMin) : bubble(line, missions, day, sel)}
-    ${lead || dues ? `<div class="dls">${lead ? `<span class="mono">${esc(lead)}</span>` : ''}${line.dues.length ? `<button class="rbadge rb-due" data-act="lineSel" data-k="d" data-id="0" aria-label="${esc(dues)}" title="${esc(dues)}">${RB_CLOCK}<b>${line.dues.length}</b></button>` : ''}</div>` : ''}
+    ${dues ? `<div class="dls"><button class="rbadge rb-due" data-act="lineSel" data-k="d" data-id="0" aria-label="${esc(dues)}" title="${esc(dues)}">${RB_CLOCK}<b>${line.dues.length}</b></button></div>` : ''}
   </section>`;
 };
 

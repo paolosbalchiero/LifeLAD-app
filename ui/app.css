@@ -1051,7 +1051,6 @@ html.idk-open, html.idk-open body { overflow: hidden; }
 .dline { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dlh { display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left; width: 100%; min-width: 0; }
 .dls { display: flex; align-items: center; gap: 6px; min-height: 24px; }
-.dls .mono { font-size: 12px; color: var(--secondary-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dlh .chev { margin-left: auto; width: 14px; height: 14px; flex: none; color: var(--secondary-ink); transition: transform .22s ease; }
 .dline.open .dlh .chev { transform: rotate(180deg); }
 .dtrack { position: relative; display: block; height: 24px; margin: 4px 2px 0; }
@@ -1232,7 +1231,6 @@ html { scroll-padding-top: 16px; }
 .dbans .dbo.yes { background: var(--o, var(--ink)); color: var(--c, var(--neutral)); border-color: transparent; }
 .dbrow { display: grid; grid-template-columns: 5px 1fr auto; gap: 8px; align-items: center; text-align: left; min-height: 40px; }
 .dls { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-top: 2px; }
-.dls .mono { font-size: 12px; color: var(--secondary-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dls .rbadge { cursor: pointer; }
 @keyframes devLive { 0%, 100% { transform: none; } 50% { transform: scaleY(1.12); } }
 @keyframes dtmRun { to { background-position: 24px 0; } }
