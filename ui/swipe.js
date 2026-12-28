@@ -2,7 +2,7 @@
 // a destra entra nella giornata di oggi (o ne esce). La riga si sposta, le caselle stanno in un vassoio accanto: il disegno delle righe non cambia.
 import { haptic } from './native.js';
 
-const ROWS = '.mrow[data-id], .arow[data-id], .srow[data-id], .lcard[data-id], .nwr[data-id]';
+const ROWS = '.mrow[data-id], .arow[data-id], .srow[data-id], .lcard[data-id], .nwr[data-id], .tcrow[data-id]';
 const CELL = 64;        // larghezza di una casella
 const AXIS = 10;        // quanto muoversi prima di capire se si scorre la pagina o si trascina la riga
 const FULL = 0.6;       // parte della riga da superare perché valga Fatta
@@ -60,7 +60,7 @@ export const createSwipe = ({ root, actionsFor, optionsFor, act, label, canSwipe
     const box = row.parentElement;
     if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
     const tray = document.createElement('div');
-    tray.className = `swtray ${side === 'left' ? 'sw-l' : 'sw-r'} ${[...row.classList].find(c => c.startsWith('fam-')) || ''}`;
+    tray.className = `swtray ${side === 'left' ? 'sw-l' : 'sw-r'} ${[...row.classList, ...(row.querySelector('.tcdot')?.classList || [])].find(c => c.startsWith('fam-')) || ''}`;
     const names = side === 'left' ? acts.left : [acts.right];
     tray.innerHTML = names.map(n => `<button class="swc sw-${n}" data-sw="${n}" aria-label="${label(n)}">${ICON[n]}</button>`).join('');
     const top = row.offsetTop, h = row.offsetHeight;

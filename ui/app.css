@@ -1281,6 +1281,7 @@ html { scroll-padding-top: 16px; }
 .fam-skyn .lad { --sky: #8FB0FF; }
 @media (prefers-color-scheme: dark) { .lad { --sky: #7FA6FF; --shade: #7FA6FF; } }
 .tclad { flex: none; height: 158px; display: flex; justify-content: center; align-items: flex-end; line-height: 0; pointer-events: none; }
+.tcard { overflow-x: clip; }
 .tcard > * { flex-shrink: 0; }
 .tile3, .tcrow { -webkit-tap-highlight-color: transparent; }
 /* Niente velo scuro sul telefono: la tessera cresce sopra Oggi e basta. */
@@ -1464,6 +1465,9 @@ html { scroll-padding-top: 16px; }
 .swc { flex: 1 1 0; min-width: 0; min-height: 44px; display: grid; place-items: center; overflow: hidden; border-radius: 14px; transition: flex-grow .18s, opacity .12s, gap .18s; }
 .swc svg { width: 26px; height: 26px; fill: currentColor; flex: none; }
 .sw-close { background: var(--cura-mark); color: #fff; }
+/* Le caselle sporgono come gli altri pulsanti (Pol, 28/12): sotto il dito e quando si allargano. */
+.swc { box-shadow: var(--relief); }
+.sw-close, .sw-reopen, .sw-unpick, .sw-armed .sw-pickin { box-shadow: var(--relief-ink); }
 .sw-move { background: var(--yellow); color: #141518; }
 .sw-more { background: var(--neutral); color: var(--ink); }
 .sw-reopen { background: var(--ink); color: var(--background); }

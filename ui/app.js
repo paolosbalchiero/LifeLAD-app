@@ -2780,7 +2780,7 @@ const SWHINT_KEY = 'lifelad.swHint';
 const rowActions = row => swipeActions(store.all('missions')[row.dataset.id], { missions: store.all('missions'), day: gameDay(Date.now()), nowMs: Date.now(), past: row.matches('.arow.done'), picks: picksOf(store.all('game'), gameDay(Date.now())) });
 swipe = createSwipe({
   root,
-  canSwipe: row => view === 'home' && (!row.closest('.veil, .msheet') || !!row.closest('.csheet')) && !openId && !plus && !askQueue.length,
+  canSwipe: row => view === 'home' && (!row.closest('.veil, .msheet') || !!row.closest('.csheet, .tcard')) && !openId && !plus && !askQueue.length,
   // Le sciolte stanno in colonne strette: solo a destra, in oggi.
   actionsFor: row => (a => row.matches('.lcard') ? { ...a, left: [], full: null } : a)(rowActions(row)),
   optionsFor: moveOptions,
