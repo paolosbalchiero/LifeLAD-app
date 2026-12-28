@@ -33,7 +33,7 @@ import { t, lang, setLang, LANGS } from './i18n.js';
 import { APP_VERSION } from './version.js';
 import { createPull } from './pull.js';
 import { createSwipe } from './swipe.js';
-import { swipeActions } from '../core/index.js';
+import { swipeActions, gmailApp } from '../core/index.js';
 import { createLad } from './ladmotion.js';
 import { tileCardHtml, LAD_SEAT } from './tilecard.js';
 import { tilesStrip, tileBox, storyPages, loadMeteo, meteoCached, meteoFresh } from './tiles.js';
@@ -2538,6 +2538,12 @@ root.addEventListener('pointermove', e => { if (pressT && Math.hypot(e.clientX -
 for (const type of ['pointerup', 'pointercancel']) root.addEventListener(type, pressOff);
 root.addEventListener('click', e => { if (pressEaten && Date.now() - pressEaten < 800) { pressEaten = 0; e.stopPropagation(); e.preventDefault(); } }, true);
 root.addEventListener('contextmenu', e => { if (e.target.closest('[data-pick]')) e.preventDefault(); });
+// Su iPhone e iPad i link di Gmail aprono la mail nell'app Gmail, dovunque compaiano (core/text.js gmailApp).
+const onIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+if (onIos) document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href^="https://mail.google.com/"]'), to = a && gmailApp(a.href);
+  if (to) { a.removeAttribute('target'); a.href = to; }
+}, true);
 root.addEventListener('click', e => { const p = openPicker(); if (p && !p.contains(e.target) && !e.target.closest('label')?.contains(p)) p.blur(); }, true);
 
 root.addEventListener('click', e => {

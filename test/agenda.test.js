@@ -107,3 +107,13 @@ test('moving fixes a two-digit year and rejects bad dates', async () => {
   assert.equal(moveMission(st, 'k', { day: '0027-01-12' }).writes[0].data.due, '2027-01-12');
   assert.equal(moveMission(st, 'k', { day: 'ciao' }), null);
 });
+
+test('Gmail links: the same conversation in the iPhone app, only with an account and a conversation', async () => {
+  const { gmailApp } = await import('../core/index.js');
+  const app = 'googlegmail://conversation/?conversationID=thread-f:1311768467463790320&account=mario@example.com';
+  const web = 'https://mail.google.com/mail/?authuser=mario@example.com#all/';
+  assert.equal(gmailApp(`${web}thread-f:1311768467463790320`), app);
+  assert.equal(gmailApp(`${web}thread-f:1311768467463790320|msg-f:12`), app);
+  assert.equal(gmailApp(`${web}123456789abcdef0`), app, 'the hex id is the same number');
+  for (const u of ['https://mail.google.com/mail/u/0/#all/123456789abcdef0', web, 'https://example.com/#all/thread-f:1', 'nope']) assert.equal(gmailApp(u), null);
+});
