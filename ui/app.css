@@ -1403,19 +1403,23 @@ html { scroll-padding-top: 16px; }
 .msx .cb { color: var(--o); }
 .msx .addin { background: color-mix(in srgb, var(--o) 12%, transparent); color: var(--o); }
 .head .htl { flex: 1 1 0; min-width: 0; }
-/* Il cielo del giorno (Pol, 27/12): striscia sotto tutta la barra e nuvoletta col sole; i colori vengono da core/sun.js. */
-.dsl { position: absolute; left: 0; right: 0; bottom: -12px; height: 7px; border-radius: 4px; }
-.dbar:has(.dsl) .dnw { bottom: -14px; }
-.dhrs[data-act] { display: block; width: 100%; margin-top: 15px; padding: 0; background: none; }
-.dhrs[data-act]::after { content: ''; position: absolute; inset: -14px 0; }
-.dsky { padding: 0; background: rgb(74 118 232); color: #fff; }
+/* Il cielo del giorno (Pol, 27/12): striscia sopra tutta la barra (gli spilli ci hanno la testa sopra) e nuvoletta col sole; i colori vengono da core/sun.js. */
+.dsl { position: absolute; left: 0; right: 0; top: -12px; width: 100%; height: 7px; padding: 0; border-radius: 4px; }
+.dsl::after { content: ''; position: absolute; inset: -14px 0 -4px; }
+.dbar:has(.dsl) { margin-top: 18px; }
+.dbar:has(.dsl) .dnw { top: -15px; }
+.dbar:has(.dsl) .dtk { top: -14px; }
+.dbar:has(.dsl) .dtk::before { height: 34px; }
+.dhrs[data-act] { display: block; width: 100%; margin-top: 6px; padding: 0; background: none; }
+.dhrs[data-act]::after { content: ''; position: absolute; inset: 0 0 -14px; }
+.dsky { padding: 0; background: rgb(128 176 252); color: #fff; }
 .dskc { position: relative; height: 132px; border-radius: inherit; overflow: hidden; }
 .dskc svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.dskp { fill: none; stroke: rgb(255 255 255 / .75); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.dskp { fill: none; stroke: rgb(255 255 255 / .9); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .dskh { stroke: rgb(255 255 255 / .45); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.dsks { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid #fff; background: linear-gradient(#fff var(--hz), rgb(16 23 58) var(--hz)) border-box; }
+.dsks { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid #fff; background: linear-gradient(#fff var(--hz), rgb(42 58 130) var(--hz)) border-box; }
 .dskl { position: absolute; top: 90px; padding: 0 6px; white-space: nowrap; }
-.dskt { position: absolute; top: 9px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.dskt { position: absolute; top: 9px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; color: rgb(26 36 92); }
 
 /* Righe trascinabili (grill-me del 24/12): solo icone, colori di senso (verde Fatta, giallo Sposta, grigio Altro, famiglia il timer). */
 .mrow[data-id], .arow[data-id], .srow[data-id] { touch-action: pan-y; }

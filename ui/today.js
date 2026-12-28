@@ -246,7 +246,7 @@ export const dayLine = (line, missions, day, sel = null) => {
   return `<section class="dline">
     <div class="dbar" role="group" aria-label="${esc(t('o3.bar'))}">
       <span class="dtrk"></span>
-      ${sun ? `<span class="dsl" style="background:${sun.bg}"></span>` : ''}
+      ${sun ? `<button class="dsl" style="background:${sun.bg}" data-act="lineSel" data-k="s" data-id="0" tabindex="-1" aria-hidden="true"></button>` : ''}
       ${nightEnd ? `<span class="dnight" style="width:${nightEnd}%" title="${esc(t('o3.night'))}"></span>` : ''}
       ${evs.map(e => { const m = missions[e.id]; return `<button class="dev fam-${FAMILY[missionContact(m)]}${e.done ? ' done' : ''}${e.end <= line.nowMin ? ' past' : ''}${line.nowMin >= e.start && line.nowMin < e.end ? ' live' : ''}${isSel('e', e.id) ? ' sel' : ''}" style="left:${pos(e.start)}%;width:${Math.max(2.2, pos(e.end) - pos(e.start))}%" data-act="lineSel" data-k="e" data-id="${esc(e.id)}" aria-label="${esc(`${hm(e.start)} ${bareTitle(m.title)}`)}"></button>`; }).join('')}
       ${line.plans.map(p => { const m = missions[p.id]; return `<button class="dpl fam-${FAMILY[missionContact(m)]}${isSel('p', p.id) ? ' sel' : ''}" style="left:${pos(p.start)}%;width:${Math.max(2.2, pos(p.end) - pos(p.start))}%" data-act="lineSel" data-k="p" data-id="${esc(p.id)}" aria-label="${esc(`${hm24(p.start)} ${m.title}`)}"></button>`; }).join('')}
@@ -297,7 +297,7 @@ export const thenSection = (then, missions, { title = t('then'), n = 0, day = nu
       ? `<span class="nstep"><button class="tick" data-act="step" data-id="${esc(m.id)}" data-i="${st.i}" aria-label="${esc(t('stepDone'))}"></button><span>${esc(st.t)}${st.min ? `<span class="mono"> · ${st.min} min</span>` : ''}</span></span>`
       : metaLine(m)}</span><button class="play" data-act="start" data-id="${esc(m.id)}" aria-label="${esc(t('startThis', { v: m.title }))}">${glyph.play}</button></div>`; }).join('')}</section>`;
 
-// Il cielo del giorno (Pol, 27/12, come il quadrante Solare dell'Apple Watch): una striscia sotto tutta la barra, col colore
+// Il cielo del giorno (Pol, 27/12, come il quadrante Solare dell'Apple Watch): una striscia sopra tutta la barra, col colore
 // che il cielo ha a ogni ora. Toccando la striscia o le ore si apre la nuvoletta col sole sopra e sotto l'orizzonte.
 const TZ_ROME = 'Europe/Rome', SKY_STEP = 10;
 const lenOf = n => `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')}′`;

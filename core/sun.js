@@ -37,8 +37,8 @@ export const sunTimes = (day, { lat, lon } = MILANO) => {
 };
 
 // Colore del cielo secondo l'altezza del sole (Pol, 27/12, come il quadrante Solare): notte, crepuscoli, arancio
-// all'orizzonte, lilla, azzurro. Le soglie sotto l'orizzonte sono i crepuscoli: -6 civile, -12 nautico, -18 astronomico.
-export const SKY = [[-18, [16, 23, 58]], [-12, [24, 38, 92]], [-6, [38, 62, 140]], [-2, [126, 92, 150]], [0, [255, 158, 74]], [3, [255, 190, 120]], [8, [186, 160, 214]], [14, [104, 136, 232]], [30, [74, 118, 232]]];
+// all'orizzonte, lilla, azzurro. Mai nero, e giorno molto più chiaro della notte anche nel tema scuro (Pol, 28/12). Le soglie sotto l'orizzonte sono i crepuscoli: -6 civile, -12 nautico, -18 astronomico.
+export const SKY = [[-18, [42, 58, 130]], [-12, [52, 72, 152]], [-6, [78, 102, 188]], [-2, [166, 130, 190]], [0, [255, 178, 104]], [3, [255, 208, 150]], [8, [206, 194, 240]], [14, [150, 190, 252]], [30, [128, 176, 252]]];
 export const skyColor = el => {
   const j = SKY.findIndex(([e]) => el <= e);
   if (j <= 0) return `rgb(${SKY[j === 0 ? 0 : SKY.length - 1][1].join(' ')})`;
