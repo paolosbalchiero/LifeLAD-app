@@ -6,7 +6,8 @@ import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, superse
 import { searchBox, results, contactPage, listSheetHtml } from './missions.js';
 import { missionsHero, missionsStick, missionsPage } from './roads.js';
 import { missionsNow } from '../core/index.js';
-import { agendaHead, agendaCal, agendaList, agAddHtml, agAddList, moveHtml } from './agenda.js';
+import { agendaWeek, agendaPiles, agendaMonth, monthTitle, agAddHtml, agAddList, moveHtml } from './agenda.js';
+import { snapAgenda, morphAgenda } from './agmorph.js';
 import { peopleIndex, personCard, peopleList, peopleGroups, placeStory, nearbyFind, discoverWrites, quarterProgress } from '../core/index.js';
 import { prepStreets, prepQuarters, milanWalks, milanRides, streetHeat, exploration, mapPins, outsideMissions, placeMissions, homeOf, project, normalizeDay } from '../core/index.js';
 import { personSheetHtml, peopleSection, circleSection } from './people.js';
@@ -39,7 +40,7 @@ import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
 import { storyPageHtml } from './storypage.js';
 import { navIcon } from './today.js';
-import { nowCard, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection, motoHtml } from './today.js';
+import { nowCard, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection, motoHtml, skyDown } from './today.js';
 import { createDaySwipe } from './dayswipe.js';
 import { dayBody } from './agenda.js';
 import { storyAsk, toggleFollow, dayView, dayBounds, dayLineOf, threadNext, flattenLog, briefView, agendaColumns, phaseAtY, COL_START, COL_END } from '../core/index.js';
@@ -239,7 +240,7 @@ const screens = {
         <span><span id="warnSlot"></span><button class="iconbtn" data-act="settings" aria-label="${t('settings')}">${glyph.gear}</button></span></div>
       <div id="warnPop"></div>
       <div id="updSlot"></div>
-      <div class="head"${tab === 'today' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div class="htl"><h1 id="day" data-act="dayAgenda" role="button" tabindex="0"></h1><div id="thinkSlot"></div></div><div id="lineSlot"></div></div>
+      <div class="head"${tab === 'today' || tab === 'agenda' ? '' : ' hidden'}><button id="ladSlot" class="ladbtn" data-act="openMe" aria-label="Lad"></button><div class="htl"><h1 id="day" data-act="dayAgenda" role="button" tabindex="0"></h1><div id="thinkSlot"></div></div><div id="lineSlot"></div></div>
       <p class="mono small muted status" id="status"></p>
       <div id="body" class="body${tab === 'today' ? '' : tab === 'missions' ? ' mis' : tab === 'map' ? ' mp' : ' ag'}"></div>
     </section>
@@ -285,7 +286,7 @@ const readDeep = () => {
   if (id) deepId = id;
   if (['today', 'missions', 'agenda', 'map'].includes(tb)) setTimeout(() => goTab(tb));
   if (tb === 'me') setTimeout(() => { if (tab !== 'today') goTab('today'); if (!meShown()) openMe(); });
-  if (/^\d{4}-\d\d-\d\d$/.test(dy || '')) setTimeout(() => { if (tab !== 'agenda') goTab('agenda'); agJumpTo = dy; paint(); });
+  if (/^\d{4}-\d\d-\d\d$/.test(dy || '')) setTimeout(() => { if (tab !== 'agenda') goTab('agenda'); agMode = 'pile'; agMonthOpen = null; agJumpTo = dy; paint(); });
   history.replaceState(history.state, '', location.pathname + location.search);
 };
 readDeep();
@@ -393,7 +394,7 @@ const tapLine = (k, id) => {
 
 const paint = () => {
   if (view !== 'home' || !store) return;
-  if (swipe?.busy() || daySwipe?.busy() || tileScroll || tileTouch || nightDrag || openPicker()) { paintLater = true; return; }
+  if (agDrag || agMoving || swipe?.busy() || daySwipe?.busy() || tileScroll || tileTouch || nightDrag || openPicker()) { paintLater = true; return; }
   const st = store.status;
   const $ = id => document.getElementById(id);
   if (!$('body')) return;
@@ -464,6 +465,8 @@ const paint = () => {
     $('sideLad').innerHTML = ladHtml(56, today).html;
     shownLad = small.key;
   }
+  // La testata è completa solo ora: l'Agenda misura di nuovo lo spazio che le resta.
+  if (tab === 'agenda' && !agMonthOpen) agSize();
 };
 
 const rowCtx = today => ({ day: today.day, missions: store.all('missions'), nowMs: Date.now(), wanted: new Set(today.wanted.missions), openStories, network: store.all('network') });
@@ -523,11 +526,15 @@ const setLens = on => {
   if (on) { window.scrollTo({ top: 0 }); document.getElementById('q')?.focus(); }
 };
 
-// Agenda (grill-me del 27/12, docs/design.md "Agenda: calendario a ore ed elenco"): si apre il calendario a ore
-// (2 giorni con la giornata intera; toccando una colonna il giorno espanso con le ore alte); l'interruttore passa
-// all'elenco (diario per il passato, agenda per il futuro). In cima la settimana con le mini barre.
-let agJumpTo = null, agSel = null, agCols = null, agScrollT = null, agMonthOpen = null, agMode = 'cal', agShown = null, agListDay = null;
-const agMonday = d => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() - (x.getUTCDay() + 6) % 7); return x.toISOString().slice(0, 10); };
+// Agenda (Pol, 28/12, docs/design.md "Agenda: settimana e pile"): si apre la settimana, sette barre di Oggi in verticale;
+// toccando un giorno le tessere diventano le pile, tre giorni larghi con quello toccato al centro; toccando la data o il
+// titolo tornano al loro posto. Il titolo della settimana apre il mese.
+let agJumpTo = null, agOpenOn = null, agSel = null, agCols = null, agScrollT = null, agMonthOpen = null, agMode = 'week', agShown = null, agMoving = null;
+const agMonday = d => addDays(d, -((new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7));
+// Un aggiornamento arrivato mentre le tessere si muovono si disegna alla fine.
+const agLater = () => { if (paintLater) { paintLater = false; paint(); } };
+const agSc = () => document.getElementById('gvSc');
+const agTitle = () => { document.getElementById('day').textContent = agMonthOpen ? monthTitle(agMonthOpen) : dayTitle(agSel); };
 const paintAgenda = () => {
   const st = { ...snapshot(), days: store.all('days') };
   agCols = agendaColumns(st, Date.now());
@@ -536,73 +543,78 @@ const paintAgenda = () => {
   if (!agSel || agSel < agCols.from || agSel > agCols.to) agSel = agCols.today;
   const missions = store.all('missions'), body = document.getElementById('body');
   // Ridisegnando nella stessa vista (dati cambiati) si resta dove si era; entrando in una vista si va sul giorno.
-  const same = agShown === `${agMode}|${!!agMonthOpen}` && !jumped && agListDay == null;
-  const keepY = window.scrollY, keepX = document.getElementById('akSc')?.scrollLeft;
-  body.innerHTML = agendaHead(agCols, agSel, agMode, agMonthOpen) + (agMonthOpen ? '' : agMode === 'list' ? agendaList(agCols, { missions }) : agendaCal(agCols, { missions, exp: agMode === 'exp' }));
-  agShown = `${agMode}|${!!agMonthOpen}`;
+  const key = `${agMode}|${!!agMonthOpen}`, same = agShown === key && !jumped && !!agSc();
+  const keepX = agSc()?.scrollLeft, keepY = same && agMode === 'pile' ? new Map([...document.querySelectorAll('.gvpile')].filter(p => p.scrollTop).map(p => [p.dataset.box, p.scrollTop])) : null;
+  body.innerHTML = agMonthOpen ? agendaMonth(agCols, agMonthOpen, agSel) : (agMode === 'pile' ? agendaPiles : agendaWeek)(agCols, agSel, { missions });
+  agShown = key;
+  agTitle();
   paintMove();
   paintAgAdd();
-  agWeekTo(agSel, false);
   if (agMonthOpen) return;
-  if (agMode === 'list') {
-    if (same) window.scrollTo(0, keepY);
-    else agListTo(agListDay || agSel);
-    agListDay = null;
-    return;
-  }
-  agSizeCal();
-  const sc = document.getElementById('akSc');
-  if (same && keepX != null) sc.scrollLeft = keepX; else agColTo(agSel, false);
-  if (agMode === 'exp') {
-    if (same) window.scrollTo(0, keepY);
-    else { const d = agCols.days.find(x => x.day === agSel), b = document.querySelector(`.akk[data-day="${agSel}"] .akkb`); if (b) window.scrollTo(0, b.getBoundingClientRect().top + window.scrollY + ((d?.now ?? 540) - 120 - COL_START) - 20); }
-  } else window.scrollTo(0, 0);
-  sc.addEventListener('scroll', () => { clearTimeout(agScrollT); agScrollT = setTimeout(agSettle, 140); }, { passive: true });
+  agSize();
+  const sc = agSc();
+  if (same) sc.scrollLeft = keepX; else agTo(agSel, false);
+  if (keepY) for (const p of document.querySelectorAll('.gvpile')) { if (keepY.has(p.dataset.box)) p.scrollTop = keepY.get(p.dataset.box); }
+  // Entrando nelle pile, quella di oggi parte da adesso.
+  else if (agMode === 'pile') { const p = sc.querySelector(`.gvpile[data-box="${agCols.today}"]`), n = p?.querySelector('.gvline, .gvfull'); if (n) p.scrollTop = n.offsetTop - p.clientHeight * .45; }
+  sc.addEventListener('scroll', () => { if (agMode === 'pile') agCenter(); clearTimeout(agScrollT); agScrollT = setTimeout(agSettle, 140); }, { passive: true });
 };
-// Due giorni: la giornata intera sta nello schermo, tra la testata e la barra in basso.
-const agSizeCal = () => {
-  const c = document.getElementById('akC'), b = c?.querySelector('.akkb');
-  if (!c || !b || agMode === 'exp') return;
-  const top = b.getBoundingClientRect().top + window.scrollY;
-  c.style.setProperty('--akH', `${Math.max(320, window.innerHeight - top - 96)}px`);
+// La giornata intera sta nello schermo, tra la testata e la barra in basso.
+const agSize = () => {
+  const g = document.getElementById('gv');
+  if (!g) return;
+  const below = parseFloat(getComputedStyle(g.closest('.home')).paddingBottom) + parseFloat(getComputedStyle(g.closest('.main')).paddingBottom);
+  g.style.height = `${Math.max(360, Math.floor(window.innerHeight - g.getBoundingClientRect().top - window.scrollY - below))}px`;
+  const n = matchMedia('(min-width: 900px)').matches ? 5 : 3, w = Math.floor((g.clientWidth - 36 - 8 * (n - 1)) / n);
+  g.style.setProperty('--gvw', `${w}px`);
+  g.style.setProperty('--gvs', `${(g.clientWidth - w) / 2}px`);
 };
-addEventListener('resize', () => { if (tab === 'agenda') agSizeCal(); }, { passive: true });
-const agColEl = day => document.querySelector(`#akSc .akk[data-day="${day}"]`);
-const agColTo = (day, smooth = true) => {
-  const sc = document.getElementById('akSc'), el = agColEl(day);
-  if (sc && el) sc.scrollTo({ left: el.offsetLeft, behavior: smooth && motionOk() ? 'smooth' : 'auto' });
-};
-const agWeekTo = (day, smooth = true) => {
-  const w = document.getElementById('akW'), el = w?.querySelector(`[data-wk="${agMonday(day)}"]`);
-  if (w && el) w.scrollTo({ left: el.offsetLeft, behavior: smooth && motionOk() ? 'smooth' : 'auto' });
-};
-const agListTo = day => {
-  const el = document.querySelector(`#akL .agday[data-day="${day}"]`) || [...document.querySelectorAll('#akL [data-day]')].find(x => x.dataset.day >= day);
+addEventListener('resize', () => { if (tab === 'agenda' && agCols && !agMonthOpen) { agSize(); agTo(agSel, false); } }, { passive: true });
+const agTo = (day, smooth = true) => {
+  const sc = agSc(), el = sc?.querySelector(agMode === 'pile' ? `.gvcol[data-day="${day}"]` : `[data-wk="${agMonday(day)}"]`);
   if (!el) return;
-  const now = day === agCols?.today && el.querySelector('.aknw');
-  const top = (now || el).getBoundingClientRect().top + window.scrollY - document.getElementById('akH').offsetHeight - (now ? 120 : 8);
-  window.scrollTo(0, Math.max(0, top));
+  const r = el.getBoundingClientRect(), b = sc.getBoundingClientRect();
+  sc.scrollTo({ left: sc.scrollLeft + (r.left + r.width / 2) - (b.left + b.width / 2), behavior: smooth && motionOk() ? 'smooth' : 'auto' });
 };
-// Il giorno scelto: segnato nella settimana, nel titolo del mese.
+// Il giorno scelto: segnato in cima alla sua colonna, nel titolo e nel cielo accanto alla settimana.
 const agMark = day => {
+  if (day === agSel) return;
   agSel = day;
-  for (const el of document.querySelectorAll('#akW .akws')) el.classList.remove('akws');
-  document.querySelector(`#akW .akwd[data-day="${day}"]`)?.classList.add('akws');
-  const mo = document.getElementById('akMo');
-  if (mo) mo.textContent = new Date(`${day}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { month: 'long', timeZone: 'UTC' });
-  agWeekTo(day);
+  agSc()?.querySelector('.gvsel')?.classList.remove('gvsel');
+  agSc()?.querySelector(`.gvcol[data-day="${day}"]`)?.classList.add('gvsel');
+  const sky = document.getElementById('gvSky');
+  if (sky) sky.style.background = skyDown(day, COL_START, COL_END);
+  agTitle();
+  haptic('tick');
 };
-// Scorrendo i giorni (a scatto di uno): il primo giorno visibile diventa quello scelto.
+// Nelle pile il giorno scelto è quello al centro, e il titolo lo segue mentre si scorre.
+const agCenter = () => {
+  const sc = agSc(), cols = sc?.children;
+  if (!cols?.length || !sc.clientWidth || agDrag) return;
+  const step = cols.length > 1 ? cols[1].offsetLeft - cols[0].offsetLeft : 1;
+  agMark(cols[Math.max(0, Math.min(cols.length - 1, Math.round(sc.scrollLeft / step)))].dataset.day);
+};
+// Cambiando settimana: oggi se è lì, altrimenti lo stesso giorno della settimana.
 const agSettle = () => {
-  const sc = document.getElementById('akSc'), first = sc?.querySelector('.akk[data-day]');
-  if (!sc || !first || agDrag || !sc.clientWidth) return;
-  const cols = sc.querySelectorAll('.akk[data-day]'), i = Math.round(sc.scrollLeft / first.offsetWidth), el = cols[Math.max(0, Math.min(cols.length - 1, i))];
-  if (el && el.dataset.day !== agSel) { haptic('tick'); agMark(el.dataset.day); }
+  const sc = agSc();
+  if (!sc?.clientWidth || agDrag) return;
+  if (agMode === 'pile') { agCenter(); return; }
+  const wk = sc.children[Math.round(sc.scrollLeft / sc.clientWidth)]?.dataset.wk;
+  if (!wk || wk === agMonday(agSel)) return;
+  const same = addDays(wk, Math.round((Date.parse(agSel) - Date.parse(agMonday(agSel))) / 864e5));
+  agMark(agMonday(agCols.today) === wk ? agCols.today : same < agCols.from ? agCols.from : same > agCols.to ? agCols.to : same);
 };
-const agGo = day => {
-  if (!agCols?.days.some(d => d.day === day)) return;
-  agMark(day);
-  if (agMode === 'list') agListTo(day); else agColTo(day);
+// Da una vista all'altra: le tessere scivolano al loro posto.
+const agGo = (mode, day = agSel) => {
+  if (agMoving) return;
+  const box = document.getElementById('gv'), days = new Set(Array.from({ length: 21 }, (_, i) => addDays(day, i - 10)));
+  const from = box && motionOk() && mode !== agMode ? snapAgenda(box, days) : null;
+  agMode = mode; agSel = day; agMonthOpen = null; agShown = null;
+  haptic('soft');
+  paintAgenda();
+  if (!from) return;
+  const now = document.getElementById('gv'), mine = agMoving = {};
+  morphAgenda(now, from, snapAgenda(now, days), mode === 'pile').finally(() => { if (agMoving === mine) agMoving = null; agLater(); });
 };
 
 // Il + di un giorno: cerca tra le aperte non bloccate, per data e storyline; scelta una, il foglio Sposta su quel giorno.
@@ -628,26 +640,23 @@ const paintAgAdd = () => {
 };
 
 // Gesti con la pressione lunga (420 ms):
-// - su una programmata (calendario o elenco): la si trascina su un'altra fase o un altro giorno, al bordo scorre;
-// - su una cosa fatta nel calendario: la si trascina in su o in giù per correggere l'ora della chiusura;
-// - su uno spazio vuoto del calendario: il menu Scegli / Nuova su quel giorno e quella fase.
+// - su una programmata: la si trascina su un altro giorno (nella settimana anche su un'altra fase), al bordo scorre;
+// - su una cosa fatta: nella settimana la si trascina in su o in giù per correggere l'ora, nella pila si apre la sua voce;
+// - su uno spazio vuoto: il menu Scegli / Nuova su quel giorno (nella settimana anche su quella fase).
 // Gli impegni non si trascinano (si spostano dal Calendar o dalla scheda).
-let agDrag = null, agPressT = null, agPressAt = null, agDragEaten = 0, agPinch = null;
+let agDrag = null, agPressT = null, agPressAt = null, agDragEaten = 0, agHeld = false;
 const agDragOff = () => { clearTimeout(agPressT); agPressT = null; };
 const agFrac = (body, y) => { const r = body.getBoundingClientRect(); return (y - r.top) / r.height; };
 const agDropAt = (x, y) => {
-  const hit = document.elementFromPoint(x, y);
-  const col = hit?.closest('#akSc .akk[data-day]');
-  if (col) {
-    const b = col.querySelector('.akkb'), f = agFrac(b, y);
-    return { el: col, day: col.dataset.day, at: hit.closest('.akkb') && f >= 0 && f <= 1 ? phaseAtY(f).id : null };
-  }
-  const sec = hit?.closest('#akL [data-day]');
-  return sec ? { el: sec, day: sec.dataset.day, at: null } : null;
+  const col = document.elementFromPoint(x, y)?.closest('#gvSc .gvcol[data-day]');
+  if (!col) return null;
+  const trk = col.querySelector('.gvtrk'), f = trk ? agFrac(trk, y) : -1;
+  return { el: col, day: col.dataset.day, at: f >= 0 && f <= 1 ? phaseAtY(f).id : null };
 };
 const agLift = (el, kind, extra = {}) => {
   const r = el.getBoundingClientRect(), ghost = el.cloneNode(true);
   ghost.classList.add('agghost');
+  ghost.classList.add(el.matches('.gvp') ? 'agpile' : 'agweek');
   Object.assign(ghost.style, { position: 'fixed', width: `${r.width}px`, height: `${r.height}px`, left: `${r.left}px`, top: `${r.top}px`, margin: 0 });
   document.body.appendChild(ghost);
   el.classList.add('aglift');
@@ -657,32 +666,29 @@ const agLift = (el, kind, extra = {}) => {
 };
 root.addEventListener('touchstart', e => {
   if (tab !== 'agenda') return;
-  if (e.touches.length === 2 && agMode === 'exp') { agDragOff(); const [a, b] = e.touches; agPinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); return; }
   if (e.touches.length > 1) return;
   const p = e.touches[0];
   agPressAt = { x: p.clientX, y: p.clientY };
   agDragOff();
-  const plan = e.target.closest('#akSc [data-drag][data-id], #akL [data-drag][data-id], #akL .agr.fut[data-id]');
-  const fix = !plan && e.target.closest('#akSc [data-fix]');
-  const empty = !plan && !fix && !e.target.closest('.akb, .akac') && e.target.closest('#akSc .akkb');
+  const plan = e.target.closest('#gvSc [data-drag][data-id]');
+  const fix = !plan && e.target.closest('#gvSc .gvtrk [data-fix]');
+  const done = !plan && !fix && e.target.closest('#gvSc .gvp[data-e]');
+  const empty = !plan && !fix && !done && !e.target.closest('[data-key], .gvnight') && e.target.closest('#gvSc [data-box]');
   const today = agCols?.today;
   if (plan) {
     const m = store.all('missions')[plan.dataset.id], day = plan.closest('[data-day]')?.dataset.day;
     if (!m || m.type === 'evento' || (day && day < today)) return;
     agPressT = setTimeout(() => { agPressT = null; agLift(plan, 'plan'); }, 420);
   } else if (fix) {
-    agPressT = setTimeout(() => { agPressT = null; agLift(fix, 'fix', { body: fix.closest('.akkb'), day: fix.closest('[data-day]').dataset.day }); }, 420);
+    agPressT = setTimeout(() => { agPressT = null; agLift(fix, 'fix', { body: fix.closest('.gvtrk'), day: fix.closest('[data-day]').dataset.day }); }, 420);
+  } else if (done) {
+    agPressT = setTimeout(() => { agPressT = null; agHeld = true; haptic('rigid'); entryOpen = { day: done.dataset.eday, id: done.dataset.e }; history.pushState({ entry: 1 }, ''); paintEntry(); }, 420);
   } else if (empty) {
-    const day = empty.dataset.day, at = phaseAtY(agFrac(empty, p.clientY)).id;
-    agPressT = setTimeout(() => { agPressT = null; agDragEaten = Date.now(); haptic('rigid'); agAdd = { day, at, q: '', mode: 'menu' }; paintAgAdd(); }, 420);
+    const day = empty.dataset.box, at = empty.matches('.gvtrk') ? phaseAtY(agFrac(empty, p.clientY)).id : '';
+    agPressT = setTimeout(() => { agPressT = null; agHeld = true; haptic('rigid'); agAdd = { day, at, q: '', mode: 'menu' }; paintAgAdd(); }, 420);
   }
 }, { passive: true });
 root.addEventListener('touchmove', e => {
-  if (agPinch && e.touches.length === 2) {
-    const [a, b] = e.touches;
-    if (Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) < agPinch * 0.7) { agPinch = null; agMode = 'cal'; haptic('soft'); paintAgenda(); }
-    return;
-  }
   const p = e.touches[0];
   if (agPressT && Math.hypot(p.clientX - agPressAt.x, p.clientY - agPressAt.y) > 8) agDragOff();
   if (!agDrag) return;
@@ -694,7 +700,7 @@ root.addEventListener('touchmove', e => {
     agDrag.ghost.style.top = `${top}px`;
     const end = COL_START + Math.round(((top + h - r.top) / r.height) * (COL_END - COL_START) / 5) * 5;
     agDrag.end = Math.max(COL_START + 5, Math.min(COL_END, end));
-    agDrag.ghost.querySelector('.akbh').textContent = clock(agDrag.end % 1440);
+    agDrag.ghost.dataset.at = clock(agDrag.end % 1440);
     return;
   }
   agDrag.ghost.style.left = `${p.clientX - agDrag.dx}px`;
@@ -711,19 +717,21 @@ root.addEventListener('touchmove', e => {
 // Vicino al bordo del calendario i giorni scorrono da soli, uno alla volta.
 let agEdgeT = null;
 const agEdge = x => {
-  const sc = document.getElementById('akSc'), r = sc?.getBoundingClientRect();
+  const sc = agSc(), r = sc?.getBoundingClientRect();
   const dir = !r || !agDrag ? 0 : x < r.left + 26 ? -1 : x > r.right - 26 ? 1 : 0;
   if (!dir) { clearInterval(agEdgeT); agEdgeT = null; return; }
   if (agEdgeT) return;
-  const step = () => { const w = sc.querySelector('.akk[data-day]')?.offsetWidth || 160; sc.scrollBy({ left: dir * w, behavior: 'auto' }); haptic('tick'); };
-  step();
-  agEdgeT = setInterval(step, 500);
+  const pile = agMode === 'pile';
+  const step = () => { const w = pile ? sc.children[1].offsetLeft - sc.children[0].offsetLeft : sc.clientWidth; sc.scrollBy({ left: dir * w, behavior: 'auto' }); haptic('tick'); };
+  if (pile) step();
+  agEdgeT = setInterval(step, pile ? 500 : 800);
 };
 const agDragEnd = e => {
   if (e?.touches?.length) return;
-  agPinch = null;
   clearInterval(agEdgeT); agEdgeT = null;
   agDragOff();
+  // Alzando il dito dopo una pressione lunga il tocco non deve chiudere quello che si è appena aperto.
+  if (agHeld) { agHeld = false; agDragEaten = Date.now(); }
   if (!agDrag) return;
   const d = agDrag;
   agDrag = null;
@@ -732,7 +740,7 @@ const agDragEnd = e => {
   d.el.classList.remove('aglift');
   d.over?.el.classList.remove('agover');
   document.documentElement.classList.remove('agdragging');
-  setTimeout(agSettle, 60);
+  setTimeout(() => { agSettle(); agLater(); }, 60);
   if (d.kind === 'fix') {
     if (d.end == null) return;
     const date = d.end >= 1440 ? (() => { const x = new Date(`${d.day}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); })() : d.day;
@@ -751,7 +759,7 @@ const agDragEnd = e => {
 };
 root.addEventListener('touchend', agDragEnd);
 root.addEventListener('touchcancel', agDragEnd);
-root.addEventListener('click', e => { if (agDragEaten && Date.now() - agDragEaten < 600) { agDragEaten = 0; e.stopPropagation(); e.preventDefault(); } }, true);
+root.addEventListener('click', e => { if (agHeld || Date.now() - agDragEaten < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
 
 // Sposta: il foglio con giorno, fase della giornata e orario.
 // `move` tiene quello che si sta scegliendo; il foglio si disegna una volta e poi si aggiornano solo i segni,
@@ -1446,8 +1454,8 @@ const leavePage = () => {
   if (history.state) history.replaceState(null, '');
 };
 const enterPage = next => {
-  // L'Agenda si apre sempre sul calendario a ore (grill-me del 27/12).
-  if (next === 'agenda' && tab !== 'agenda') { agMode = 'cal'; agMonthOpen = null; agShown = null; }
+  // L'Agenda si apre sempre sulla settimana.
+  if (next === 'agenda' && tab !== 'agenda') { agMode = agOpenOn ? 'pile' : 'week'; agJumpTo = agOpenOn || agJumpTo; agOpenOn = null; agMonthOpen = null; agShown = null; }
   tab = next;
   const u = under[tab] || {};
   detail = u.detail || null; offOpen = !!u.offOpen; idk.sheet = !!u.idk;
@@ -1521,6 +1529,7 @@ const goTab = next => {
     if (meShown()) closeMe();
     if (trails[tab].length) shutSheet();
     if (viewDay) showDay(null);
+    if (tab === 'agenda' && agCols) { if (agMode === 'pile' || agMonthOpen) agGo('week', agCols.today); else { agMark(agCols.today); agTo(agSel); } }
     sheetScrollY = null;
     window.scrollTo({ top: 0, behavior: motionOk() ? 'smooth' : 'auto' });
     return;
@@ -2377,6 +2386,7 @@ root.addEventListener('click', e => {
   else if (act === 'dayNow') showDay(null);
   else if (act === 'briefTab') { briefOpen = briefOpen === el.dataset.k ? null : el.dataset.k; paint(); }
   else if (act === 'briefShut') { const day = todayIso(); localStorage.setItem(BRIEF_KEY, JSON.stringify({ ...briefMine(day), shut: true })); paint(); }
+  else if (act === 'dayAgenda' && tab === 'agenda') { if (agMode === 'pile') agGo('week'); else { agMonthOpen = agMonthOpen ? null : agSel.slice(0, 7); haptic('soft'); paintAgenda(); } }
   else if (act === 'dayAgenda') { agJumpTo = viewDay || current?.day || null; trails.agenda = []; goTab('agenda'); }
   else if (act === 'tile') tapTile(el.dataset.k);
   else if (act === 'follow') doFollow(el.dataset.name);
@@ -2384,7 +2394,7 @@ root.addEventListener('click', e => {
   else if (act === 'askPick') { askStory = null; doPick(el.dataset.id); }
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
   else if (act === 'meShut') closeMe();
-  else if (act === 'diaryDay') { const d = el.dataset.day; agJumpTo = d; trails.agenda = []; goTab('agenda'); }
+  else if (act === 'diaryDay') { agOpenOn = el.dataset.day; trails.agenda = []; goTab('agenda'); }
   else if (act === 'ckSkip') doSkipNight();
   else if (act === 'trOpen') openMeCard(el.dataset.k);
   else if (act === 'trShut') closeMeCard();
@@ -2441,16 +2451,12 @@ root.addEventListener('click', e => {
   else if (act === 'mvPhase') { if (!e.detail) setMove({ at: el.dataset.ph }); }
   else if (act === 'mvPick') { if (matchMedia('(pointer: fine)').matches) try { el.querySelector('input').showPicker(); } catch {} }
   else if (act === 'moveGo') doMove();
-  else if (act === 'agGo') { if (el.dataset.day === agSel && agMode === 'cal') { agMode = 'exp'; paintAgenda(); } else agGo(el.dataset.day); }
-  else if (act === 'agMode') { agMode = el.dataset.v === 'list' ? 'list' : 'cal'; agMonthOpen = null; paintAgenda(); }
-  else if (act === 'agExp') { if (agMode === 'cal') { agSel = el.dataset.day; agMode = 'exp'; paintAgenda(); } else if (agMode === 'exp' && el.classList.contains('akkd')) { agMode = 'cal'; paintAgenda(); } }
-  else if (act === 'agNow') goTab('today');
-  else if (act === 'agListAt') { agMode = 'list'; agListDay = el.dataset.day; agSel = el.dataset.day; paintAgenda(); }
+  else if (act === 'agOpen') agGo('pile', el.dataset.day);
+  else if (act === 'agClose') agGo('week', el.dataset.day);
   else if (act === 'agAddMode' && agAdd) { agAdd.mode = 'pick'; paintAgAdd(); setTimeout(() => document.getElementById('agQ')?.focus(), 50); }
   else if (act === 'agAddNew') { const day = el.dataset.day; agAdd = null; paintAgAdd(); openPlus({ day }); }
-  else if (act === 'agMonth') { agMonthOpen = agMonthOpen ? null : agSel.slice(0, 7); paintAgenda(); }
   else if (act === 'agMonthGo') { agMonthOpen = el.dataset.m; paintAgenda(); }
-  else if (act === 'agJump') { agMonthOpen = null; agJumpTo = el.dataset.day; paintAgenda(); }
+  else if (act === 'agJump') { agMonthOpen = null; agMode = 'week'; agJumpTo = el.dataset.day; paintAgenda(); }
   else if (act === 'agAddShut') { agAdd = null; paintAgAdd(); }
   else if (act === 'agAddPick') { const pre = agAdd ? { day: agAdd.day, at: agAdd.at || '' } : null; agAdd = null; paintAgAdd(); moveId = el.dataset.id; movePreset = pre; paintMove(); }
   else if (act === 'moveShut') { moveId = null; paintMove(); }
@@ -2585,22 +2591,18 @@ const refreshAll = async () => {
 // Trascina giù per aggiornare: solo nella home, in cima alla pagina, con niente di aperto e fuori dalla mappa.
 // Righe trascinabili (grill-me del 24/12): caselle a sinistra, a destra in oggi.
 const SWHINT_KEY = 'lifelad.swHint';
-const rowActions = row => swipeActions(store.all('missions')[row.dataset.id], { missions: store.all('missions'), day: gameDay(Date.now()), nowMs: Date.now(), past: row.matches('.arow.done, .agr.did'), picks: picksOf(store.all('game'), gameDay(Date.now())) });
+const rowActions = row => swipeActions(store.all('missions')[row.dataset.id], { missions: store.all('missions'), day: gameDay(Date.now()), nowMs: Date.now(), past: row.matches('.arow.done'), picks: picksOf(store.all('game'), gameDay(Date.now())) });
 swipe = createSwipe({
   root,
   canSwipe: row => view === 'home' && (!row.closest('.veil, .msheet') || !!row.closest('.csheet')) && !openId && !plus && !askQueue.length,
   // Le sciolte stanno in colonne strette: solo a destra, in oggi.
-  // Le righe fatte dell'Agenda (secondo grill-me del 27/12): Riapri (toglie quella voce) e Correggi (ora, minuti).
-  actionsFor: row => row.matches('.agr[data-e]') ? { left: ['reopen', 'fix'], full: null, right: null } : (a => row.matches('.lcard') ? { ...a, left: [], full: null } : a)(rowActions(row)),
+  actionsFor: row => (a => row.matches('.lcard') ? { ...a, left: [], full: null } : a)(rowActions(row)),
   optionsFor: moveOptions,
-  label: n => t(n === 'fix' ? 'ac.fix' : n === 'close' ? 'done' : n === 'move' ? 'ag.move' : n === 'reopen' ? 'sheet.reopen' : n === 'pickin' ? 'queued' : n === 'unpick' ? 'unqueued' : 'more'),
+  label: n => t(n === 'close' ? 'done' : n === 'move' ? 'ag.move' : n === 'reopen' ? 'sheet.reopen' : n === 'pickin' ? 'queued' : n === 'unpick' ? 'unqueued' : 'more'),
   onIdle: () => { if (paintLater) { paintLater = false; setTimeout(paint, 260); } },
   act: (name, id, row) => {
     localStorage.setItem(SWHINT_KEY, '1');
-    if (row?.matches('.agr[data-e]') && (name === 'reopen' || name === 'fix')) {
-      if (name === 'fix') { entryOpen = { day: row.dataset.eday, id: row.dataset.e }; history.pushState({ entry: 1 }, ''); paintEntry(); }
-      else { const r = runAction(s => removeEntry(s, row.dataset.eday, row.dataset.e)); paint(); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
-    } else if (name === 'close') doClose(id);
+    if (name === 'close') doClose(id);
     else if (name === 'pickin' || name === 'unpick') doPick(id);
     else if (name === 'reopen') doReopen(id);
     else if (name === 'pick') { moveId = id; paintMove(); }
@@ -2695,7 +2697,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 createPull({
-  canStart: target => view === 'home' && tab !== 'map' && !appBusy() && !target.closest('.mapw, .pillnav, .toast, input, textarea, select'),
+  held: () => !!agDrag || agHeld,
+  canStart: target => view === 'home' && tab !== 'map' && !appBusy() && !(target.closest('.gvpile')?.scrollTop > 0) && !target.closest('.mapw, .pillnav, .toast, input, textarea, select'),
   refresh: () => { refreshMeteo(true); return refreshAll(); }, // il meteo per conto suo: se non arriva non blocca i dati
   content: () => document.querySelector('#app .main')
 });

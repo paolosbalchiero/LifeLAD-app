@@ -47,7 +47,7 @@ const SHOWN = 36;     // da qui il Lad si vede tutto
 const CYCLE = 1300;   // un giro mentre aggiorna, in ms
 const resist = dy => MAX * (1 - Math.exp(-Math.max(0, dy) / 190));
 
-export const createPull = ({ canStart, refresh, content }) => {
+export const createPull = ({ canStart, refresh, content, held = () => false }) => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const el = document.createElement('div');
   el.className = 'ptr';
@@ -121,6 +121,8 @@ export const createPull = ({ canStart, refresh, content }) => {
   function move(e) {
     if (e.currentTarget === document && target && !target.isConnected) return;
     if (e.currentTarget !== document && target?.isConnected) return;
+    // Una tessera presa con la pressione lunga: il dito porta lei, non la pagina.
+    if (state === 'idle' && held()) start = null;
     if (!start) return;
     const dx = e.touches[0].clientX - start.x, dy = e.touches[0].clientY - start.y;
     if (state === 'idle') {

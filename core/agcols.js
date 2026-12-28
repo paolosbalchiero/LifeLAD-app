@@ -163,3 +163,30 @@ export const phaseAtY = frac => {
   const min = COL_START + Math.max(0, Math.min(0.999, frac)) * (COL_END - COL_START);
   return PHASES.findLast(p => p.start <= min) || PHASES[0];
 };
+
+// Settimana e pile (Pol, 28/12, docs/design.md "Agenda: settimana e pile"). `key` lega la stessa cosa nelle due viste: è
+// quello che fa scivolare ogni tessera al suo posto passando dall'una all'altra.
+const keyOf = x => x.k === 'event' ? `e|${x.id}${x.spill ? '|s' : ''}` : x.k === 'workout' ? `w|${x.s}` : x.entry ? `x|${x.entry}` : `${x.k}|${x.id || ''}`;
+// Nella settimana: gli impegni larghi quanto la colonna, il resto anche, ma rientrato se cade dentro un impegno.
+export const weekTiles = d => {
+  const { L, R } = d.lanes, at = x => x.k === 'pin' ? x.e : x.s;
+  const solid = R.filter(x => x.k !== 'pin'), packed = new Map(packLanes(solid.map(x => ({ ...x, li: 0, ln: 1 }))).map(x => [keyOf(x), x]));
+  return [...L, ...R].map(x => {
+    const lane = x.k === 'event' ? x : x.k === 'pin' ? { li: 0, ln: 1 } : packed.get(keyOf(x));
+    return { ...x, key: keyOf(x), li: lane.li, ln: lane.ln, inn: x.k !== 'event' && L.some(e => at(x) < e.e && (x.k === 'pin' ? at(x) > e.s : e.s < x.e)) };
+  });
+};
+// Nella pila: prima quello senza ora, poi tutto in ordine d'inizio. Quello che continua dalla notte prima sta solo nel suo giorno.
+// `now` è il posto della riga rossa (quante tessere le stanno sopra), solo oggi e solo se adesso non si è dentro niente.
+export const pileItems = d => {
+  const rowOf = new Map(d.rows.filter(r => r.k === 'event').map(r => [r.id, r]));
+  const loose = d.loose.map(x => ({ ...x, loose: true, key: `l|${x.k}|${x.id}` }));
+  const timed = [...d.lanes.L.filter(x => !x.spill), ...d.lanes.R].map(x => {
+    const r = x.k === 'event' ? rowOf.get(x.id) : null;
+    return { ...x, key: keyOf(x), at: r ? r.min : x.k === 'pin' ? x.e : x.s, end: r ? r.end : x.e, ph: x.at, ...(r ? { xp: r.xp, entry: r.e, eday: r.eday } : {}) };
+  }).map(x => ({ ...x, live: x.k === 'live' || (d.now != null && x.k === 'event' && x.out && x.at <= d.now) }))
+    .sort((a, b) => a.at - b.at || a.end - b.end);
+  const items = [...loose, ...timed];
+  const now = d.now == null || timed.some(x => x.live) ? null : loose.length + timed.filter(x => x.at <= d.now).length;
+  return { items, now };
+};

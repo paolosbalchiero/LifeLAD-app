@@ -313,6 +313,12 @@ const sunOf = day => {
   return skyMemo = { day, rise, set, elev, els, next: next && 1440 + minuteOfDay(next.rise, TZ_ROME), len: lenOf(set - rise),
     bg: `linear-gradient(90deg,${els.map((e, i) => `${skyColor(e)} ${(i / (els.length - 1) * 100).toFixed(1)}%`).join(',')})` };
 };
+// Lo stesso cielo in verticale, accanto alla settimana dell'Agenda.
+export const skyDown = (day, from, to) => {
+  const sun = sunOf(day);
+  if (!sun) return 'none';
+  return `linear-gradient(${Array.from({ length: 49 }, (_, i) => skyColor(sun.elev(from + (to - from) * i / 48))).join(',')})`;
+};
 const hoursRow = (sun, open) => {
   const hours = [6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${pos(h * 60)}%">${h}</span>`).join('');
   if (!sun) return `<div class="dhrs mono" aria-hidden="true">${hours}</div>`;

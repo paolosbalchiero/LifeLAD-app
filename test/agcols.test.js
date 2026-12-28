@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agendaColumns, sleepOf, phaseAtY, packLanes, COL_START, COL_END } from '../core/index.js';
+import { agendaColumns, sleepOf, phaseAtY, packLanes, weekTiles, pileItems, COL_START, COL_END } from '../core/index.js';
 
 // Agenda a colonne (grill-me del 26/12/2026): ogni giorno dalle 5 alle 5, le cose alla loro ora, le senza ora a parte.
 const NOW = Date.parse('2026-12-21T16:00:00+01:00');
@@ -97,4 +97,26 @@ test('hour calendar: every event on the left, done things on the right ending at
   assert.deepEqual(d22.lanes.R.map(x => `${x.k}:${x.id}:${x.s}-${x.e}`), ['plan:pl:870-990', 'plan:duePl:1380-1500'], 'plans fill their phase');
   const d20 = agendaColumns(s, NOW).days.find(d => d.day === '2026-12-20');
   assert.deepEqual(d20.lanes.R.map(x => `${x.k}:${x.s}-${x.e}:${x.entry}`), ['pin:630-660:a', 'time:1320-1350:b'], 'a closure without a duration is a pin at 11; the timer uses its real minutes');
+});
+
+// Settimana e pile (28/12): le due viste legano la stessa cosa con la stessa chiave.
+test('week and piles: same key for the same thing, untimed first, then by time', () => {
+  const c = agendaColumns(base(), NOW);
+  for (const d of c.days) {
+    const week = weekTiles(d).filter(x => !x.spill).map(x => x.key).sort(), { items, now } = pileItems(d), pile = items.filter(x => !x.loose);
+    assert.deepEqual(pile.map(x => x.key).sort(), week);
+    assert.equal(new Set(items.map(x => x.key)).size, items.length, 'no two tiles with one key');
+    assert.deepEqual(pile.map(x => x.at), pile.map(x => x.at).sort((a, b) => a - b));
+    assert.equal(items.findLastIndex(x => x.loose) < items.length - pile.length || !pile.length, true);
+    if (d.now == null) assert.equal(now, null, 'the red line is only today');
+  }
+});
+test('week: what falls inside an appointment is inset, a missed one is never live', () => {
+  const s = base();
+  s.missions.long = { id: 'long', title: 'Gita con Mario', contact: 'persone', type: 'evento', when: '2026-12-20T10:00', mins: 180, status: 'open', createdAt: 1 };
+  const d = agendaColumns(s, NOW).days.find(x => x.day === '2026-12-20'), t = weekTiles(d);
+  assert.equal(t.find(x => x.key === 'x|a').inn, true, 'the pin at 11 is inside');
+  assert.equal(t.find(x => x.key === 'x|b').inn, false);
+  const p = pileItems(d).items.find(x => x.key === 'e|long');
+  assert.ok(p.miss && !p.live);
 });
