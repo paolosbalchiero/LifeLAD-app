@@ -45,6 +45,7 @@ const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 
 
 const frac = (v, max) => Math.max(0, Math.min(1, max ? v / max : 0));
 // Giornata: contorno dell'esagono che si chiude arrivando alla media. Storyline: esagono che si riempie dal basso.
+const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="3.4"/><path d="M12 7.8V12l2.6 1.8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const hexRing = f => `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round"><path d="M12 3 19.79 7.5v9L12 21 4.21 16.5v-9Z" opacity=".22"/>${f > 0 ? `<path class="trun" d="M12 3 19.79 7.5v9L12 21 4.21 16.5v-9Z" pathLength="100" stroke-dasharray="${(100 * f).toFixed(1)} 100" stroke-linecap="round"/>` : ''}</g></svg>`;
 const hexFill = (f, id) => `<svg viewBox="0 0 24 24" aria-hidden="true"><defs><clipPath id="${id}"><rect x="0" y="${(22.5 - 21 * f).toFixed(1)}" width="24" height="24"/></clipPath></defs><path d="${HEX}" opacity=".22"/><path d="${HEX}" clip-path="url(#${id})"/></svg>`;
 const HEX_EMPTY = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19.79 7.5v9L12 21 4.21 16.5v-9Z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-dasharray="4 3"/></svg>`;
@@ -78,6 +79,8 @@ const PANEL = {
     <span class="tpr">${pct(t('tl.meteoAt', { t: time(d.meteo.at) }))}</span>`,
   bo: d => `<span class="tph"><b>${hours(d.sleepH)}</b>${d.energy != null ? dots(d.energy) : ''}</span>
     <span class="tpr">${d.bed && d.wake ? pct(`${d.bed} → ${d.wake}`) : ''}${d.energy != null ? pct(t('tl.energy', { n: d.energy })) : ''}${d.steps != null ? pct(t('tl.steps', { n: d.steps.toLocaleString(loc()) })) : ''}</span>`,
+  // Le scadenze di oggi e domani: il numero lo dice già la tessera.
+  du: d => d.dues.map(x => `<button class="dbrow fam-${x.fam}" data-act="open" data-id="${esc(x.id)}"><span class="lnbar o"></span><span>${esc(x.title)}</span><span class="mono">${t(x.today ? 'o2.today' : 'o2.tomorrow')}</span></button>`).join(''),
   sy: d => {
     const s = d.stories.find(x => x.name === d.storyName);
     return `<span class="tph"><b>${esc(s.name)}</b></span>
@@ -88,10 +91,10 @@ const PANEL = {
 
 // Pannello sotto la fila: ha la punta sotto la sua tessera.
 export const tilePanel = (d, open) => {
-  const ix = ['xp', 'me', 'bo', 'sy'].indexOf(open);
-  const fam = { xp: 'musica', me: 'making', bo: 'cura', sy: d.stories.find(x => x.name === d.storyName)?.fam }[open];
+  const ix = ['xp', 'me', 'bo', 'sy', 'du'].indexOf(open);
+  const fam = { xp: 'musica', me: 'making', bo: 'cura', du: d.dues.length ? 'due' : null, sy: d.stories.find(x => x.name === d.storyName)?.fam }[open];
   if (ix < 0 || !fam || (open === 'me' && !d.meteo) || (open === 'bo' && d.sleepH == null)) return '';
-  return `<div class="tpanel fam-${fam}" id="tpanel" style="--tx:${12.5 + 25 * ix}%">${PANEL[open](d)}${open === 'bo' ? `<button class="tcover" data-act="det" data-k="nights" data-id="${d.day}" aria-label="${t('dt.nights')}"></button>` : ''}</div>`;
+  return `<div class="tpanel fam-${fam}" id="tpanel" style="--tx:${(ix + .5) * 100 / (d.dues.length ? 5 : 4)}%">${PANEL[open](d)}${open === 'bo' ? `<button class="tcover" data-act="det" data-k="nights" data-id="${d.day}" aria-label="${t('dt.nights')}"></button>` : ''}</div>`;
 };
 
 export const tilesStrip = (d, { open = null, bump = new Set(), loading = false } = {}) => {
@@ -103,5 +106,6 @@ export const tilesStrip = (d, { open = null, bump = new Set(), loading = false }
     ${btn('me', 'making', w ? face(W_ICO[kind(w.code)], `${w.temp}°`) : W_ICO.sun, w ? t('tl.meteoLabel', { n: w.temp }) : t('tl.meteoNone'), !w)}
     ${btn('bo', 'cura', d.sleepH != null ? face(MOON, hours(d.sleepH)) : MOON, d.sleepH != null ? `${t('tl.sleep')} ${hours(d.sleepH)}` : t('tl.noNight'), d.sleepH == null)}
     <button class="tile3 tstory${bump.has('sy') ? ' bump' : ''}" data-act="tile" data-k="sy" aria-expanded="${open === 'sy'}" aria-label="${esc(s ? `${s.name}, ${s.done}/${s.total}` : t('tl.storyNone'))}"><span class="tscr" id="tscr">${pages.map(storyFace).join('')}</span></button>
+    ${d.dues.length ? btn('du', 'due', face(CLOCK, d.dues.length), t(d.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: d.dues.length })) : ''}
   </div><div id="tpslot">${tilePanel(d, open)}</div>`;
 };

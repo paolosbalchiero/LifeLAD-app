@@ -1773,6 +1773,9 @@ const HAPTIC = {
   durLess: 'tick', durMore: 'tick', durOk: 'tap',
   lineSel: 'tick', tileFlip: 'tick', briefTab: 'tick', askTab: 'tick', nav: 'rigid'
 };
+// La tessera delle scadenze: quante ce n'erano, le ultime viste e il movimento in corso.
+const DUE_MS = 380;
+let dueWas = null, dueLast = [], dueMove = null;
 let tileOpen = null, tileStory = null, tileData = null, tileScroll = false, tileTouch = false, tileGo = false, meteoBusy = false, tilePrev = {};
 const refreshMeteo = (force = false) => loadMeteo(force).then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); return true; }).catch(() => false);
 refreshMeteo();
@@ -1791,7 +1794,16 @@ const tilesHtml = today => {
   // La storyline che stai guardando resta finché esiste; altrimenti la prima che segui (o la tessera vuota).
   if (!stories.some(s => s.name === tileStory)) tileStory = picks.follow[0] || null;
   if (tileOpen === 'sy' && !tileStory) tileOpen = null;
+  // Sparita l'ultima scadenza, la tessera resta disegnata finché non ha finito di chiudersi.
+  const due = today.line.dues.map(x => ({ id: x.id, title: st.missions[x.id].title, today: x.due === day, fam: FAMILY[st.missions[x.id].contact] || 'making' }));
+  if (dueWas !== null && !!dueWas !== !!due.length && motionOk()) dueMove = { on: !!due.length, at: performance.now(), pan: tileOpen === 'du' };
+  if (dueMove && performance.now() - dueMove.at >= DUE_MS) dueMove = null;
+  dueWas = due.length;
+  if (due.length) dueLast = due;
+  if (!due.length && !dueMove && tileOpen === 'du') tileOpen = null;
+  if (dueMove?.pan && !dueMove.on && !tileOpen && performance.now() - dueMove.at < BUB_MS) tileOpen = 'du';
   const d = {
+    dues: due.length || !dueMove ? due : dueLast,
     xp, xpAvg, closed: entries.filter(e => e.kind === 'mission').length, timerMin: entries.filter(e => e.kind === 'time').reduce((a, e) => a + (e.mins || 0), 0),
     streak: sk.current, best: sk.best, weekDays: sk.week, meteo: meteoFresh(meteo),
     sleepH: sleepH != null && !Number.isNaN(sleepH) ? sleepH : null, steps: dd.steps != null ? Number(dd.steps) : null, energy: dd.energy != null ? Number(dd.energy) : null,
@@ -1799,7 +1811,7 @@ const tilesHtml = today => {
     stories, follow: picks.follow, storyName: tileStory
   };
   // Un numero che cambia fa un piccolo salto (bump).
-  const vals = { xp: `${d.xp}|${d.streak}`, me: d.meteo?.temp, bo: d.sleepH, sy: `${tileStory}|${stories.find(s => s.name === tileStory)?.done}` };
+  const vals = { xp: `${d.xp}|${d.streak}`, me: d.meteo?.temp, bo: d.sleepH, sy: `${tileStory}|${stories.find(s => s.name === tileStory)?.done}`, du: due.length || undefined };
   const bump = new Set(Object.keys(vals).filter(k => tilePrev[k] !== undefined && tilePrev[k] !== vals[k]));
   tilePrev = vals;
   if (!String(vals.sy).startsWith(`${tileSeen}|`)) bump.delete('sy');
@@ -1814,6 +1826,7 @@ const tilesReady = () => {
   if (!el || !tileData) return;
   const pages = storyPages(tileData);
   el.scrollLeft = Math.max(0, pages.findIndex(p => (p?.name || null) === tileStory)) * el.clientWidth;
+  if (dueMove) dueMorph(el);
   let timer = null;
   const settle = () => {
     if (tileTouch) return;
@@ -1821,7 +1834,7 @@ const tilesReady = () => {
     if (paintLater) { paintLater = false; paint(); }
   };
   el.addEventListener('scroll', () => {
-    if (!el.isConnected || !el.clientWidth) return;
+    if (!el.isConnected || !el.clientWidth || dueMove) return;
     const name = pages[Math.max(0, Math.min(pages.length - 1, Math.round(el.scrollLeft / el.clientWidth)))]?.name || null;
     tileScroll = true;
     clearTimeout(timer);
@@ -1839,6 +1852,33 @@ const paintTilePanel = () => {
   const slot = document.getElementById('tpslot');
   if (slot) bubMove(slot, '.tpanel', () => slot.nextElementSibling || document.querySelector('.colday'), () => { slot.innerHTML = tilePanel(tileData, tileOpen); }, { host: slot });
   document.querySelectorAll('.tile3').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.k === tileOpen)));
+};
+// La quinta tessera nasce (o sparisce) da destra e le altre si stringono o si allargano, col pannello aperto che segue la sua
+// (Pol, 28/12). Se nel mezzo lo schermo si ridisegna, il movimento riprende da dov'era.
+const dueMorph = scr => {
+  const m = dueMove, box = scr.closest('.tiles3'), du = box?.querySelector('[data-k=du]');
+  if (!du) { dueMove = null; return; }
+  const small = { flexGrow: .0001, marginLeft: '0px', opacity: 0, transform: 'scale(.5)' }, full = { flexGrow: 1, marginLeft: '8px', opacity: 1, transform: 'none' };
+  const a = du.animate(m.on ? [small, full] : [full, small], { duration: DUE_MS, easing: 'cubic-bezier(.3, .7, .2, 1)', fill: 'both' });
+  a.currentTime = performance.now() - m.at;
+  if (!m.on) { du.inert = true; if (tileOpen === 'du') {
+    tileOpen = null;
+    paintTilePanel();
+    const slot = document.getElementById('tpslot');
+    for (const x of [...slot.getAnimations(), ...(slot.querySelector('.bye')?.getAnimations() || [])]) x.currentTime = performance.now() - m.at;
+  } }
+  const page = Math.max(0, storyPages(tileData).findIndex(p => (p?.name || null) === tileStory));
+  const follow = () => {
+    if (!box.isConnected) return;
+    scr.scrollLeft = page * scr.clientWidth;
+    const pan = document.querySelector('#tpslot .tpanel:not(.bye)'), on = tileOpen && box.querySelector(`[data-k=${tileOpen}]`);
+    if (pan && on) { const b = box.getBoundingClientRect(), r = on.getBoundingClientRect(); pan.style.setProperty('--tx', `${(r.left + r.width / 2 - b.left) / b.width * 100}%`); }
+    if (a.playState !== 'finished') { requestAnimationFrame(follow); return; }
+    if (m.on) a.cancel(); else { du.remove(); tileData.dues = []; }
+    scr.scrollLeft = page * scr.clientWidth;
+    requestAnimationFrame(() => { if (dueMove === m) dueMove = null; });
+  };
+  follow();
 };
 // Toccare una tessera apre il suo dettaglio; se il dato manca, porta a metterlo.
 const tapTile = k => {

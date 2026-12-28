@@ -1050,7 +1050,6 @@ html.idk-open, html.idk-open body { overflow: hidden; }
 /* ---------- Oggi definitivo: linea del giorno, Poi ---------- */
 .dline { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dlh { display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left; width: 100%; min-width: 0; }
-.dls { display: flex; align-items: center; gap: 6px; min-height: 24px; }
 .dlh .chev { margin-left: auto; width: 14px; height: 14px; flex: none; color: var(--secondary-ink); transition: transform .22s ease; }
 .dline.open .dlh .chev { transform: rotate(180deg); }
 .dtrack { position: relative; display: block; height: 24px; margin: 4px 2px 0; }
@@ -1230,16 +1229,19 @@ html { scroll-padding-top: 16px; }
 .dbans .dbo { margin-top: 0; display: inline-flex; align-items: center; justify-content: center; }
 .dbans .dbo.yes { background: var(--o, var(--ink)); color: var(--c, var(--neutral)); border-color: transparent; }
 .dbrow { display: grid; grid-template-columns: 5px 1fr auto; gap: 8px; align-items: center; text-align: left; min-height: 40px; }
-.dls { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-top: 2px; }
-.dls .rbadge { cursor: pointer; }
 @keyframes devLive { 0%, 100% { transform: none; } 50% { transform: scaleY(1.12); } }
 @keyframes dtmRun { to { background-position: 24px 0; } }
 @keyframes dtkIn { 0% { transform: scale(0); } 60% { transform: scale(1.6); } 100% { transform: none; } }
 /* Fila di quattro tessere (grill-me del 24/12 sera): icona e numero, il dettaglio in un pannello sotto; grigia se manca il dato. */
-.tiles3 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+/* Quattro tessere, cinque quando c'è una scadenza (Pol, 28/12): si dividono la riga, così una che cresce stringe le altre. */
+.tiles3 { display: flex; }
+.tiles3 .tile3 { flex: 1 1 0; container-type: inline-size; }
+.tiles3 .tile3 + .tile3 { margin-left: 8px; }
+.fam-due { --c: var(--warning-container); --o: var(--warning-ink); --k: var(--warning-ink); }
+@media (prefers-color-scheme: dark) { .fam-due { --c: var(--warning-ink); --o: var(--warning-container); --k: var(--warning-container); } }
 .tile3 { height: 76px; min-width: 0; padding: 0; border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; background: var(--c); color: var(--o); }
 .tile3 svg { width: 28px; height: 28px; fill: currentColor; flex: none; display: block; }
-.tile3 b { font-weight: 900; font-size: 18px; line-height: 1; white-space: nowrap; }
+.tile3 b { font-weight: 900; font-size: 18px; font-size: clamp(14px, 25cqw, 18px); line-height: 1; white-space: nowrap; }
 .tile3.tempty { background: var(--neutral); color: var(--secondary-ink); }
 .tile3.tload svg { animation: tLoad 1s linear infinite; }
 .tile3.bump b { animation: tBump .6s cubic-bezier(.3, 1.8, .5, 1); }

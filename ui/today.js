@@ -226,15 +226,11 @@ const bubble = (line, missions, day, sel) => {
     const m = line.timer.id && missions[line.timer.id];
     return `<div class="dbub" ${at(pos(line.nowMin))} role="status"><span class="mono">${glyph.play} ${t('o3.since', { t: hm24(line.timer.start) })} · ${line.nowMin - line.timer.start} min</span><b${m ? ` data-act="open" data-id="${esc(m.id)}"` : ''}>${esc(m ? m.title : t('o3.timer'))}</b></div>`;
   }
-  if (sel.k === 'd') {
-    return `<div class="dbub" ${at(86)} role="status"><span class="mono">${t('o2.duesN', { n: line.dues.length })}</span>${line.dues.map(x => { const m = missions[x.id]; return `<button class="dbrow fam-${FAMILY[missionContact(m)]}" data-act="open" data-id="${esc(m.id)}"><span class="lnbar o"></span><span>${esc(m.title)}</span><span class="mono">${x.due === day ? t('o2.today') : t('o2.tomorrow')}</span></button>`; }).join('')}</div>`;
-  }
   return '';
 };
 
 export const dayLine = (line, missions, day, sel = null) => {
   const evs = [...line.passedEvents, ...line.events].sort((a, b) => a.start - b.start || b.end - a.end);
-  const dues = line.dues.length ? t(line.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: line.dues.length }) : '';
   const isSel = (k, id) => sel && sel.k === k && String(sel.id) === String(id);
   const fresh = t0 => Date.now() - t0 < 90000;
   const nightEnd = line.night?.wake != null && line.night.wake > LINE_FROM ? pos(line.night.wake) : 0;
@@ -253,7 +249,6 @@ export const dayLine = (line, missions, day, sel = null) => {
     </div>
     ${hoursRow(sun, sel?.k === 's')}
     ${sel?.k === 's' && sun ? skyBubble(sun, line.rel ? null : line.nowMin) : bubble(line, missions, day, sel)}
-    ${dues ? `<div class="dls"><button class="rbadge rb-due" data-act="lineSel" data-k="d" data-id="0" aria-label="${esc(dues)}" title="${esc(dues)}">${RB_CLOCK}<b>${line.dues.length}</b></button></div>` : ''}
   </section>`;
 };
 
