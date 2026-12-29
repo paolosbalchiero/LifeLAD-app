@@ -38,6 +38,9 @@ test('calendar: known events are left alone, moved ones follow, new ones are cre
   const s = state(), run = e => planWrites(s, { ...ok, events: [e] }, NOW).writes.filter(w => w.coll === 'missions');
   assert.equal(gcalOf(s.missions.ev), 'abc123');
   assert.deepEqual(run({ gcal: 'abc123', when: '2026-12-22T18:00' }), []);
+  assert.deepEqual(run({ gcal: 'abc123', when: '2026-12-22T18:00', mins: 60 }), []);
+  const [long] = run({ gcal: 'abc123', when: '2026-12-22T18:00', mins: 540 });
+  assert.deepEqual([long.data.when, long.data.mins], ['2026-12-22T18:00', 540]);
   const [mv] = run({ gcal: 'abc123', when: '2026-12-23T19:00', mins: 90 });
   assert.deepEqual([mv.id, mv.data.when, mv.data.mins, mv.data.title], ['ev', '2026-12-23T19:00', 90, 'ev']);
   const nw = { gcal: 'new1', title: 'Kart con Peach', when: '2026-12-24T17:00', contact: 'persone', people: 'Peach' };

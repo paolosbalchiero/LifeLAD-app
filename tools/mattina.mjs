@@ -66,9 +66,11 @@ export const planWrites = (state, plan, nowMs, rand = Math.random) => {
     if (e.missionId && !missions[e.missionId]) return errors.push(`${n}: la missione ${e.missionId} non esiste`);
     if (known) {
       if (known.type !== 'evento') return errors.push(`${n}: ${known.id} non è un impegno`);
-      if (known.status === 'done' || known.dropped || (known.when === e.when && gcalOf(known))) return;
+      // Anche la durata segue Google (Pol, 29/12/2026: il Capodanno durava 0 e nel Calendario occupava un'ora).
+      const sameMins = !(Number(e.mins) > 0) || Number(known.mins) === Number(e.mins);
+      if (known.status === 'done' || known.dropped || (known.when === e.when && gcalOf(known) && sameMins)) return;
       if (known.when !== e.when) changes.push({ id: known.id, k: 'moved', from: known.when });
-      return writes.push({ coll: 'missions', id: known.id, data: { ...strip(known), when: e.when, gcal: e.gcal, ...(Number(e.mins) > 0 && known.when !== e.when ? { mins: Number(e.mins) } : {}), ...(known.due && known.due < e.when.slice(0, 10) ? { due: e.when.slice(0, 10) } : {}) } });
+      return writes.push({ coll: 'missions', id: known.id, data: { ...strip(known), when: e.when, gcal: e.gcal, ...(Number(e.mins) > 0 && (known.when !== e.when || !sameMins) ? { mins: Number(e.mins) } : {}), ...(known.due && known.due < e.when.slice(0, 10) ? { due: e.when.slice(0, 10) } : {}) } });
     }
     const twin = Object.values(missions).find(m => m.type === 'evento' && m.when === e.when && !m.dropped);
     if (twin) return errors.push(`${n}: alla stessa ora c'è già ${twin.id}; se è lo stesso metti missionId`);
