@@ -94,10 +94,11 @@ export const tilesStrip = (d, { bump = new Set(), loading = false, edit = false,
     cook: () => { const m = d.meals || { list: [], slots: [false, false, false], kcal: null }; return [`${POT}${mealDots(m.slots)}${m.kcal != null ? `<b>${m.kcal}</b>` : ''}`, t('tl.meals', { n: m.slots.filter(Boolean).length })]; }
   };
   const famOf = k => blank[k]?.(d) ? 'none' : fam[k];
-  // Una pila: le pagine scorrono di lato come le storyline; in modifica, il − toglie quelle dei LAD.
+  // Una pila: carte una sopra l'altra; col dito di lato quella davanti va in fondo (Pol, 29/12, "carta che va in fondo").
+  // In modifica il − toglie quelle dei LAD.
   const stack = (k, list) => {
     const pages = [k, ...list], at = Math.max(0, pages.indexOf(front[k])), next = pages[(at + 1) % pages.length];
-    const page = pk => `<span class="tpg ${famOf(pk) === 'none' ? 'tnone' : `fam-${famOf(pk)}`}" data-pk="${pk}">${F[pk]()[0]}${edit && pk !== k ? `<em class="toff" data-act="tileOff" data-k="${pk}" role="button" aria-label="${esc(t('tl.off'))}">−</em>` : ''}</span>`;
+    const page = pk => `<span class="tpg ${famOf(pk) === 'none' ? 'tnone' : `fam-${famOf(pk)}`}${pk === pages[at] ? ' front' : ''}" data-pk="${pk}">${F[pk]()[0]}${edit && pk !== k ? `<em class="toff" data-act="tileOff" data-k="${pk}" role="button" aria-label="${esc(t('tl.off'))}">−</em>` : ''}</span>`;
     return { html: `<span class="tstk" data-slot="${k}">${pages.map(page).join('')}</span>`, peek: PEEK[famOf(next)] || PEEK.none };
   };
   const tile = k => {
