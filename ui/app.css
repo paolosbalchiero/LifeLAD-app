@@ -1637,9 +1637,7 @@ html { scroll-padding-top: 16px; }
 @keyframes moRing { to { stroke-dashoffset: 100; } }
 @media (prefers-reduced-motion: reduce) { .mok, .mok .mov { animation: none; } .molk, .mocm, .toast .mogo, .motx { transition: none; } }
 
-/* ---------- Riquadro di Domani e righe del resoconto ---------- */
-.brief { position: relative; border-radius: 26px; background: var(--neutral); padding: 16px 12px 14px; display: flex; flex-direction: column; gap: 12px; }
-.brx { position: absolute; right: 2px; top: 2px; z-index: 1; min-width: var(--min-touch-target); min-height: var(--min-touch-target); }
+/* ---------- Righe dei fogli Stamattina e Stasera ---------- */
 .brls { display: flex; flex-direction: column; padding: 0 4px; }
 .brl { display: flex; align-items: center; gap: 12px; padding: 8px 0; min-height: var(--min-touch-target); text-align: left; color: inherit; text-decoration: none; border-top: 1px solid var(--line); }
 .brl:first-child { border-top: 0; }
@@ -1851,7 +1849,7 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 .dbub { box-shadow: var(--relief), var(--lift); }
 .dbub::before { box-shadow: var(--tip); }
 .dskc::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--relief); pointer-events: none; }
-:where(.bigcard, .now, .tile, .tile3, .lcard, .ncard, .ask, .hc, .brief, .brc, .ng, .lvc, .spnow, .ptile, .pgr, .pgp, .tro, .trbig, .trt, .mseason, .dte, .dday2, .moreday, .mv, .pex, .rbadge, .chip, .pill, .pill2, .play, .lens, .more, .agtoday, .agplus, .settle .strow, .pquick button, .epick button, .offb button, .agmenu button, .seg button.on, .pseg button.on, .tabs button.on) { box-shadow: var(--relief); }
+:where(.bigcard, .now, .tile, .tile3, .lcard, .ncard, .ask, .hc, .ng, .lvc, .spnow, .ptile, .pgr, .pgp, .tro, .trbig, .trt, .mseason, .dte, .dday2, .moreday, .mv, .pex, .rbadge, .chip, .pill, .pill2, .play, .lens, .more, .agtoday, .agplus, .settle .strow, .pquick button, .epick button, .offb button, .agmenu button, .seg button.on, .pseg button.on, .tabs button.on) { box-shadow: var(--relief); }
 /* Tutti i pulsanti (Pol, 28/12): chiari come le tessere; quelli pieni e scuri con meno luce sopra e più ombra; quelli col solo
    bordo con un velo del loro colore, così si vedono sporgere anche loro. Fuori: righe, caselle da spuntare, celle del mese. */
 :root { --relief-ink: inset 0 1px 0 rgb(255 255 255 / .3), inset 0 -1px 0 rgb(0 0 0 / .24), 0 1px 3px rgb(0 0 0 / .2); }
@@ -1990,21 +1988,6 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 .ings .mono { font-size: 12px; font-weight: 500; font-style: normal; }
 .ings > .isoon { background: var(--yellow); color: #141518; }
 
-/* La scelta della sera */
-.eve h3 { padding: 0 4px; }
-.evl { display: flex; flex-direction: column; gap: 8px; }
-.evr { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 60px; border-radius: 20px; text-align: left; background: var(--c); color: var(--o); box-shadow: var(--relief); transition: opacity .2s; }
-.evh { position: relative; width: 40px; height: 40px; flex: none; display: grid; place-items: center; }
-.evh > svg:first-child { position: absolute; inset: 0; width: 100%; height: 100%; fill: color-mix(in srgb, var(--background) 62%, transparent); }
-.evh > svg + svg { position: relative; width: 18px; height: 18px; }
-.evon .evh > svg:first-child { fill: var(--o); }
-.evon .evh > svg + svg { color: var(--c); }
-.evoff { opacity: .5; }
-.evt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.evt > b { font-size: 15px; line-height: 1.25; }
-.evr .rbadge { background: color-mix(in srgb, var(--background) 62%, transparent); color: var(--o); box-shadow: none; }
-.evm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
-
 /* Il resoconto del mattino */
 .rpb { border-radius: 22px; background: var(--neutral); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .rpb h3 { font-size: 15px; font-weight: 800; }
@@ -2020,3 +2003,8 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 .rpn { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.35; }
 .rpgo { min-height: var(--button-height); border-radius: var(--radius-pill); background: var(--ink); color: var(--background); font-size: 16px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .rpgo svg { width: 20px; height: 20px; }
+.rpx { flex: 1; min-width: 0; min-height: var(--min-touch-target); text-align: left; color: inherit; }
+.rpx b { display: block; font-size: 15px; line-height: 1.25; }
+.rpmore { justify-content: center; font-size: 14px; font-weight: 700; color: var(--secondary-ink); }
+.rpadd { min-height: 48px; border-radius: var(--radius-pill); background: var(--background); box-shadow: var(--relief); font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.rpadd svg { width: 18px; height: 18px; }

@@ -3,14 +3,15 @@
 // {day, savedAt, calendar: {n, changes: [{id, k: new|moved, from?}]}, mail: {n, list: [{t, who, at, missionId, u}]}, dishes, notes: []};
 // `n: null` = controllo non riuscito. `seen` = quando Pol ha toccato Visto.
 import { gameDay } from './dates.js';
+import { isEvening } from './evening.js';
 
 const strip = ({ id, ...data }) => data;
 const count = n => n === null || Number.isFinite(n) ? n : null;
 
-// Fino a fine giornata, finché non è visto. I brief scritti prima del 29/12 non hanno i controlli: non si mostrano.
+// Finché non è visto, fino alle 21:30: poi tocca al foglio della sera. I brief scritti prima del 29/12 non hanno i controlli: non si mostrano.
 export const briefView = ({ missions, game }, nowMs) => {
   const b = game?.brief;
-  if (!b?.calendar || !b.mail || b.day !== gameDay(nowMs) || b.seen) return null;
+  if (!b?.calendar || !b.mail || b.day !== gameDay(nowMs) || b.seen || isEvening(nowMs)) return null;
   return {
     day: b.day, savedAt: b.savedAt,
     calendar: { n: count(b.calendar.n), changes: (b.calendar.changes || []).filter(c => missions[c.id] && !missions[c.id].dropped) },

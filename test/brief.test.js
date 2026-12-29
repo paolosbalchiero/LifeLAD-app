@@ -14,9 +14,10 @@ test('what was checked and found, only what still exists, only safe links', () =
   assert.deepEqual(b.mail.list.map(x => [x.id, x.u]), [['ev', 'https://mail.google.com/x'], [null, null]]);
   assert.equal(briefView(state({ mail: { n: null, list: [] } }), at('08:20')).mail.n, null, 'non riuscito');
 });
-test('all day until seen, never the day after, never the old format', () => {
+test('until the evening or until seen, never the day after, never the old format', () => {
   const s = state();
-  assert.ok(briefView(s, at('23:30')));
+  assert.ok(briefView(s, at('21:29')));
+  assert.equal(briefView(s, at('21:30')), null, 'poi tocca alla sera');
   assert.equal(briefView(s, at('08:00', '2027-01-13')), null);
   assert.equal(briefView(state({ calendar: undefined }), at('09:00')), null);
   assert.equal(briefView({ missions: {}, game: {} }, at('09:00')), null);

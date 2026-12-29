@@ -1,41 +1,34 @@
-// La scelta della sera (Pol, 24/12/2026): quando compare, cosa propone, e la principale davanti il giorno dopo. Dati inventati.
+// Il foglio della sera (Pol, 29/12/2026): dalle 21:30 alle 5, cosa hai fatto e cosa c'è domani, finché non è visto. Dati inventati.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eveningView, chooseMain, applyW, undoWrites, buildToday, widgetData } from '../core/index.js';
+import { eveningView, seeEvening, moveMission, unplanMission, buildToday, applyW } from '../core/index.js';
 
-const at = (hm, d = '2027-01-12') => Date.parse(`${d}T${hm}:00+01:00`), T = '2027-01-13';
+const at = (hm, d = '2027-01-12') => Date.parse(`${d}T${hm}:00+01:00`), D = '2027-01-12', T = '2027-01-13';
 const M = (id, x = {}) => ({ id, title: id, contact: 'studio', type: 'secondaria', mins: 30, energy: 2, status: 'open', steps: [], ...x });
-const st = (list, game = {}) => ({ log: {}, days: {}, places: {}, weeks: {}, seasons: {}, game, missions: Object.fromEntries(list.map(m => [m.id, m])) });
-const base = () => st([M('a', { story: 'Castello', type: 'storia' }), M('b', { story: 'Castello', type: 'storia' }), M('c', { due: T }), M('late', { due: '2027-01-12' }), M('d', { type: 'free' }),
-  M('gone', { dropped: true, status: 'done' }), M('peach', { need: { with: ['Peach'] } }), M('rep', { repeat: 'daily' }), M('ev', { type: 'evento', when: `${T}T15:00` }), M('night', { type: 'evento', when: '2027-01-14T01:00' })]);
-const ids = v => v.list.map(x => x.id);
+const state = () => ({ days: {}, places: {}, weeks: {}, seasons: {}, game: {},
+  log: { [D]: { entries: [{ id: '1', t: at('11:00'), kind: 'time', mins: 90, xp: 30, contact: 'studio', missionId: 'a' }, { id: '2', t: at('11:00'), kind: 'mission', xp: 20, contact: 'studio', missionId: 'a' }, { id: '3', t: at('16:00'), kind: 'mission', xp: 40, contact: 'persone', missionId: 'kart' }] } },
+  missions: Object.fromEntries([M('a', { status: 'done', doneAt: at('11:00') }), M('kart', { type: 'evento', when: `${D}T15:00`, status: 'done', doneAt: at('16:00') }), M('ev', { type: 'evento', when: `${T}T15:00` }), M('due', { due: T }), M('p', { plan: T }), M('q', { due: '2027-02-01' })].map(m => [m.id, m])) });
 
-test('from 22 to 5, one per storyline, most urgent first, with the appointments of tomorrow', () => {
-  const s = base();
-  assert.equal(eveningView(s, at('21:59')), null);
+test('from 21:30 to 5: what was done today, appointments, deadlines and missions of tomorrow', () => {
+  const s = state(), v = eveningView(s, at('21:30'));
+  assert.equal(eveningView(s, at('21:29')), null);
   assert.equal(eveningView(s, at('05:00', T)), null);
-  const v = eveningView(s, at('22:00'));
-  assert.deepEqual([v.day, ids(v)], [T, ['c', 'late', 'a']]);
-  assert.deepEqual(v.events, [{ id: 'ev', start: 900 }, { id: 'night', start: 1500 }]);
-  assert.equal(eveningView(s, at('02:30', T)).day, T, 'dopo mezzanotte domani è sempre lo stesso');
-  assert.equal(eveningView(s, at('22:30'), '2027-01-12'), null);
-  assert.equal(eveningView(st([]), at('23:00')), null);
+  assert.deepEqual([v.done.map(x => [x.id, x.xp]).sort(), v.xp, v.mins], [[['a', 20], ['kart', 40]], 90, 90]);
+  assert.deepEqual([v.tomorrow, v.events, v.dues, v.planned], [T, [{ id: 'ev', time: '15:00' }], ['due'], ['p']]);
+  assert.equal(eveningView(s, at('02:00', T)).tomorrow, T, 'dopo mezzanotte domani è lo stesso');
+  assert.deepEqual(eveningView({ ...state(), log: {}, missions: {} }, at('22:00')).done, []);
 });
-test('tap chooses, tap again clears, Undo restores', () => {
-  const s = base(), t = at('23:00'), r = chooseMain(s, 'a', t), s1 = applyW(s, r.writes);
-  assert.equal(eveningView(s1, t).chosen, 'a');
-  assert.equal(eveningView(applyW(s1, chooseMain(s1, 'a', t).writes), t).chosen, null);
-  assert.equal(applyW(s1, undoWrites(s1, r.undo)).game.plan, undefined);
-  const s2 = applyW(s, chooseMain(s, 'd', t).writes);
-  assert.deepEqual(ids(eveningView(s2, t)), ['d', 'c', 'late'], 'la scelta resta in vista');
+test('Pol puts a mission in tomorrow and takes it out; the day after it is in Oggi', () => {
+  const s = state(), now = at('22:00');
+  const s1 = applyW(s, moveMission(s, 'q', { day: T }).writes);
+  assert.deepEqual(eveningView(s1, now).planned, ['p', 'q']);
+  assert.deepEqual(eveningView(applyW(s1, unplanMission(s1, 'q').writes), now).planned, ['p']);
+  const next = buildToday({ ...s1, nowMs: at('10:00', T) });
+  assert.ok([next.now.id, ...next.then.map(x => x.id)].includes('q'));
 });
-test('the day after it comes before the queue, but after what is due', () => {
-  const s = st([M('a'), M('q')], { plan: { day: T, missionId: 'a' }, queue: { day: T, ids: ['q'] } }), now = t => buildToday({ ...s, nowMs: t }).now;
-  assert.deepEqual([now(at('11:00', T)).id, now(at('11:00', T)).source], ['a', 'main']);
-  assert.equal(widgetData(s, at('11:00', T)).now.id, 'a');
-  assert.equal(now(at('11:00', '2027-01-14')).id === 'a' && now(at('11:00', '2027-01-14')).source === 'main', false);
-  s.missions.x = M('x', { due: T });
-  assert.notEqual(now(at('11:00', T)).source, 'main');
-  s.missions.a = { ...s.missions.a, status: 'done' }; delete s.missions.x;
-  assert.equal(now(at('11:00', T)).id, 'q');
+test('seen: gone for tonight, back tomorrow', () => {
+  const s = state(), s1 = applyW(s, seeEvening(s, at('22:00')).writes);
+  assert.equal(eveningView(s1, at('23:00')), null);
+  assert.equal(eveningView(s1, at('03:00', T)), null);
+  assert.ok(eveningView(s1, at('22:00', T)));
 });

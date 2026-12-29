@@ -1,6 +1,6 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
 import { haptic, syncReminders, syncSoon, syncWidget, takeTicks, readHealth, inShell } from './native.js';
-import { nextStep, sleepHours, cookView, chooseDish, eveningView, chooseMain } from '../core/index.js';
+import { nextStep, sleepHours, cookView, chooseDish, eveningView, seeEvening } from '../core/index.js';
 import { cookCard } from './cook.js';
 import { orderStory, storyPage, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine, sunElevation, tileOrder, tileSizes, packTiles, dropTile, saveTiles } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
@@ -25,7 +25,7 @@ import { trophyView, monthView, dayLog, nightsView, parseHealth, mergeHealth, ch
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
-import { eveningCard, briefSheet, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
+import { eveningSheet, briefSheet, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
 import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
@@ -72,13 +72,13 @@ let lastUndo = null;
 // Giorno guardato in Oggi scorrendo la barra; null = oggi.
 let viewDay = null;
 // Brief del mattino: quale elenco è aperto; tolto e prima volta visto restano su questo dispositivo.
-let briefLater = false; // il resoconto del mattino tirato giù senza Visto: torna alla prossima apertura
+// Stamattina e Stasera: fogli che si aprono da soli in Oggi. Tirati giù senza Visto (`dayLater`) tornano alla prossima apertura.
+let dayLater = '', eveAll = false;
+const daySheet = nowMs => briefView(snapshot(), nowMs) ? 'brief' : eveningView(snapshot(), nowMs) ? 'evening' : '';
 // "Non adesso" sugli impegni finiti: solo su questo dispositivo e solo per oggi, l'impegno resta fuori posto (regole §10).
 const ASKED_KEY = 'lifelad.askedEv';
 const askedNo = day => { let x = null; try { x = JSON.parse(localStorage.getItem(ASKED_KEY)); } catch {} return x?.day === day ? x.no || [] : []; };
 const askedAdd = (day, id) => localStorage.setItem(ASKED_KEY, JSON.stringify({ day, no: [...new Set([...askedNo(day), id])] }));
-// La scelta della sera tolta per stasera, su questo dispositivo.
-const EVE_KEY = 'lifelad.eve';
 // "Non qui" sul pasto: vale per oggi, su questo dispositivo.
 const COOK_KEY = 'lifelad.cook';
 const cookNo = day => { let x = null; try { x = JSON.parse(localStorage.getItem(COOK_KEY)); } catch {} return x?.day === day ? x.no || [] : []; };
@@ -173,7 +173,7 @@ const scheduleSync = () => {
   clearInterval(syncTimer);
   syncTimer = setInterval(() => { if (document.visibilityState === 'visible') store?.sync(); }, SYNC_MS);
 };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { briefLater = false; Promise.resolve(store?.sync()).then(healthBack).then(widgetTicks); refreshMeteo(); } else if (current) { syncReminders(snapshot()); syncWidget(widgetState()); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { dayLater = ''; Promise.resolve(store?.sync()).then(healthBack).then(widgetTicks); refreshMeteo(); } else if (current) { syncReminders(snapshot()); syncWidget(widgetState()); } });
 
 // Guscio nativo, tappa 3: i dati del widget (gli stessi della schermata Oggi) e le spunte fatte dal widget.
 const widgetState = () => ({ ...snapshot(), days: store.all('days') });
@@ -473,8 +473,7 @@ const paint = () => {
     const mine = days[today.day] || {};
     const feel = mine.energy == null || (mine.mood == null && feelOpen === today.day) ? feelRow(today.day, mine) : '';
     const nightTop = feel + (mine.watch || (nightMissing(mine) && new Date(now).getHours() >= 8) ? nightRow(today.day, mine) : '');
-    const eve = eveningView(snapshot(), now, localStorage.getItem(EVE_KEY));
-    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${eve ? eveningCard(eve, missions, store.all('game').names?.stories ?? {}) : ''}${nightTop}${waitStrips(waits, missions, now)}${cookHtml(snapshot(), now)}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}</div>
+    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${nightTop}${waitStrips(waits, missions, now)}${cookHtml(snapshot(), now)}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}</div>
     <div class="colday">${today.picks.length ? thenSection(today.must, missions, { title: t('mustDo'), day: today.day }) + thenSection(today.picks.filter(id => id !== today.now?.id).map(id => ({ id, why: id === today.star ? { kind: 'follow', story: missions[id].story } : null })), missions, { title: t('picked'), n: today.picks.length, hours: true }) : thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
@@ -487,8 +486,8 @@ const paint = () => {
   paintSheet();
   paintAsk();
   paintIdk();
-  // Il resoconto del mattino si apre da solo, una volta per apertura dell'app finché non è visto.
-  if (tab === 'today' && !lineDay && !briefLater && !deepId && document.visibilityState === 'visible' && !appBusy() && briefView(snapshot(), Date.now())) { offOpen = 'brief'; history.pushState({ off: 1 }, ''); }
+  const own = tab === 'today' && !lineDay && !deepId && document.visibilityState === 'visible' && !appBusy() ? daySheet(Date.now()) : '';
+  if (own && own !== dayLater) { offOpen = own; eveAll = false; history.pushState({ off: 1 }, ''); }
   paintOff(today);
   paintEntry();
   paintDetail();
@@ -653,6 +652,7 @@ const agAddCands = q => {
   const mainAim = Object.fromEntries(Object.values(missions).filter(m => m.main && m.story).map(m => [m.story, m.aim || '']));
   return Object.values(missions)
     .filter(m => !isDone(m, day) && !m.dropped && !m.sos && m.type !== 'evento' && !m.tappa && !isBlocked(m, missions, Date.now()))
+    .filter(m => !(agAdd?.eve && m.plan === agAdd.day))
     .filter(m => !low || [m.title, m.short, m.story].some(v => String(v || '').toLowerCase().includes(low)))
     .sort((a, b) => (a.due || mainAim[a.story] || '9999').localeCompare(b.due || mainAim[b.story] || '9999') || String(a.story || '~').localeCompare(String(b.story || '~')) || a.title.localeCompare(b.title))
     .slice(0, 40);
@@ -1205,16 +1205,16 @@ const paintOff = today => {
   if (!offOpen) { if (slot.innerHTML) slot.innerHTML = ''; return; }
   const box = slot.querySelector('.msheet');
   const keep = box?.scrollTop ?? 0;
-  const brief = offOpen === 'brief' ? briefView(snapshot(), Date.now()) : null;
-  // Visto su un altro dispositivo mentre era aperto qui.
-  if (offOpen === 'brief' && !brief) { closeOff(); return; }
-  slot.innerHTML = brief ? briefSheet(brief, store.all('missions'), fmtTime(brief.savedAt)) : offSheet(today.wanted, store.all('missions'));
+  const nowMs = Date.now(), brief = offOpen === 'brief' ? briefView(snapshot(), nowMs) : null, eve = offOpen === 'evening' ? eveningView(snapshot(), nowMs) : null;
+  // Visto su un altro dispositivo mentre era aperto qui, o passata la sua ora.
+  if (typeof offOpen === 'string' && !brief && !eve) { closeOff(); return; }
+  slot.innerHTML = brief ? briefSheet(brief, store.all('missions'), fmtTime(brief.savedAt)) : eve ? eveningSheet(eve, store.all('missions'), eveAll) : offSheet(today.wanted, store.all('missions'));
   if (!box) slot.querySelector('.msheet').style.animation = '';
   else { slot.querySelector('.msheet').style.animation = 'none'; slot.querySelector('.msheet').scrollTop = keep; }
 };
 const closeOff = (fromHistory = false) => {
   if (!offOpen) return;
-  if (offOpen === 'brief') briefLater = true;
+  if (typeof offOpen === 'string') dayLater = offOpen;
   offOpen = false;
   document.getElementById('offSlot').innerHTML = '';
   if (!fromHistory && history.state?.off) { skipPop = true; history.back(); }
@@ -2608,8 +2608,11 @@ root.addEventListener('click', e => {
   else if (act === 'meShut') closeMe();
   else if (act === 'diaryDay') { agOpenOn = el.dataset.day; trails.agenda = []; goTab('agenda'); }
   else if (act === 'ckSkip') doSkipNight();
-  else if (act === 'evePick') { const r = runAction(s => chooseMain(s, el.dataset.id, Date.now())); if (r) { haptic(r.summary.chosen ? 'done' : 'soft'); paint(); } }
-  else if (act === 'eveShut') { localStorage.setItem(EVE_KEY, todayIso()); haptic('soft'); paint(); }
+  else if (act === 'eveSeen') { haptic('done'); closeOff(); runAction(s => seeEvening(s, Date.now())); paint(); }
+  else if (act === 'eveAll') { eveAll = true; paint(); }
+  else if (act === 'eveAdd') { agAdd = { day: el.dataset.day, q: '', mode: 'menu', eve: true }; paintAgAdd(); }
+  // Niente avviso: coprirebbe il +, e la X è già l'annulla.
+  else if (act === 'eveOff') { haptic('soft'); runAction(s => unplanMission(s, el.dataset.id)); paint(); }
   else if (act === 'cookPick') doCook(el.dataset.id);
   else if (act === 'cookSkip') { const day = todayIso(); localStorage.setItem(COOK_KEY, JSON.stringify({ day, no: [...cookNo(day), el.dataset.m] })); haptic('soft'); paint(); }
   else if (act === 'trOpen') openMeCard(el.dataset.k);
@@ -2675,6 +2678,8 @@ root.addEventListener('click', e => {
   else if (act === 'agMonthGo') { agMonthOpen = el.dataset.m; paintAgenda(); }
   else if (act === 'agJump') { agMonthOpen = null; agMode = 'week'; agJumpTo = el.dataset.day; paintAgenda(); }
   else if (act === 'agAddShut') { agAdd = null; paintAgAdd(); }
+  // Dal foglio della sera basta un tocco: domani, senza un momento.
+  else if (act === 'agAddPick' && agAdd?.eve) { const { day } = agAdd; agAdd = null; paintAgAdd(); haptic('done'); runAction(s => moveMission(s, el.dataset.id, { day, at: '' })); paint(); }
   else if (act === 'agAddPick') { const pre = agAdd ? { day: agAdd.day, at: agAdd.at || '' } : null; agAdd = null; paintAgAdd(); moveId = el.dataset.id; movePreset = pre; paintMove(); }
   else if (act === 'moveShut') { moveId = null; paintMove(); }
   else if (act === 'rmEntry') { const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e)); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
@@ -2749,7 +2754,7 @@ root.addEventListener('click', e => {
     localStorage.removeItem(PIN_KEY);
     localStorage.removeItem(MAPSHOW_KEY);
     localStorage.removeItem(COOK_KEY);
-    localStorage.removeItem(EVE_KEY);
+    localStorage.removeItem('lifelad.eve');
     localStorage.removeItem(NAV_KEY);
     localStorage.removeItem(ROADS_KEY);
     freshNav();

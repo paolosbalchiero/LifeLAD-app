@@ -4,7 +4,7 @@ import { FAMILY, missionContact, estimate, closeXp, OLD_TO_LAD, bareTitle } from
 import { t } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { habitIcon } from './habicons.js';
-import { esc, tag, weightMark, HEX, reasonBadge } from './today.js';
+import { esc, tag, weightMark, HEX } from './today.js';
 
 const mins = ms => Math.max(1, Math.ceil(ms / 60000));
 
@@ -75,6 +75,7 @@ const MAIL_ICO = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d
 const brHm = min => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 // Il resoconto del mattino (Pol, 29/12): un foglio che si apre da solo, un riquadro per ogni controllo; Visto e sparisce.
 const BANG = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v8.5M12 18v.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+const HEXI = `<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}" fill="currentColor"/></svg>`;
 const POT = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3Z M2.8 10h18.4 M9 6.5V4.5 M15 6.5V4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const brWhen = w => `${dmy(w.slice(0, 10))} ${w.slice(11, 16)}`;
 export const briefSheet = (b, missions, clock) => {
@@ -96,19 +97,23 @@ export const briefSheet = (b, missions, clock) => {
   </div></div>`;
 };
 
-// La scelta della sera (Pol, 24/12): gli impegni di domani e tre missioni; ne tocchi una e domani è la principale.
-const eveWhy = (x, missions, v, short) => {
-  const m = missions[x.id], k = x.why?.kind;
-  if (k === 'today' || k === 'plan') return reasonBadge({ kind: 'tomorrow' }, missions);
-  if (k === 'before' || k === 'off') return reasonBadge(x.why, missions);
-  if (m.due && !m.repeat) return reasonBadge(null, missions, m, v.today);
-  return m.story ? reasonBadge({ kind: 'follow', story: short[m.story] || m.story }, missions) : '';
-};
-export const eveningCard = (v, missions, short = {}) => {
+// Il foglio della sera (Pol, 29/12), gemello di Stamattina: fatte oggi, domani e il + per metterci una missione.
+const EVE_ROWS = 3;
+export const eveningSheet = (v, missions, all = false) => {
   const fam = m => `fam-${FAMILY[missionContact(m)] ?? 'making'}`, name = m => esc(m.short || bareTitle(m.title));
-  return `<section class="brief eve" aria-label="${esc(t('eve.title'))}"><button class="ckx brx" data-act="eveShut" aria-label="${t('close')}">${glyph.close}</button>
-    <h3>${t('eve.title')}</h3>
-    ${v.events.length ? `<div class="brls">${v.events.map(e => { const m = missions[e.id]; return `<button class="brl ${fam(m)}" data-act="open" data-id="${esc(m.id)}"><span class="brb"></span>${icon('evento', 'ic')}<b>${name(m)}</b><span class="mono">${brHm(e.start)}</span></button>`; }).join('')}</div>` : ''}
-    ${v.list.length ? `<div class="evl" role="group" aria-label="${esc(t('eve.pick'))}">${v.list.map(x => { const m = missions[x.id], on = v.chosen === x.id; return `<button class="evr ${fam(m)}${on ? ' evon' : v.chosen ? ' evoff' : ''}" data-act="evePick" data-id="${esc(m.id)}" aria-pressed="${on}"><span class="evh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg>${on ? glyph.check : icon(missionContact(m), 'ic')}</span><span class="evt"><b>${name(m)}</b><span class="evm"><span class="mono">${estimate(m)} min</span>${eveWhy(x, missions, v, short)}</span></span></button>`; }).join('')}</div>` : ''}
-  </section>`;
+  const row = (id, side) => { const m = missions[id]; return `<button class="brl ${fam(m)}" data-act="open" data-id="${esc(id)}"><span class="brb"></span><b>${name(m)}</b><span class="mono">${side}</span></button>`; };
+  const h = Math.floor(v.mins / 60), time = v.mins ? ` · ${h ? `${h} h ` : ''}${v.mins % 60 || !h ? `${v.mins % 60} min` : ''}`.trimEnd() : '';
+  const rest = v.done.length - EVE_ROWS, more = !all && rest > 1, n = v.events.length;
+  const next = [...v.events.map(e => row(e.id, e.time)), ...v.dues.map(id => row(id, t('rp.due'))),
+    ...v.planned.map(id => { const m = missions[id]; return `<div class="brl ${fam(m)}"><span class="brb"></span><button class="rpx" data-act="open" data-id="${esc(id)}"><b>${name(m)}</b></button><button class="ckx" data-act="eveOff" data-id="${esc(id)}" aria-label="${esc(t('ag.planClear'))}">${glyph.close}</button></div>`; })];
+  return `<div class="veil msheet-veil off-veil" data-act="offShut"><div class="msheet idk off rp" role="dialog" aria-modal="true" aria-label="${esc(t('rp.evening'))}" data-act="noop">
+    <div class="shgrab"><span class="grab" aria-hidden="true"></span></div>
+    <div class="phead"><h2>${t('rp.evening')}</h2></div>
+    ${v.done.length ? `<section class="rpb"><div class="rph">${HEXI}<span class="rpt"><b>${t(v.done.length === 1 ? 'dv.doneOne' : 'dv.doneN', { n: v.done.length })}</b><span class="mono">${v.xp} XP${time}</span></span></div>
+      <div class="brls">${(more ? v.done.slice(0, EVE_ROWS) : v.done).map(x => row(x.id, `+${x.xp}`)).join('')}${more ? `<button class="brl rpmore" data-act="eveAll">${t('rp.more', { n: rest })}</button>` : ''}</div></section>` : ''}
+    <section class="rpb"><div class="rph">${icon('evento', 'ic')}<span class="rpt"><b>${t('ag.tomorrow')}</b><span class="mono">${n ? t(n === 1 ? 'dv.evOne' : 'dv.evN', { n }) : t('rp.free')}</span></span></div>
+      ${next.length ? `<div class="brls">${next.join('')}</div>` : ''}
+      <button class="rpadd" data-act="eveAdd" data-day="${v.tomorrow}">${glyph.plus}<span>${t('rp.add')}</span></button></section>
+    <button class="rpgo" data-act="eveSeen">${glyph.check}<span>${t('rp.seen')}</span></button>
+  </div></div>`;
 };
