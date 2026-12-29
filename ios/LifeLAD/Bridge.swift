@@ -32,7 +32,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         case "widget": widget(body["data"])
         case "health": Task { await sendHealth() }
         case "ticks": Task { await sendTicks() }
-        case "calendar": Task { await PhoneCalendar.sync(from: body["from"] as? Double ?? 0, to: body["to"] as? Double ?? 0, list: body["list"] as? [[String: Any]] ?? []) }
+        case "calendar": Task { await PhoneCalendar.sync(from: body["from"] as? Double ?? 0, to: body["to"] as? Double ?? 0, cals: body["cals"] as? [[String: Any]] ?? [], list: body["list"] as? [[String: Any]] ?? []) }
         case "ticksDone": WidgetTicks.remove(body["ids"] as? [String] ?? []); WidgetCenter.shared.reloadAllTimelines()
         default: break
         }
@@ -116,14 +116,6 @@ final class Bridge: NSObject, WKScriptMessageHandler {
 
     /// Per le prove: la pagina chiede cosa c'è in attesa e riceve l'elenco in `window.lad.reply`.
     private func answer(_ what: String) async {
-        if what == "calendar" {
-            // Gli eventi del calendario "LifeLAD" da una settimana fa a due mesi avanti.
-            let now = Date().timeIntervalSince1970
-            let out = PhoneCalendar.listed(from: now - 8 * 86400, to: now + 62 * 86400)
-            guard let data = try? JSONSerialization.data(withJSONObject: out), let json = String(data: data, encoding: .utf8) else { return }
-            _ = try? await web?.evaluateJavaScript("window.lad && window.lad.reply(\(json))")
-            return
-        }
         guard what == "pending" else { return }
         let reqs = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(Self.prefix) }
         let out = reqs.map { r -> [String: Any] in

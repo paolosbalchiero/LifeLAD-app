@@ -1,10 +1,11 @@
 // Impegni di LifeLAD nel Calendario del telefono (docs/guscio.md, tappa 7; Pol, 29/12/2026).
-// Va in una sola direzione: il programma si scrive nel Calendario, non il contrario. Ci vanno solo gli impegni che
-// non sono già su Google (gli inviti arrivano lì e li porta l'attività del mattino): quelli segnati nell'app col +
-// o da Claude. Il guscio li tiene in un calendario suo, "LifeLAD", e lo rifà uguale a questo elenco.
+// Va in una sola direzione: LifeLAD è il nucleo e il Calendario ne è una vista. Ci vanno tutti gli impegni, anche
+// quelli arrivati da Google, in un calendario per contatto coi colori dell'app (le famiglie di docs/design.md).
+// Il guscio li rifà uguali a questo elenco; gli avvisi li dà solo LifeLAD.
 import { bareTitle } from './text.js';
 import { romeMs } from './phrase.js';
 import { gameDay, addDays } from './dates.js';
+import { FAMILY, LAD_CONTACTS, missionContact } from './rules.js';
 
 const WHEN = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)/;
 
@@ -34,19 +35,24 @@ const placeText = (m, places = {}) => {
   return t ? { place: t } : {};
 };
 
-/// L'elenco per il guscio: { from, to, list }, ore in secondi. Ogni voce ha l'id della missione, che il guscio
+// I colori dei calendari: il segno di ogni famiglia (ui/tokens.css, --<famiglia>-mark).
+export const FAMILY_MARK = { musica: '#FF5B14', making: '#0FA3C2', doveri: '#5B5FE0', cura: '#17B35A', persone: '#E0358F' };
+const NAMES = { studio: 'Studio', live: 'Live', lavoro: 'Lavoro', soldi: 'Soldi', salute: 'Salute', casa: 'Casa', making: 'Making', persone: 'Persone' };
+export const CALENDARS = LAD_CONTACTS.map(c => ({ id: c, title: `LifeLAD · ${NAMES[c]}`, color: FAMILY_MARK[FAMILY[c]] }));
+
+/// L'elenco per il guscio: { from, to, cals, list }, ore in secondi; `cal` è il contatto, cioè il calendario. Ogni voce ha l'id della missione, che il guscio
 /// scrive nel link dell'evento (lifelad://open#m=<id>) per ritrovarlo e per aprire la scheda toccandolo.
 export const calendarEvents = ({ missions = {}, places = {} }, nowMs, { back = CAL_BACK, ahead = CAL_AHEAD } = {}) => {
   const day = gameDay(nowMs), first = addDays(day, -back), last = addDays(day, ahead);
   const list = [];
   for (const m of Object.values(missions)) {
-    if (m.type !== 'evento' || m.dropped || gcalOf(m)) continue;
+    if (m.type !== 'evento' || m.dropped) continue;
     const w = WHEN.exec(m.when || '');
     if (!w || w[1] < first || w[1] > last) continue;
     const start = romeMs(w[1], Number(w[2]) * 60 + Number(w[3]));
     const mins = Number(m.mins) > 0 ? Number(m.mins) : 60;
-    list.push({ id: m.id, title: bareTitle(m.title), start: Math.round(start / 1000), end: Math.round((start + mins * 60000) / 1000), ...placeText(m, places) });
+    list.push({ id: m.id, cal: missionContact(m) || 'persone', title: bareTitle(m.title), start: Math.round(start / 1000), end: Math.round((start + mins * 60000) / 1000), ...placeText(m, places) });
   }
   list.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
-  return { from: Math.round(romeMs(first, 0) / 1000), to: Math.round(romeMs(addDays(last, 1), 0) / 1000), list };
+  return { from: Math.round(romeMs(first, 0) / 1000), to: Math.round(romeMs(addDays(last, 1), 0) / 1000), cals: CALENDARS, list };
 };
