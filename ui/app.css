@@ -2018,3 +2018,18 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 .ings > span { min-height: 30px; padding: 4px 10px; border-radius: 15px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; background: color-mix(in srgb, var(--background) 62%, transparent); color: var(--o); }
 .ings .mono { font-size: 12px; font-weight: 500; font-style: normal; }
 .ings > .isoon { background: var(--yellow); color: #141518; }
+
+/* La scelta della sera */
+.eve h3 { padding: 0 4px; }
+.evl { display: flex; flex-direction: column; gap: 8px; }
+.evr { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 60px; border-radius: 20px; text-align: left; background: var(--c); color: var(--o); box-shadow: var(--relief); transition: opacity .2s; }
+.evh { position: relative; width: 40px; height: 40px; flex: none; display: grid; place-items: center; }
+.evh > svg:first-child { position: absolute; inset: 0; width: 100%; height: 100%; fill: color-mix(in srgb, var(--background) 62%, transparent); }
+.evh > svg + svg { position: relative; width: 18px; height: 18px; }
+.evon .evh > svg:first-child { fill: var(--o); }
+.evon .evh > svg + svg { color: var(--c); }
+.evoff { opacity: .5; }
+.evt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.evt > b { font-size: 15px; line-height: 1.25; }
+.evr .rbadge { background: color-mix(in srgb, var(--background) 62%, transparent); color: var(--o); box-shadow: none; }
+.evm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }

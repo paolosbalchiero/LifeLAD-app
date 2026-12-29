@@ -1,6 +1,6 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
 import { haptic, syncReminders, syncSoon, syncWidget, takeTicks, readHealth, inShell } from './native.js';
-import { nextStep, sleepHours, cookView, chooseDish } from '../core/index.js';
+import { nextStep, sleepHours, cookView, chooseDish, eveningView, chooseMain } from '../core/index.js';
 import { cookCard } from './cook.js';
 import { orderStory, storyPage, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine, sunElevation, tileOrder, tileSizes, packTiles, dropTile, saveTiles } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
@@ -25,7 +25,7 @@ import { trophyView, monthView, dayLog, nightsView, parseHealth, mergeHealth, ch
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
-import { briefCard, askBox, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
+import { eveningCard, briefCard, askBox, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
 import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
@@ -78,6 +78,8 @@ const BRIEF_KEY = 'lifelad.brief';
 const ASKED_KEY = 'lifelad.askedEv';
 const askedNo = day => { let x = null; try { x = JSON.parse(localStorage.getItem(ASKED_KEY)); } catch {} return x?.day === day ? x.no || [] : []; };
 const askedAdd = (day, id) => localStorage.setItem(ASKED_KEY, JSON.stringify({ day, no: [...new Set([...askedNo(day), id])] }));
+// La scelta della sera tolta per stasera, su questo dispositivo.
+const EVE_KEY = 'lifelad.eve';
 // "Non qui" sul pasto: vale per oggi, su questo dispositivo.
 const COOK_KEY = 'lifelad.cook';
 const cookNo = day => { let x = null; try { x = JSON.parse(localStorage.getItem(COOK_KEY)); } catch {} return x?.day === day ? x.no || [] : []; };
@@ -479,8 +481,10 @@ const paint = () => {
     const feel = mine.energy == null || (mine.mood == null && feelOpen === today.day) ? feelRow(today.day, mine) : '';
     const nightTop = feel + (mine.watch || (nightMissing(mine) && new Date(now).getHours() >= 8) ? nightRow(today.day, mine) : '');
     const brief = briefNow({ ...snapshot(), days }, today.day, now);
-    const ask = storyAsk(snapshot(), now);
-    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${nightTop}${waitStrips(waits, missions, now)}${brief ? briefCard(brief, missions, briefOpen, ask ? askBox(ask, missions, askStory) : '') : ask ? askBox(ask, missions, askStory ?? '', true, store.all('game').names?.stories ?? {}) : ''}${cookHtml(snapshot(), now)}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}</div>
+    const eve = eveningView(snapshot(), now, localStorage.getItem(EVE_KEY));
+    // La sera si sceglie domani: la missione di oggi non si chiede più.
+    const ask = eve ? null : storyAsk(snapshot(), now);
+    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${eve ? eveningCard(eve, missions, store.all('game').names?.stories ?? {}) : ''}${nightTop}${waitStrips(waits, missions, now)}${brief ? briefCard(brief, missions, briefOpen, ask ? askBox(ask, missions, askStory) : '') : ask ? askBox(ask, missions, askStory ?? '', true, store.all('game').names?.stories ?? {}) : ''}${cookHtml(snapshot(), now)}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}</div>
     <div class="colday">${today.picks.length ? thenSection(today.must, missions, { title: t('mustDo'), day: today.day }) + thenSection(today.picks.filter(id => id !== today.now?.id).map(id => ({ id, why: id === today.star ? { kind: 'follow', story: missions[id].story } : null })), missions, { title: t('picked'), n: today.picks.length, hours: true }) : thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
@@ -2611,6 +2615,8 @@ root.addEventListener('click', e => {
   else if (act === 'meShut') closeMe();
   else if (act === 'diaryDay') { agOpenOn = el.dataset.day; trails.agenda = []; goTab('agenda'); }
   else if (act === 'ckSkip') doSkipNight();
+  else if (act === 'evePick') { const r = runAction(s => chooseMain(s, el.dataset.id, Date.now())); if (r) { haptic(r.summary.chosen ? 'done' : 'soft'); paint(); } }
+  else if (act === 'eveShut') { localStorage.setItem(EVE_KEY, todayIso()); haptic('soft'); paint(); }
   else if (act === 'cookPick') doCook(el.dataset.id);
   else if (act === 'cookSkip') { const day = todayIso(); localStorage.setItem(COOK_KEY, JSON.stringify({ day, no: [...cookNo(day), el.dataset.m] })); haptic('soft'); paint(); }
   else if (act === 'trOpen') openMeCard(el.dataset.k);
@@ -2750,6 +2756,7 @@ root.addEventListener('click', e => {
     localStorage.removeItem(PIN_KEY);
     localStorage.removeItem(MAPSHOW_KEY);
     localStorage.removeItem(COOK_KEY);
+    localStorage.removeItem(EVE_KEY);
     localStorage.removeItem(NAV_KEY);
     localStorage.removeItem(ROADS_KEY);
     freshNav();

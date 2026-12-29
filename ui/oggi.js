@@ -4,7 +4,7 @@ import { FAMILY, missionContact, estimate, closeXp, OLD_TO_LAD, bareTitle } from
 import { t } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { habitIcon } from './habicons.js';
-import { esc, tag, weightMark, HEX } from './today.js';
+import { esc, tag, weightMark, HEX, reasonBadge } from './today.js';
 
 const mins = ms => Math.max(1, Math.ceil(ms / 60000));
 
@@ -105,4 +105,21 @@ export const briefCard = (b, missions, open = null, ask = '') => {
   return `<section class="brief" aria-label="${esc(t('br.title'))}"><button class="ckx brx" data-act="briefShut" aria-label="${t('close')}">${glyph.close}</button>
     ${b.chain.length ? `<div class="brchain n${b.chain.length}">${b.chain.map(node).join('')}</div>` : ''}
     ${chips ? `<div class="brcs">${chips}</div>` : ''}${rows.length ? `<div class="brls">${rows.join('')}</div>` : ''}${ask}</section>`;
+};
+
+// La scelta della sera (Pol, 24/12): gli impegni di domani e tre missioni; ne tocchi una e domani è la principale.
+const eveWhy = (x, missions, v, short) => {
+  const m = missions[x.id], k = x.why?.kind;
+  if (k === 'today' || k === 'plan') return reasonBadge({ kind: 'tomorrow' }, missions);
+  if (k === 'before' || k === 'off') return reasonBadge(x.why, missions);
+  if (m.due && !m.repeat) return reasonBadge(null, missions, m, v.today);
+  return m.story ? reasonBadge({ kind: 'follow', story: short[m.story] || m.story }, missions) : '';
+};
+export const eveningCard = (v, missions, short = {}) => {
+  const fam = m => `fam-${FAMILY[missionContact(m)] ?? 'making'}`, name = m => esc(m.short || bareTitle(m.title));
+  return `<section class="brief eve" aria-label="${esc(t('eve.title'))}"><button class="ckx brx" data-act="eveShut" aria-label="${t('close')}">${glyph.close}</button>
+    <h3>${t('eve.title')}</h3>
+    ${v.events.length ? `<div class="brls">${v.events.map(e => { const m = missions[e.id]; return `<button class="brl ${fam(m)}" data-act="open" data-id="${esc(m.id)}"><span class="brb"></span>${icon('evento', 'ic')}<b>${name(m)}</b><span class="mono">${brHm(e.start)}</span></button>`; }).join('')}</div>` : ''}
+    ${v.list.length ? `<div class="evl" role="group" aria-label="${esc(t('eve.pick'))}">${v.list.map(x => { const m = missions[x.id], on = v.chosen === x.id; return `<button class="evr ${fam(m)}${on ? ' evon' : v.chosen ? ' evoff' : ''}" data-act="evePick" data-id="${esc(m.id)}" aria-pressed="${on}"><span class="evh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg>${on ? glyph.check : icon(missionContact(m), 'ic')}</span><span class="evt"><b>${name(m)}</b><span class="evm"><span class="mono">${estimate(m)} min</span>${eveWhy(x, missions, v, short)}</span></span></button>`; }).join('')}</div>` : ''}
+  </section>`;
 };

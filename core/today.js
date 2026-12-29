@@ -37,6 +37,9 @@ export const pickNow = ({ missions, game = {}, day, nowMs, plan = [], pin = null
   if (pin?.day === day && missions[pin.id] && !isDone(missions[pin.id], day) && !isBlocked(missions[pin.id], missions, nowMs) && !isWaiting(missions[pin.id]) && !isLater(missions[pin.id], nowMs) && reachable(missions[pin.id], minuteOfDay(nowMs))) {
     return { id: pin.id, source: 'pin' };
   }
+  // La principale scelta la sera prima (core/evening.js) viene prima della coda di Claude; davanti solo quello che scade oggi.
+  const main = game.plan?.day === day ? game.plan.missionId : null;
+  if (main && usable(missions[main], missions, day, nowMs) && !(ranked?.[0]?.level <= LEVEL.today && ranked[0].id !== main)) return { id: main, source: 'main', why: { kind: 'main' } };
   const queue = game.queue?.day === day ? (game.queue.ids || []) : [];
   const q = queue.find(id => usable(missions[id], missions, day, nowMs));
   if (q) return { id: q, source: 'queue' };

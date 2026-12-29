@@ -27,13 +27,14 @@ export const widgetData = (state, nowMs) => {
   const seen = new Set();
   const push = (list, x) => { if (x && !seen.has(x.id)) { seen.add(x.id); list.push(x); } };
   // Solo quello che Pol ha scelto e gli impegni (Pol, 26/12/2026): mai missioni consigliate dall'app o dalla coda di
-  // Claude. Adesso è il timer, la missione toccata o la prima pescata; se non c'è niente di scelto, il prossimo impegno.
-  const picks = picksOf(state.game, today.day).filter(id => missions[id] && !isDone(missions[id], today.day));
+  // Claude. Adesso è il timer, la missione toccata, la principale scelta la sera o la prima pescata; se non c'è niente di scelto, il prossimo impegno.
+  const main = state.game?.plan?.day === today.day ? state.game.plan.missionId : null;
+  const picks = [...new Set([...(main ? [main] : []), ...picksOf(state.game, today.day)])].filter(id => missions[id] && !isDone(missions[id], today.day));
   const events = Object.values(missions)
     .filter(m => m.type === 'evento' && m.when && m.status !== 'done' && [today.planDayId, addDays(today.planDayId, 1)].includes(m.when.slice(0, 10)))
     .filter(m => m.when.slice(0, 10) > today.planDayId || Number(m.when.slice(11, 13)) * 60 + Number(m.when.slice(14, 16)) + (Number(m.mins) || 60) > today.nowMin)
     .sort((a, b) => a.when.localeCompare(b.when));
-  const nowId = ['timer', 'pin', 'pick'].includes(today.now?.source) ? today.now.id : picks[0] || events[0]?.id || null;
+  const nowId = ['timer', 'pin', 'main', 'pick'].includes(today.now?.source) ? today.now.id : picks[0] || events[0]?.id || null;
   const now = item(nowId);
   if (now) seen.add(now.id);
   const items = [];

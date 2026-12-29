@@ -49,6 +49,8 @@ export const situation = (state, nowMs) => {
     dues: line.dues.map(x => ({ id: x.id, title: missions[x.id].title, due: x.due })),
     off: today.wanted.missions.map(id => ({ id, title: missions[id].title })),
     followed: followed(state, nowMs).map(s => s.name), storyPick: today.star,
+    // La principale scelta da Pol la sera prima (game/plan): va per prima in coda.
+    main: state.game?.plan?.day === day && missions[state.game.plan.missionId] && !isDone(missions[state.game.plan.missionId], day) ? state.game.plan.missionId : null,
     candidates: candidates(state, nowMs).slice(0, 30).map(r => { const m = missions[r.id]; return { id: r.id, title: m.title, contact: missionContact(m), story: m.story || null, mins: estimate(m), energy: m.energy ?? null, due: m.due || null, why: r.why?.kind || null, from: r.from, step: nextStep(m)?.t || null, people: m.people || null }; }),
     calendar: Object.values(missions).filter(m => m.type === 'evento' && m.when >= day).map(m => ({ id: m.id, gcal: gcalOf(m), title: m.title, when: m.when, mins: m.mins || 0, done: isDone(m, day) })),
     // CookLAD: la dispensa e cosa si è cucinato negli ultimi giorni. Solo se è acceso (game/cook).
