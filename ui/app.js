@@ -1,6 +1,6 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
 import { haptic, syncReminders, syncSoon, syncWidget, takeTicks, readHealth, inShell } from './native.js';
-import { nextStep, sleepHours, cookView, chooseDish, eveningView, seeEvening } from '../core/index.js';
+import { nextStep, sleepHours, cookView, chooseDish, eveningView, seeEvening, sundayView, seeSunday } from '../core/index.js';
 import { cookCard } from './cook.js';
 import { orderStory, storyPage, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine, sunElevation, tileOrder, tileSizes, packTiles, dropTile, saveTiles } from '../core/index.js';
 import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
@@ -25,7 +25,7 @@ import { trophyView, monthView, dayLog, nightsView, parseHealth, mergeHealth, ch
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
-import { eveningSheet, briefSheet, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
+import { eveningSheet, sundaySheet, briefSheet, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
 import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows, xpSlices } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
@@ -74,7 +74,9 @@ let viewDay = null;
 // Brief del mattino: quale elenco è aperto; tolto e prima volta visto restano su questo dispositivo.
 // Stamattina e Stasera: fogli che si aprono da soli in Oggi. Tirati giù senza Visto (`dayLater`) tornano alla prossima apertura.
 let dayLater = '', eveAll = false;
-const daySheet = nowMs => briefView(snapshot(), nowMs) ? 'brief' : eveningView(snapshot(), nowMs) ? 'evening' : '';
+// La domenica viene prima di Stasera: un foglio alla volta, Stasera arriva dopo Visto (Pol, 29/12).
+const daySheet = nowMs => briefView(snapshot(), nowMs) ? 'brief' : sundayView(sundayState(), nowMs) ? 'sunday' : eveningView(snapshot(), nowMs) ? 'evening' : '';
+const sundayState = () => ({ ...snapshot(), days: store.all('days') });
 // "Non adesso" sugli impegni finiti: solo su questo dispositivo e solo per oggi, l'impegno resta fuori posto (regole §10).
 const ASKED_KEY = 'lifelad.askedEv';
 const askedNo = day => { let x = null; try { x = JSON.parse(localStorage.getItem(ASKED_KEY)); } catch {} return x?.day === day ? x.no || [] : []; };
@@ -1205,10 +1207,10 @@ const paintOff = today => {
   if (!offOpen) { if (slot.innerHTML) slot.innerHTML = ''; return; }
   const box = slot.querySelector('.msheet');
   const keep = box?.scrollTop ?? 0;
-  const nowMs = Date.now(), brief = offOpen === 'brief' ? briefView(snapshot(), nowMs) : null, eve = offOpen === 'evening' ? eveningView(snapshot(), nowMs) : null;
+  const nowMs = Date.now(), brief = offOpen === 'brief' ? briefView(snapshot(), nowMs) : null, eve = offOpen === 'evening' ? eveningView(snapshot(), nowMs) : null, sun = offOpen === 'sunday' ? sundayView(sundayState(), nowMs) : null;
   // Visto su un altro dispositivo mentre era aperto qui, o passata la sua ora.
-  if (typeof offOpen === 'string' && !brief && !eve) { closeOff(); return; }
-  slot.innerHTML = brief ? briefSheet(brief, store.all('missions'), fmtTime(brief.savedAt)) : eve ? eveningSheet(eve, store.all('missions'), eveAll) : offSheet(today.wanted, store.all('missions'));
+  if (typeof offOpen === 'string' && !brief && !eve && !sun) { closeOff(); return; }
+  slot.innerHTML = brief ? briefSheet(brief, store.all('missions'), fmtTime(brief.savedAt)) : sun ? sundaySheet(sun) : eve ? eveningSheet(eve, store.all('missions'), eveAll) : offSheet(today.wanted, store.all('missions'));
   if (!box) slot.querySelector('.msheet').style.animation = '';
   else { slot.querySelector('.msheet').style.animation = 'none'; slot.querySelector('.msheet').scrollTop = keep; }
 };
@@ -2612,6 +2614,7 @@ root.addEventListener('click', e => {
   else if (act === 'diaryDay') { agOpenOn = el.dataset.day; trails.agenda = []; goTab('agenda'); }
   else if (act === 'ckSkip') doSkipNight();
   else if (act === 'eveSeen') { haptic('done'); closeOff(); runAction(s => seeEvening(s, Date.now())); paint(); }
+  else if (act === 'sunSeen') { haptic('done'); closeOff(); runAction(s => seeSunday(s, Date.now())); paint(); }
   else if (act === 'eveAll') { eveAll = true; paint(); }
   else if (act === 'eveAdd') { agAdd = { day: el.dataset.day, q: '', mode: 'menu', eve: true }; paintAgAdd(); }
   // Niente avviso: coprirebbe il +, e la X è già l'annulla.

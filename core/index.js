@@ -49,3 +49,4 @@ export * from './ladmood.js';
 export * from './cook.js';
 export * from './evening.js';
 export * from './calsync.js';
+export * from './sunday.js';

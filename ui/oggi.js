@@ -5,6 +5,7 @@ import { t } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { habitIcon } from './habicons.js';
 import { esc, tag, weightMark, HEX } from './today.js';
+import { bodyIcon } from './trend.js';
 
 const mins = ms => Math.max(1, Math.ceil(ms / 60000));
 
@@ -117,3 +118,24 @@ export const eveningSheet = (v, missions, all = false) => {
     <button class="rpgo" data-act="eveSeen">${glyph.check}<span>${t('rp.seen')}</span></button>
   </div></div>`;
 };
+
+// La domenica (Pol, 29/12, variante A di docs/tavole/domenica.png): la settimana in un foglio, solo segni e numeri.
+const kNum = n => n >= 1000 ? `${(n / 1000).toLocaleString(t('tl.loc'), { maximumFractionDigits: 1 })}k` : String(n);
+const HEXW = 'M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75Z';
+export const sundaySheet = w => {
+  const wd = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(t('tl.loc'), { weekday: 'narrow', timeZone: 'UTC' }).toUpperCase();
+  const top = Math.max(...w.days.map(x => x.xp), 1);
+  const delta = w.delta == null ? '' : `<span class="wkdl ${w.delta >= 0 ? 'up' : ''}">${w.delta >= 0 ? '▲' : '▼'} ${Math.abs(w.delta)}%</span><span class="mono muted">${w.prev}</span>`;
+  const cols = w.days.map(x => `<div class="${x.best ? 'best' : ''}">${x.best ? `<em class="wkbest" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${HEXW}"/></svg></em>` : ''}<span class="wkst" style="height:${(100 * x.xp / top).toFixed(1)}%">${x.slices.map(s => `<span style="flex:${s.xp};background:var(--${s.fam}-mark)"></span>`).join('')}</span><i class="mono">${wd(x.day)}</i></div>`).join('');
+  const act = w.days.map(x => `<span class="${x.active ? 'on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEXW}"/></svg><i class="mono">${wd(x.day)}</i></span>`).join('');
+  const dm = d => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
+  return `<div class="veil msheet-veil off-veil" data-act="offShut"><div class="msheet idk off rp wk" role="dialog" aria-modal="true" aria-label="${esc(t('rp.week'))}" data-act="noop">
+    <div class="shgrab"><span class="grab" aria-hidden="true"></span></div>
+    <div class="phead"><h2>${t('rp.week')}</h2><span class="mono muted">${dm(w.from)}–${dm(w.to)}</span></div>
+    <section class="rpb"><div class="wkbig"><b>${w.xp}</b><small>XP</small>${delta}</div><div class="wkcols">${cols}</div></section>
+    <section class="rpb"><div class="wkact">${act}</div></section>
+    <section class="rpb"><div class="wkbody"><span>${bodyIcon('sleep')}<b>${w.sleep == null ? '–' : `${w.sleep.toLocaleString(t('tl.loc'))}h`}</b></span><span>${bodyIcon('train')}<b>${w.train.goal ? `${w.train.n}/${w.train.goal}` : w.train.n}</b></span><span>${bodyIcon('body')}<b>${w.steps == null ? '–' : kNum(w.steps)}</b></span></div></section>
+    <button class="rpgo" data-act="sunSeen">${glyph.check}<span>${t('rp.seen')}</span></button>
+  </div></div>`;
+};
+
