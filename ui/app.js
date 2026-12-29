@@ -1955,16 +1955,18 @@ const tilesHtml = today => {
 let tileSeen = null;
 // Dopo ogni ridisegno la tessera torna sulla storyline che si stava guardando; la schermata si apre su quella.
 const PEEK_OF = k => { const el = document.querySelector(`.tiles3 [data-pk=${k}]`); return el?.classList.contains('tnone') ? PEEK.none : PEEK[(el?.className.match(/fam-(\w+)/) || [])[1]] || PEEK.none; };
-// Carta che va in fondo (Pol, 29/12, tavola pila-animazione): col dito di lato la carta davanti segue il dito girandosi
-// un poco; lasciata oltre un quarto (o di slancio) esce, va in fondo e quella dietro cresce e viene avanti. Verso destra
-// torna davanti quella in fondo. Un tocco senza movimento apre la tessera; tenendo premuto si entra in modifica.
+// Pagina (Pol, 29/12, variante P di docs/tavole/pila-animazione-2.png): col dito di lato la tessera davanti si piega verso
+// l'alto dal bordo di sopra come la pagina di un libro, scurendosi; lasciata oltre un terzo (o di slancio) cade dietro e
+// quella sotto si schiarisce; prima torna giù. Verso destra torna davanti quella in fondo. Tutto dentro il posto della
+// tessera. Un tocco senza movimento apre la tessera; tenendo premuto si entra in modifica.
 const CARD_EASE = 'cubic-bezier(.2, .8, .2, 1)';
 const stacksReady = () => {
   for (const scr of document.querySelectorAll('.tiles3 .tstk')) {
     const slot = scr.dataset.slot, btn = scr.closest('.tile3');
     const cards = () => [...scr.children], frontEl = () => scr.querySelector('.tpg.front') || scr.firstElementChild;
     const other = dir => { const l = cards(), i = l.indexOf(frontEl()); return l[(i + (dir > 0 ? 1 : -1) + l.length) % l.length]; };
-    const pose = (el, css, ms = 0) => { el.style.transition = ms ? `transform ${ms}ms ${CARD_EASE}, opacity ${ms}ms ${CARD_EASE}` : 'none'; el.style.transform = css; };
+    const fold = (el, f, ms = 0) => { el.style.transition = ms ? `transform ${ms}ms ${CARD_EASE}, filter ${ms}ms ${CARD_EASE}` : 'none'; el.style.transformOrigin = '50% 0'; el.style.transform = f ? `perspective(260px) rotateX(${88 * f}deg)` : ''; el.style.filter = f ? `brightness(${1 - .25 * f})` : ''; };
+    const under = (el, f, ms = 0) => { el.style.transition = ms ? `filter ${ms}ms ${CARD_EASE}` : 'none'; el.style.filter = f < 1 ? `brightness(${.8 + .2 * f})` : ''; };
     let g = null;
     scr.addEventListener('touchstart', e => { const p = e.touches[0]; g = { x: p.clientX, y: p.clientY, dx: 0, on: false, t: performance.now(), next: null }; }, { passive: true });
     scr.addEventListener('touchmove', e => {
@@ -1973,38 +1975,37 @@ const stacksReady = () => {
       if (!g.on) {
         if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return; }
         if (Math.abs(dx) < 8) return;
-        g.on = true; tileScroll = tileTouch = true; clearTimeout(agPressT); agPressT = null; btn.style.zIndex = 6; haptic('prep');
+        g.on = true; tileScroll = tileTouch = true; clearTimeout(agPressT); agPressT = null; haptic('prep');
       }
       e.preventDefault();
-      const w = scr.clientWidth || 1, k = Math.max(-1, Math.min(1, dx / w)), next = other(dx < 0 ? 1 : -1);
-      if (g.next && g.next !== next) { g.next.style.zIndex = ''; pose(g.next, ''); }
+      const w = scr.clientWidth || 1, f = Math.min(1, Math.abs(dx) / w), next = other(dx < 0 ? 1 : -1);
+      if (g.next && g.next !== next) { g.next.style.zIndex = ''; under(g.next, 1); }
       g.dx = dx; g.next = next;
       next.style.zIndex = 2;
-      pose(frontEl(), `translateX(${dx}px) rotate(${k * 9}deg) scale(${1 - Math.abs(k) * .12})`);
-      pose(next, `scale(${.92 + .08 * Math.abs(k)})`);
+      fold(frontEl(), f);
+      under(next, 0);
     }, { passive: false });
     const end = () => {
       const d = g; g = null;
       if (!d?.on) return;
-      const front = frontEl(), next = d.next, w = scr.clientWidth || 1, speed = Math.abs(d.dx) / Math.max(1, performance.now() - d.t);
-      const done = () => { btn.style.zIndex = ''; tileTouch = false; setTimeout(() => { tileScroll = false; if (paintLater) { paintLater = false; paint(); } }, 60); };
-      if (!next || (Math.abs(d.dx) < w * .25 && speed < .5)) {
-        pose(front, '', 220); if (next) { pose(next, '', 220); setTimeout(() => { next.style.zIndex = ''; }, 220); }
-        setTimeout(done, 220); return;
+      const front = frontEl(), next = d.next, w = scr.clientWidth || 1, speed = Math.abs(d.dx) / Math.max(1, performance.now() - d.t), motion = motionOk();
+      const done = () => { tileTouch = false; setTimeout(() => { tileScroll = false; if (paintLater) { paintLater = false; paint(); } }, 60); };
+      if (!next || (Math.abs(d.dx) < w / 3 && speed < .5)) {
+        fold(front, 0, 200); if (next) { under(next, 1, 200); setTimeout(() => { next.style.zIndex = ''; }, 200); }
+        setTimeout(done, 200); return;
       }
-      const sign = d.dx < 0 ? -1 : 1, motion = motionOk();
-      pose(front, `translateX(${sign * 70}%) rotate(${sign * 9}deg) scale(.86)`, motion ? 160 : 0);
+      fold(front, 1, motion ? 180 : 0); under(next, 1, motion ? 260 : 0);
       setTimeout(() => {
         front.classList.remove('front'); front.style.zIndex = 0;
         next.classList.add('front'); next.style.zIndex = '';
-        pose(front, '', motion ? 200 : 0); pose(next, '', motion ? 200 : 0);
-        setTimeout(() => { front.style.zIndex = ''; done(); }, motion ? 200 : 0);
+        fold(front, 0); front.style.zIndex = '';
         const pk = next.dataset.pk;
         if (pk === slot) delete tileFront[slot]; else tileFront[slot] = pk;
         localStorage.setItem(FRONT_KEY, JSON.stringify(tileFront));
         btn.style.setProperty('--peek', PEEK_OF(other(1).dataset.pk));
         haptic('soft');
-      }, motion ? 160 : 0);
+        done();
+      }, motion ? 180 : 0);
     };
     scr.addEventListener('touchend', end, { passive: true });
     scr.addEventListener('touchcancel', end, { passive: true });
