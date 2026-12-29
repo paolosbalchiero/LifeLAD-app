@@ -2060,3 +2060,9 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 .rpmore { justify-content: center; font-size: 14px; font-weight: 700; color: var(--secondary-ink); }
 .rpadd { min-height: 48px; border-radius: var(--radius-pill); background: var(--background); box-shadow: var(--relief); font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .rpadd svg { width: 18px; height: 18px; }
+
+/* Testo selezionabile solo dove è contenuto (Pol, 29/12/2026): titolo e note della scheda di una missione, note del
+   resoconto, campi dove si scrive. Il resto è interfaccia: niente selezione né menu Copia alla pressione lunga. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable="true"], .stitle, .note, .rpn li { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+

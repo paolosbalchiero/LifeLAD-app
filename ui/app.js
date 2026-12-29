@@ -1958,7 +1958,7 @@ const PEEK_OF = k => { const el = document.querySelector(`.tiles3 [data-pk=${k}]
 // Carta che va in fondo (Pol, 29/12, tavola pila-animazione): col dito di lato la carta davanti segue il dito girandosi
 // un poco; lasciata oltre un quarto (o di slancio) esce, va in fondo e quella dietro cresce e viene avanti. Verso destra
 // torna davanti quella in fondo. Un tocco senza movimento apre la tessera; tenendo premuto si entra in modifica.
-const CARD_EASE = 'cubic-bezier(.2, .8, .2, 1)', CARD_MIN = .12;
+const CARD_EASE = 'cubic-bezier(.2, .8, .2, 1)';
 const stacksReady = () => {
   for (const scr of document.querySelectorAll('.tiles3 .tstk')) {
     const slot = scr.dataset.slot, btn = scr.closest('.tile3');
@@ -1980,9 +1980,7 @@ const stacksReady = () => {
       if (g.next && g.next !== next) { g.next.style.zIndex = ''; pose(g.next, ''); }
       g.dx = dx; g.next = next;
       next.style.zIndex = 2;
-      // Più ci si allontana più la carta sparisce, in modo esponenziale fino a un velo leggero (Pol, 29/12).
-      const f = frontEl(); f.style.opacity = String(CARD_MIN + (1 - CARD_MIN) * Math.exp(-3 * Math.abs(k)));
-      pose(f, `translateX(${dx}px) rotate(${k * 9}deg) scale(${1 - Math.abs(k) * .12})`);
+      pose(frontEl(), `translateX(${dx}px) rotate(${k * 9}deg) scale(${1 - Math.abs(k) * .12})`);
       pose(next, `scale(${.92 + .08 * Math.abs(k)})`);
     }, { passive: false });
     const end = () => {
@@ -1991,16 +1989,15 @@ const stacksReady = () => {
       const front = frontEl(), next = d.next, w = scr.clientWidth || 1, speed = Math.abs(d.dx) / Math.max(1, performance.now() - d.t);
       const done = () => { btn.style.zIndex = ''; tileTouch = false; setTimeout(() => { tileScroll = false; if (paintLater) { paintLater = false; paint(); } }, 60); };
       if (!next || (Math.abs(d.dx) < w * .25 && speed < .5)) {
-        front.style.opacity = ''; pose(front, '', 220); if (next) { pose(next, '', 220); setTimeout(() => { next.style.zIndex = ''; }, 220); }
+        pose(front, '', 220); if (next) { pose(next, '', 220); setTimeout(() => { next.style.zIndex = ''; }, 220); }
         setTimeout(done, 220); return;
       }
       const sign = d.dx < 0 ? -1 : 1, motion = motionOk();
-      front.style.opacity = String(CARD_MIN);
       pose(front, `translateX(${sign * 70}%) rotate(${sign * 9}deg) scale(.86)`, motion ? 160 : 0);
       setTimeout(() => {
         front.classList.remove('front'); front.style.zIndex = 0;
         next.classList.add('front'); next.style.zIndex = '';
-        front.style.opacity = ''; pose(front, '', motion ? 200 : 0); pose(next, '', motion ? 200 : 0);
+        pose(front, '', motion ? 200 : 0); pose(next, '', motion ? 200 : 0);
         setTimeout(() => { front.style.zIndex = ''; done(); }, motion ? 200 : 0);
         const pk = next.dataset.pk;
         if (pk === slot) delete tileFront[slot]; else tileFront[slot] = pk;
