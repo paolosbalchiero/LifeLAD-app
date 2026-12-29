@@ -1258,7 +1258,8 @@ html { scroll-padding-top: 16px; }
    dal bordo destro col suo colore (1B); in modifica tremano e quelle dei LAD hanno il − (2B). */
 /* Pagina (Pol, 29/12): le tessere della pila stanno una sopra l'altra; quella davanti si piega in su e cade dietro,
    sempre dentro il suo posto (overflow: clip). */
-.tile3.tstack { padding: 0; overflow: visible; background: transparent; box-shadow: 5px 0 0 -1px var(--peek); }
+/* Niente bordo laterale che segnala la pila (Pol, 29/12): le tessere impilate si scoprono col dito. */
+.tile3.tstack { padding: 0; overflow: visible; background: transparent; box-shadow: none; }
 .tstk { overflow: clip; }
 .tstk { position: relative; display: block; width: 100%; height: 100%; border-radius: inherit; touch-action: pan-y; }
 .tstk .tpg { position: absolute; inset: 0; border-radius: inherit; z-index: 1; box-shadow: var(--relief); }
