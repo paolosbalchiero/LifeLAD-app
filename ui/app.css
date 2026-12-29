@@ -238,6 +238,9 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { -webkit-a
 }
 
 /* ---------- Scheda missione (tavola 5, D) ---------- */
+/* Il foglio sotto un altro foglio (ui/sheets.js) */
+.veil.under { background: transparent; }
+.veil.under > :first-child { transform: translateY(105%); }
 html.sheet-open, html.sheet-open body, html:has(.veil), html:has(.veil) body { overflow: hidden; }
 .msheet-veil { z-index: 10; }
 .msheet { width: 100%; max-width: 560px; max-height: calc(100dvh - 44px); overflow-y: auto; overscroll-behavior: contain; background: var(--background); border-radius: var(--radius-large-card) var(--radius-large-card) 0 0; padding: 8px 14px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }

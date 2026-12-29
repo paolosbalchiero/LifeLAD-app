@@ -3,6 +3,8 @@
 // senza scrivere altro: barretta, trascina giù, uscita accelerata, Esc, entrata dalla cosa toccata.
 // Un velo con `data-top` ha il foglio appeso in alto (Personaggio): stesse regole al contrario, si ributta su. Lì scorre
 // `.mescroll`, e si può spingere dalla maniglia `.mebar` o quando il contenuto è arrivato in fondo.
+// Mai due fogli uno sopra l'altro (Pol, 29/12/2026): se se ne apre un altro, quello sotto scende e torna su alla chiusura.
+// Le schermate intere (scheda, tessere, Personaggio) restano: sotto un foglio fanno da pagina.
 // Dentro un foglio, chi usa il dito per altro (una barra, una rotella) porta `data-nodrag`.
 import { haptic } from './native.js';
 import { fling, speedOf } from './fling.js';
@@ -30,11 +32,32 @@ export const sheetOut = (box, { from = 0, speed = 0 } = {}) => new Promise(done 
 export const createSheets = ({ root, own, sourceOf, grow }) => {
   let passing = false, leaving = null, source = null;
 
+  // Chi sta sotto si riconosce dal `data-act`, così vale anche se intanto la pagina lo ha ridisegnato.
+  const full = box => box.offsetHeight >= innerHeight - 1 && box.offsetWidth >= innerWidth - 1;
+  const ordered = () => [...root.querySelectorAll('.veil')].sort((a, b) => (Number(getComputedStyle(a).zIndex) || 0) - (Number(getComputedStyle(b).zIndex) || 0));
+  let below = new Set();
+  const stack = () => {
+    const veils = ordered().filter(v => v.firstElementChild && v.dataset.act !== leaving), over = veils.at(-1), now = new Set();
+    for (const veil of veils) {
+      const box = veil.firstElementChild, key = veil.dataset.act;
+      const under = veil !== over && !veil.matches('[data-top]') && !full(box) && !full(over.firstElementChild);
+      if (under) now.add(key);
+      veil.classList.toggle('under', under);
+      veil.inert = under;
+      if (under === below.has(key) || !motionOk()) continue;
+      const down = { transform: 'translateY(105%)' }, up = { transform: 'none' };
+      box.animate(under ? [up, down] : [down, up], { duration: under ? 240 : 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+      veil.animate(under ? [{ backgroundColor: tint(veil, 1) }, { backgroundColor: tint(veil, 0) }] : [{ backgroundColor: tint(veil, 0) }, { backgroundColor: tint(veil, 1) }], { duration: 240 });
+    }
+    below = now;
+  };
+
   const close = (veil, motion) => {
     const box = veil.firstElementChild, act = veil.dataset.act;
     if (box.matches('.msx, .tcard')) { own(motion, box); return; }
     if (leaving) return;
     leaving = act;
+    stack();
     // Se intanto la pagina si è ridisegnata si chiude il foglio che ha preso il suo posto.
     (motionOk() ? sheetOut(box, motion) : Promise.resolve()).then(() => {
       leaving = null;
@@ -42,7 +65,7 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
       try { root.querySelector(`.veil[data-act="${act}"]`)?.click(); } finally { passing = false; }
     });
   };
-  const top = () => [...root.querySelectorAll('.veil')].sort((a, b) => (Number(getComputedStyle(a).zIndex) || 0) - (Number(getComputedStyle(b).zIndex) || 0)).at(-1) || null;
+  const top = () => ordered().at(-1) || null;
 
   // X e tocco fuori: stessa uscita del trascinamento.
   root.addEventListener('click', e => {
@@ -72,6 +95,7 @@ export const createSheets = ({ root, own, sourceOf, grow }) => {
       veil.animate([{ backgroundColor: tint(veil, 0) }, {}], { duration: 240 });
     }
     open = now;
+    stack();
   }).observe(root, { childList: true, subtree: true });
 
   let drag = null;
