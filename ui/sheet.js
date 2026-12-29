@@ -31,8 +31,17 @@ const nextStep = (m, v) => {
   </div>`;
 };
 
+// Missione chiusa: ✓ con l'ora, che si tocca per cambiarla (selettore del sistema sopra il segno).
+const romeLocal = ms => { const d = new Date(ms); return `${d.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' })}T${d.toLocaleTimeString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' })}`; };
+const closedWhen = m => {
+  const at = Number(m.doneAt);
+  if (!at || m.repeat) return `<span class="mono closed">${glyph.check}${t('sheet.closed')}</span>`;
+  const hm = new Date(at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
+  const day = gameDay(at) === gameDay(Date.now()) ? '' : `${dm(gameDay(at))} `;
+  return `<label class="mono closed cwhen">${glyph.check}<span>${day}${hm}</span><input type="datetime-local" id="doneWhen" data-id="${esc(m.id)}" value="${romeLocal(at)}" max="${romeLocal(Date.now())}" aria-label="${t('sheet.closed')}"></label>`;
+};
 const buttons = (m, v, timer) => {
-  if (v.done) return `<div class="btns"><span class="mono closed">${glyph.check}${t('sheet.closed')}</span><button class="done" data-act="edit" data-id="${esc(m.id)}">${glyph.pen}${t('sheet.aEdit')}</button>${m.tappa ? '' : `<button class="done" data-act="reopen">${t('sheet.reopen')}</button>`}</div>`;
+  if (v.done) return `<div class="btns">${closedWhen(m)}<button class="done" data-act="edit" data-id="${esc(m.id)}">${glyph.pen}${t('sheet.aEdit')}</button>${m.tappa ? '' : `<button class="done" data-act="reopen">${t('sheet.reopen')}</button>`}</div>`;
   if (m.tappa) return '';
   if (v.blocked?.kind === 'prereq') return `<div class="btns"><button class="done" data-act="close" data-id="${esc(m.id)}" data-force="1">${glyph.check}<span>${t('sheet.doneAnyway')}</span></button></div>`;
   if (v.blocked) return '';

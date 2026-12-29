@@ -147,4 +147,24 @@ export const moveEntries = (state, d, ids, t) => {
   return { writes, undo: { day: gameDay(t), ids, missions, restore: { day: d, entries: old } }, summary: { kind: 'edit', label: old[0].label } };
 };
 
+// Cambiare l'ora di una missione chiusa dalla sua scheda (Pol, 29/12: si deve poter correggere tutto anche senza Claude).
+// Sposta la voce di chiusura e, se c'è, il blocco di tempo che finisce con lei; senza voce cambia solo doneAt.
+export const retimeDone = (state, id, t) => {
+  const m = state.missions?.[id];
+  if (!m || m.status !== 'done' || !Number.isFinite(t)) return null;
+  let best = null;
+  for (const [d, doc] of Object.entries(state.log || {})) for (const e of doc?.entries || []) {
+    if (e.kind !== 'mission' || e.missionId !== id) continue;
+    const dist = Math.abs(e.t - (Number(m.doneAt) || e.t));
+    if (!best || dist < best.dist) best = { d, e, dist };
+  }
+  if (best) {
+    if (Math.abs(best.e.t - t) < 1000) return null;
+    const blk = state.log[best.d].entries.find(x => x.kind === 'time' && x.missionId === id && Math.abs(x.t - best.e.t) < 60000);
+    return blk ? moveEntries(state, best.d, [best.e.id, blk.id], t) : editEntry(state, best.d, best.e.id, { t });
+  }
+  if (Number(m.doneAt) === t) return null;
+  return { writes: [{ coll: 'missions', id, data: { ...strip(m), doneAt: t }, message: `Ora cambiata: ${m.title}` }], undo: { missions: { [id]: strip(m) } }, summary: { kind: 'edit', label: m.title } };
+};
+
 export const entryWhen = ms => ({ day: calendarDay(ms), hm: minToHm(minuteOfDay(ms)) });

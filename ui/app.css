@@ -269,6 +269,8 @@ html.sheet-open, html.sheet-open body, html:has(.veil), html:has(.veil) body { o
 @media (prefers-color-scheme: dark) { .next { background: color-mix(in srgb, #000 22%, transparent); } }
 .ntx { display: flex; flex-direction: column; gap: 1px; font-size: 15px; min-width: 0; }
 .btns .closed { flex: 1; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.btns .cwhen { position: relative; flex: 0 1 auto; margin-right: auto; padding: 8px 12px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 35%, transparent); cursor: pointer; }
+.btns .cwhen input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; margin: 0; -webkit-appearance: none; appearance: none; cursor: pointer; }
 .lockline { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
 .lockline .gl { width: 18px; height: 18px; flex: none; }
 .unl { margin-left: auto; min-height: 40px; padding: 0 14px; border-radius: var(--radius-pill); border: 1.5px solid currentColor; font-weight: 700; font-size: 14px; }

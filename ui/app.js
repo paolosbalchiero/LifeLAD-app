@@ -26,7 +26,7 @@ import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft,
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { eveningSheet, sundaySheet, briefSheet, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
-import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows, xpSlices, reminderWrites, linkedReminderIds, reminderChanges, reminderReview, remindersToClose, settleReminder, tileStacks, freeTiles, stackAdd, stackOff, STACKABLE, dayMeals, cookWeek, pantryByPlace } from '../core/index.js';
+import { closeAt, retimeDone, streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows, xpSlices, reminderWrites, linkedReminderIds, reminderChanges, reminderReview, remindersToClose, settleReminder, tileStacks, freeTiles, stackAdd, stackOff, STACKABLE, dayMeals, cookWeek, pantryByPlace } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
 import { gameDay, addDays, insideXp, tappaXp, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
@@ -1632,6 +1632,20 @@ const saveEntry = (day, id) => {
   paint();
   if (r) showToast(t('me.fixed'), r.undo);
 };
+// Ora di una missione chiusa, dalla sua scheda (Pol, 29/12). Sull'iPhone il selettore manda "change" mentre gira:
+// si salva quando si chiude, una volta sola.
+const saveDoneWhen = el => {
+  const w = el.value, id = el.dataset.id, wd = w && normalizeDay(w.slice(0, 10));
+  if (!wd || !id) return;
+  const at = Math.min(romeMs(wd, Number(w.slice(11, 13)) * 60 + Number(w.slice(14, 16))), Date.now());
+  const r = runAction(s => retimeDone(s, id, at));
+  if (!r) return;
+  haptic('soft');
+  paint();
+  showToast(t('me.fixed'), r.undo);
+};
+root.addEventListener('change', e => { if (e.target.id === 'doneWhen' && document.activeElement !== e.target) saveDoneWhen(e.target); });
+root.addEventListener('focusout', e => { if (e.target.id === 'doneWhen') saveDoneWhen(e.target); });
 const doSkipNight = () => {
   const day = current?.day || todayIso();
   const r = runAction(() => skipNight({ days: store.all('days') }, day));
@@ -2524,17 +2538,12 @@ const doClose = (id, force = false) => {
   }
   doCloseNow(id, force);
 };
-// Un impegno chiuso dopo la sua fine si segna all'ora in cui era (fine dell'impegno); l'avviso offre "Segna adesso" (Pol, 24/12).
-const eventEndMs = m => {
-  if (m?.type !== 'evento' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(m.when || '')) return null;
-  return romeMs(m.when.slice(0, 10), Number(m.when.slice(11, 13)) * 60 + Number(m.when.slice(14, 16))) + (Number(m.mins) || 60) * 60000;
-};
+// Chiusure segnate dopo: l'impegno alla sua fine, le cose che servono a un impegno già iniziato prima del suo inizio
+// (core/closeat.js); l'avviso offre "Segna adesso" (Pol, 24/12 e 29/12).
 const doCloseNow = (id, force = false, atNow = false) => {
-  const m0 = store.all('missions')[id];
-  const end = eventEndMs(m0);
   // Col timer ancora acceso è durato davvero fino a adesso.
   const tm = store.all('game').timer, live = tm?.active && tm.missionId === id;
-  const at = !atNow && !live && end && Date.now() > end ? end : Date.now();
+  const at = atNow ? Date.now() : closeAt(store.all('missions'), id, Date.now(), { live });
   const r = runAction(s => closeMission(s, id, at, { force }));
   if (!r) return;
   const by = store.all('missions')[id];
