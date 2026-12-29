@@ -1955,19 +1955,26 @@ const tilesHtml = today => {
 let tileSeen = null;
 // Dopo ogni ridisegno la tessera torna sulla storyline che si stava guardando; la schermata si apre su quella.
 const PEEK_OF = k => { const el = document.querySelector(`.tiles3 [data-pk=${k}]`); return el?.classList.contains('tnone') ? PEEK.none : PEEK[(el?.className.match(/fam-(\w+)/) || [])[1]] || PEEK.none; };
-// Pagina (Pol, 29/12, variante P di docs/tavole/pila-animazione-2.png): col dito di lato la tessera davanti si sfoglia come
-// la pagina di un libro, verso chi guarda e nella direzione del dito (Pol: "verso di te", in 3D), scurendosi; lasciata oltre un terzo (o di slancio) cade dietro e
-// quella sotto si schiarisce; prima torna giù. Verso destra torna davanti quella in fondo. Tutto dentro il posto della
-// tessera. Un tocco senza movimento apre la tessera; tenendo premuto si entra in modifica.
+// Giro (Pol, 29/12, variante G di docs/tavole/pila-animazione-2.png, provata dopo la pagina): col dito di lato la tessera
+// davanti gira su se stessa attorno al suo centro; a metà è di taglio e dall'altra parte entra la seguente. Lasciata oltre un
+// terzo (o di slancio) finisce il giro, prima torna com'era. Dentro il riquadro, senza vedere quello che c'è dietro.
 const CARD_EASE = 'cubic-bezier(.2, .8, .2, 1)';
 const stacksReady = () => {
   for (const scr of document.querySelectorAll('.tiles3 .tstk')) {
     const slot = scr.dataset.slot, btn = scr.closest('.tile3');
     const cards = () => [...scr.children], frontEl = () => scr.querySelector('.tpg.front') || scr.firstElementChild;
     const other = dir => { const l = cards(), i = l.indexOf(frontEl()); return l[(i + (dir > 0 ? 1 : -1) + l.length) % l.length]; };
-    // dir -1: il dito va a sinistra, la pagina gira sul bordo sinistro e il destro si alza verso chi guarda; +1 al contrario.
-    const fold = (el, f, ms = 0, dir = -1) => { el.style.transition = ms ? `transform ${ms}ms ${CARD_EASE}, filter ${ms}ms ${CARD_EASE}` : 'none'; el.style.transformOrigin = dir < 0 ? '0 50%' : '100% 50%'; el.style.transform = f ? `perspective(320px) rotateY(${dir * 88 * f}deg)` : ''; el.style.filter = f ? `brightness(${1 - .25 * f})` : ''; };
-    const under = (el, f, ms = 0) => { el.style.transition = ms ? `filter ${ms}ms ${CARD_EASE}` : 'none'; el.style.filter = f < 1 ? `brightness(${.8 + .2 * f})` : ''; };
+    const turn = (el, deg, ms = 0) => { el.style.transition = ms ? `transform ${ms}ms ${CARD_EASE}` : 'none'; el.style.transform = deg ? `perspective(500px) rotateY(${deg}deg)` : ''; };
+    // f da 0 a 1: la davanti gira da 0 a 90 nella prima metà, la seguente da -90 a 0 nella seconda.
+    const pose = (front, next, f, dir, ms = 0) => {
+      const a = Math.min(1, f * 2), b = Math.max(0, f * 2 - 1);
+      next.style.zIndex = 4;
+      front.style.visibility = a < 1 ? '' : 'hidden';
+      next.style.visibility = b > 0 ? '' : 'hidden';
+      turn(front, dir * 90 * a, ms);
+      turn(next, -dir * 90 * (1 - b), ms);
+    };
+    const reset = el => { el.style.visibility = ''; el.style.zIndex = ''; turn(el, 0); };
     let g = null;
     scr.addEventListener('touchstart', e => { const p = e.touches[0]; g = { x: p.clientX, y: p.clientY, dx: 0, on: false, t: performance.now(), next: null }; }, { passive: true });
     scr.addEventListener('touchmove', e => {
@@ -1979,34 +1986,34 @@ const stacksReady = () => {
         g.on = true; tileScroll = tileTouch = true; clearTimeout(agPressT); agPressT = null; haptic('prep');
       }
       e.preventDefault();
-      const w = scr.clientWidth || 1, f = Math.min(1, Math.abs(dx) / w), next = other(dx < 0 ? 1 : -1);
-      if (g.next && g.next !== next) { g.next.style.zIndex = ''; under(g.next, 1); }
-      g.dx = dx; g.next = next; g.dir = dx < 0 ? -1 : 1;
-      next.style.zIndex = 2;
-      fold(frontEl(), f, 0, g.dir);
-      under(next, 0);
+      const w = scr.clientWidth || 1, f = Math.min(1, Math.abs(dx) / w), dir = dx < 0 ? -1 : 1, next = other(dir);
+      if (g.next && g.next !== next) reset(g.next);
+      g.dx = dx; g.next = next; g.dir = dir;
+      pose(frontEl(), next, f, dir);
     }, { passive: false });
     const end = () => {
       const d = g; g = null;
       if (!d?.on) return;
-      const front = frontEl(), next = d.next, w = scr.clientWidth || 1, speed = Math.abs(d.dx) / Math.max(1, performance.now() - d.t), motion = motionOk();
+      const front = frontEl(), next = d.next, w = scr.clientWidth || 1, f = Math.min(1, Math.abs(d.dx) / w), speed = Math.abs(d.dx) / Math.max(1, performance.now() - d.t), motion = motionOk();
       const done = () => { tileTouch = false; setTimeout(() => { tileScroll = false; if (paintLater) { paintLater = false; paint(); } }, 60); };
-      if (!next || (Math.abs(d.dx) < w / 3 && speed < .5)) {
-        fold(front, 0, 200, d.dir); if (next) { under(next, 1, 200); setTimeout(() => { next.style.zIndex = ''; }, 200); }
-        setTimeout(done, 200); return;
-      }
-      fold(front, 1, motion ? 180 : 0, d.dir); under(next, 1, motion ? 260 : 0);
-      setTimeout(() => {
-        front.classList.remove('front'); front.style.zIndex = 0;
-        next.classList.add('front'); next.style.zIndex = '';
-        fold(front, 0); front.style.zIndex = '';
+      const go = (target, after) => {
+        // In due tempi, perché a metà si scambia la faccia: prima la davanti fino a taglio, poi la seguente.
+        if (!motion) { pose(front, next, target, d.dir); after(); return; }
+        if (target > .5 && f < .5) { pose(front, next, .5, d.dir, 110); setTimeout(() => { pose(front, next, 1, d.dir, 150); setTimeout(after, 150); }, 110); }
+        else if (target < .5 && f > .5) { pose(front, next, .5, d.dir, 110); setTimeout(() => { pose(front, next, 0, d.dir, 150); setTimeout(after, 150); }, 110); }
+        else { pose(front, next, target, d.dir, 160); setTimeout(after, 160); }
+      };
+      if (!next || (f < 1 / 3 && speed < .5)) { if (!next) { done(); return; } go(0, () => { reset(next); reset(front); done(); }); return; }
+      go(1, () => {
+        front.classList.remove('front'); next.classList.add('front');
+        reset(front); reset(next);
         const pk = next.dataset.pk;
         if (pk === slot) delete tileFront[slot]; else tileFront[slot] = pk;
         localStorage.setItem(FRONT_KEY, JSON.stringify(tileFront));
         btn.style.setProperty('--peek', PEEK_OF(other(1).dataset.pk));
         haptic('soft');
         done();
-      }, motion ? 180 : 0);
+      });
     };
     scr.addEventListener('touchend', end, { passive: true });
     scr.addEventListener('touchcancel', end, { passive: true });
