@@ -1,6 +1,6 @@
 // Ponte verso il guscio nativo (docs/guscio.md, tappa 2). Nel browser non c'è e l'app si comporta come sempre:
 // ogni funzione qui dentro, senza guscio, non fa niente. Il guscio risponde chiamando `window.lad.reply`.
-import { reminders, widgetData } from '../core/index.js';
+import { reminders, widgetData, calendarEvents } from '../core/index.js';
 
 const W = typeof window === 'undefined' ? {} : window;
 const post = W.webkit?.messageHandlers?.lad;
@@ -46,7 +46,21 @@ let timer = null;
 export const syncSoon = (state, nowMs) => {
   if (!post) return;
   clearTimeout(timer);
-  timer = setTimeout(() => { const st = typeof state === 'function' ? state() : state; syncReminders(st, nowMs); syncWidget(st, nowMs); }, 400);
+  timer = setTimeout(() => { const st = typeof state === 'function' ? state() : state; syncReminders(st, nowMs); syncWidget(st, nowMs); syncCalendar(st, nowMs); }, 400);
+};
+
+// ---------- Calendario (tappa 7) ----------
+// Gli impegni che non sono su Google vanno nel calendario "LifeLAD" del telefono (core/calsync.js). Il guscio lo rifà
+// uguale all'elenco; si manda solo quando l'elenco cambia, e alla prima apertura.
+let lastCal = '';
+export const syncCalendar = (state, nowMs = Date.now()) => {
+  if (!post) return null;
+  const data = calendarEvents(state, nowMs);
+  const sign = JSON.stringify(data);
+  if (sign === lastCal) return null;
+  lastCal = sign;
+  send({ k: 'calendar', ...data });
+  return data;
 };
 
 // ---------- widget (tappa 3) ----------

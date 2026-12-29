@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buildToday, dayLineOf, gameDay, addDays, bareTitle, isDone, parseHealth, mergeHealth, sleepHours, LAD_CONTACTS, cookOn, runsOut, ingredients, DISH_ICONS, MEALS } from '../core/index.js';
+import { buildToday, dayLineOf, gameDay, addDays, bareTitle, isDone, parseHealth, mergeHealth, sleepHours, LAD_CONTACTS, cookOn, runsOut, ingredients, DISH_ICONS, MEALS, gcalOf } from '../core/index.js';
 import { parseJsonl, serializeJsonl, applyOp } from '../store/jsonl.js';
 
 const WHEN = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
@@ -16,15 +16,8 @@ const at = (day, hm) => { // ora di Roma → ms, anche con l'ora legale
   const shown = new Date(guess).toLocaleString('sv-SE', { timeZone: 'Europe/Rome' }).replace(' ', 'T');
   return guess - (Date.parse(`${shown}Z`) - guess);
 };
-// L'id dell'evento di Google sta nel suo link (`eid`), o nel campo `gcal`.
-export const gcalOf = m => {
-  if (m.gcal) return m.gcal;
-  for (const l of [...(m.links || []), { u: m.link }]) {
-    const eid = /[?&]eid=([\w-]+)/.exec(l?.u || '')?.[1];
-    if (eid) return Buffer.from(eid, 'base64url').toString('utf8').split(' ')[0];
-  }
-  return null;
-};
+// L'id dell'evento di Google (`gcal` o il link dell'evento): sta nel nucleo, lo usa anche il Calendario del guscio.
+export { gcalOf };
 
 export const situation = (state, nowMs) => {
   const day = gameDay(nowMs), { missions } = state;
