@@ -31,3 +31,17 @@ test('trascinata, ogni tessera arriva vicino al dito e non se ne perde nessuna',
     }
   }
 });
+
+test('xp tile: one slice per colour family, biggest first, closing at the average', async () => {
+  const { xpSlices } = await import('../core/tiles.js');
+  const missions = { a: { contact: 'lavoro' }, b: { contact: 'studio' } };
+  const entries = [{ xp: 30, missionId: 'a', contact: 'persone' }, { xp: 20, contact: 'soldi' }, { xp: 25, contact: 'persone' }, { xp: 10, missionId: 'b' }, { xp: 0, contact: 'casa' }, { xp: -5, contact: 'casa' }];
+  const s = xpSlices(entries, missions, 170);
+  assert.deepEqual(s.map(x => [x.fam, x.xp]), [['doveri', 50], ['persone', 25], ['musica', 10]]);
+  assert.deepEqual(s.map(x => +x.from.toFixed(3)), [0, +(50 / 170).toFixed(3), +(75 / 170).toFixed(3)]);
+  assert.equal(+(s.at(-1).from + s.at(-1).len).toFixed(3), +(85 / 170).toFixed(3));
+  // Oltre la media l'esagono è chiuso e si divide tutto.
+  const over = xpSlices(entries, missions, 40);
+  assert.equal(+(over.at(-1).from + over.at(-1).len).toFixed(6), 1);
+  assert.deepEqual(xpSlices([], missions, 100), []);
+});

@@ -26,7 +26,7 @@ import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft,
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { eveningSheet, briefSheet, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
-import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows } from '../core/index.js';
+import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows, xpSlices } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
 import { gameDay, addDays, insideXp, tappaXp, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
@@ -1910,7 +1910,7 @@ const tilesHtml = today => {
   const d = {
     order, lay, gone, trend: x28, walk: walk && walk.day >= addDays(day, -2) ? walk : null,
     dues: due.length || !gone.du ? due : dueLast, dueNow: due.length,
-    xp, xpAvg, closed: entries.filter(e => e.kind === 'mission').length, timerMin: entries.filter(e => e.kind === 'time').reduce((a, e) => a + (e.mins || 0), 0),
+    xp, xpAvg, xpSlices: xpSlices(entries, st.missions, xpAvg), closed: entries.filter(e => e.kind === 'mission').length, timerMin: entries.filter(e => e.kind === 'time').reduce((a, e) => a + (e.mins || 0), 0),
     streak: sk.current, best: sk.best, weekDays: sk.week, meteo: meteoFresh(meteo),
     sleepH: sleepH != null && !Number.isNaN(sleepH) ? sleepH : null, steps: dd.steps != null ? Number(dd.steps) : null, energy: dd.energy != null ? Number(dd.energy) : null,
     night: sunElevation(Date.now()) < -6, day,

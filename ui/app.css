@@ -1255,11 +1255,12 @@ html { scroll-padding-top: 16px; }
 .tiles3 .tile3.tzh::after { content: ''; position: absolute; inset: -4px; }
 .tile3.tzup { opacity: .25; }
 .tile3.tzghost { position: fixed; z-index: 30; pointer-events: none; overflow: hidden; container-type: inline-size; box-shadow: 0 10px 30px rgb(0 0 0 / .22); transform: scale(1.06); }
-/* Ogni tessera ha un colore solo suo: il sonno quello del Personaggio, la giornata il nero della streak, il meteo il cielo (Pol, 28/12). */
-.fam-day { --c: var(--ink); --o: var(--background); --k: var(--background); }
+/* Ogni tessera ha un colore solo suo: il sonno quello del Personaggio, il meteo il cielo (Pol, 28/12). La giornata è grigia
+   e il colore lo mettono i contatti, negli spicchi dell'esagono (Pol, 29/12: niente nero). */
+.fam-day { --c: var(--neutral); --o: var(--ink); --k: var(--ink); }
 .fam-sky { --c: #CFE0FF; --o: #17357A; --k: #17357A; }
 .fam-skyn { --c: #2B3A86; --o: #DDE6FF; --k: #DDE6FF; }
-@media (prefers-color-scheme: dark) { .fam-day { --c: #44454C; --o: var(--ink); --k: var(--ink); } .fam-sky { --c: #1F3F8A; --o: #DDE6FF; --k: #DDE6FF; } }
+@media (prefers-color-scheme: dark) { .fam-sky { --c: #1F3F8A; --o: #DDE6FF; --k: #DDE6FF; } }
 .fam-due { --c: var(--warning-container); --o: var(--warning-ink); --k: var(--warning-ink); }
 @media (prefers-color-scheme: dark) { .fam-due { --c: var(--warning-ink); --o: var(--warning-container); --k: var(--warning-container); } }
 .tile3 { min-width: 0; padding: 0; border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; background: var(--c); color: var(--o); }

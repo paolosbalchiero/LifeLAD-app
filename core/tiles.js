@@ -1,7 +1,7 @@
 // La griglia delle tessere di Oggi (Pol, 28/12/2026): quattro colonne per due righe, riempita per intero.
 // Tre misure: mezza (h), singola (s), doppia (d). L'ordine lo sceglie Pol trascinandole (`game/tiles`).
 import { addDays } from './dates.js';
-import { missionContact } from './rules.js';
+import { missionContact, entryContact, FAMILY } from './rules.js';
 
 export const TILES = ['xp', 'me', 'bo', 'sy', 'en', 'st', 'tr', 'du'];
 export const COLS = 4, ROWS = 4; // righe da mezza tessera
@@ -62,4 +62,20 @@ export const xpRows = (entries, missions) => {
     by.set(key, { id: m ? e.missionId : null, title: m ? m.short || m.title : e.label || '', contact: m ? missionContact(m) : e.contact, xp: (was?.xp || 0) + e.xp });
   }
   return [...by.values()].reverse();
+};
+
+// La tessera della giornata (Pol, 29/12/2026): l'esagono si chiude a spicchi, uno per famiglia di colore dei contatti,
+// dal più grande. Lunghezze da 0 a 1 sul contorno: arriva a chiudersi alla media; oltre la media si divide tutto.
+// Il contatto è quello della missione, se c'è, altrimenti quello della voce.
+export const xpSlices = (entries, missions = {}, avg = 0) => {
+  const by = {};
+  for (const e of entries || []) {
+    if (!(e.xp > 0)) continue;
+    const c = (missions[e.missionId] && missionContact(missions[e.missionId])) || entryContact(e.contact), fam = FAMILY[c];
+    if (fam) by[fam] = (by[fam] || 0) + e.xp;
+  }
+  const list = Object.entries(by).map(([fam, xp]) => ({ fam, xp })).sort((a, b) => b.xp - a.xp || a.fam.localeCompare(b.fam));
+  const total = list.reduce((a, x) => a + x.xp, 0), den = Math.max(avg, total, 1);
+  let at = 0;
+  return list.map(x => { const s = { ...x, from: at / den, len: x.xp / den }; at += x.xp; return s; });
 };

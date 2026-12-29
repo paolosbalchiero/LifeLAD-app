@@ -48,10 +48,12 @@ export const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5
 const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>';
 
 const frac = (v, max) => Math.max(0, Math.min(1, max ? v / max : 0));
-// Giornata: contorno dell'esagono che si chiude arrivando alla media. Storyline: esagono che si riempie dal basso.
+// Storyline: esagono che si riempie dal basso.
 const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="3.4"/><path d="M12 7.8V12l2.6 1.8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const hexRing = f => `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round"><path d="M12 3 19.79 7.5v9L12 21 4.21 16.5v-9Z" opacity=".22"/>${f > 0 ? `<path class="trun" d="M12 3 19.79 7.5v9L12 21 4.21 16.5v-9Z" pathLength="100" stroke-dasharray="${(100 * f).toFixed(1)} 100" stroke-linecap="round"/>` : ''}</g></svg>`;
 const hexFill = (f, id) => `<svg viewBox="0 0 24 24" aria-hidden="true"><defs><clipPath id="${id}"><rect x="0" y="${(22.5 - 21 * f).toFixed(1)}" width="24" height="24"/></clipPath></defs><path d="${HEX}" opacity=".22"/><path d="${HEX}" clip-path="url(#${id})"/></svg>`;
+// Giornata (Pol, 29/12/2026): il contorno si chiude a spicchi, ognuno col colore del contatto che ha dato quegli XP
+// (core/tiles.js xpSlices); sotto, il contorno tenue. Niente XP: il contorno tenue e basta.
+const hexSlices = list => `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke-width="3.4" stroke-linejoin="round"><path d="M12 3 19.79 7.5v9L12 21 4.21 16.5v-9Z" stroke="currentColor" opacity=".22"/>${list.map(x => `<path class="trun" d="M12 3 19.79 7.5v9L12 21 4.21 16.5v-9Z" pathLength="100" stroke="var(--${x.fam}-mark)" stroke-dasharray="0 ${(100 * x.from).toFixed(2)} ${(100 * x.len).toFixed(2)} 100"/>`).join('')}</g></svg>`;
 const HEX_EMPTY = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19.79 7.5v9L12 21 4.21 16.5v-9Z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-dasharray="4 3"/></svg>`;
 export const hexes = (done, total, max = 12) => {
   const n = Math.min(total, max), d = Math.round(done * n / Math.max(1, total));
@@ -76,7 +78,7 @@ const blank = { me: d => !d.meteo, bo: d => d.sleepH == null, en: d => d.energy 
 export const tilesStrip = (d, { bump = new Set(), loading = false } = {}) => {
   const w = d.meteo, pages = storyPages(d), s = d.stories.find(x => x.name === d.storyName), fam = fams(d), body = k => bodyIcon(k).replace('class="gl" ', ''), tn = d.trend.train;
   const F = {
-    xp: () => [face(hexRing(frac(d.xp, d.xpAvg)), d.xp), `${t('tl.xpLabel', { n: d.xp })}, ${t('tl.streakLabel', { n: d.streak })}`],
+    xp: () => [face(hexSlices(d.xpSlices || []), d.xp), `${t('tl.xpLabel', { n: d.xp })}, ${t('tl.streakLabel', { n: d.streak })}`],
     me: () => w ? [face(W_ICO[kind(w.code)], `${w.temp}°`), t('tl.meteoLabel', { n: w.temp })] : [W_ICO.sun, t('tl.meteoNone')],
     bo: () => d.sleepH != null ? [face(MOON, hours(d.sleepH)), `${t('tl.sleep')} ${hours(d.sleepH)}`] : [MOON, t('tl.noNight')],
     en: () => d.energy != null ? [face(body('energy'), `${d.energy}/5`), t('tl.energy', { n: d.energy })] : [body('energy'), t('tr.energy')],
