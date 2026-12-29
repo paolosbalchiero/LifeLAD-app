@@ -77,15 +77,15 @@ test('reminders when the card appears', () => {
 });
 test('morning script: writes the menu only if on and possible', () => {
   const s = state(), now = at('08:15'), good = dish('zuppa', [{ p: 'funghi', q: 2 }]);
-  const errs = (dishes, st = s) => planWrites(st, { dishes }, now).errors.join(' ');
-  assert.equal(planWrites(s, { dishes: [good] }, now).writes.find(w => w.id === 'menu').data.dishes[0].t, 'Piatto zuppa');
+  const errs = (dishes, st = s) => planWrites(st, { checked: { calendar: 0, mail: 0 }, dishes }, now).errors.join(' ');
+  assert.equal(planWrites(s, { checked: { calendar: 0, mail: 0 }, dishes: [good] }, now).writes.find(w => w.id === 'menu').data.dishes[0].t, 'Piatto zuppa');
   assert.match(errs([dish('x', [{ p: 'drago', q: 1 }])]), /drago non è in dispensa/);
   assert.match(errs([dish('x', [{ p: 'funghi', q: 9 }])]), /non si può fare/);
   assert.match(errs([{ ...good, ico: 'zz', steps: [] }]), /icona.*passi/);
   assert.match(errs([good, good]), /stesso id/);
   const off = { ...s, game: {} };
   assert.match(errs([good], off), /spento/);
-  assert.ok(!planWrites(off, {}, now).writes.some(w => w.id === 'menu'));
+  assert.ok(!planWrites(off, { checked: { calendar: 0, mail: 0 } }, now).writes.some(w => w.id === 'menu'));
   assert.equal(situation(off, now).cook, undefined);
   assert.deepEqual(situation(s, now).cook.pantry.map(p => [p.id, p.soon]), [['riso', false], ['burro', true], ['funghi', false]]);
 });

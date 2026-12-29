@@ -71,40 +71,29 @@ export const offSheet = (w, missions) => `<div class="veil msheet-veil off-veil"
   <p class="mono muted ohint">${t('o.offHint')}</p>
 </div></div>`;
 
-// Il brief del mattino (Pol, 25/12, disegno A): la catena delle missioni e sotto impegni, scadenze e mail; toccando un
-// segno si apre il suo elenco.
-const CLOCK_ICO = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 7.6V12l3 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const MAIL_ICO = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17v12h-17Z M4 6.5l8 6.5 8-6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 const brHm = min => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
-// La missione della giornata: tocchi la storyline, poi scegli tra quelle che oggi si possono fare. Nel brief con gli
-// esagoni grandi; tolto il brief resta una riga piccola finché non scegli.
-const ASK_ROWS = 5;
-export const askBox = (ask, missions, open = null, small = false, short = {}) => {
-  const s = ask.length === 1 && open !== '' ? ask[0] : ask.find(x => x.name === open);
-  const fam = x => `fam-${FAMILY[x.contact] ?? 'making'}`;
-  const hex = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg>`;
-  // In Oggi (small) la stessa cosa del brief, in una riga sola: esagono col conteggio e nome corto (game/names).
-  const heads = ask.map(x => `<button class="skn ${fam(x)}${s === x ? ' skon' : ''}" data-act="askTab" data-s="${esc(s === x ? '' : x.name)}" aria-expanded="${s === x}"><span class="skh">${hex}<i class="mono">${x.done}/${x.total}</i></span><b>${esc(small ? short[x.name] || x.name : x.name)}</b></button>`).join('');
-  const rows = s ? s.ids.slice(0, ASK_ROWS).map(id => { const m = missions[id]; return `<button class="brl fam-${FAMILY[missionContact(m)] ?? 'making'}" data-act="askPick" data-id="${esc(id)}"><span class="brb"></span><b>${esc(m.short || bareTitle(m.title))}</b><span class="mono">${estimate(m)} min</span><span class="skp">${glyph.plus}</span></button>`; }).join('') : '';
-  return `<div class="skb${small ? ' sksm' : ''}" role="group" aria-label="${esc(t('br.ask'))}"><h3>${t('br.ask')}</h3><div class="sks n${ask.length}">${heads}</div>${rows ? `<div class="brls">${rows}</div>` : ''}</div>`;
-};
-export const briefCard = (b, missions, open = null, ask = '') => {
-  const name = m => esc(m.short || bareTitle(m.title));
-  const fam = m => `fam-${FAMILY[missionContact(m)] ?? 'making'}`;
-  const node = x => { const m = missions[x.id]; return `<button class="brn ${fam(m)}${x.done ? ' brok' : ''}" data-act="open" data-id="${esc(x.id)}"><span class="brh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}"/></svg>${x.done ? glyph.check : icon(missionContact(m), 'ic')}</span><b>${name(m)}</b><span class="mono">${estimate(m)} min</span></button>`; };
-  const chip = (k, ico, txt, label) => `<button class="brc${open === k ? ' bron' : ''}" data-act="briefTab" data-k="${k}" aria-expanded="${open === k}" aria-label="${esc(label)}">${ico}<span>${txt}</span></button>`;
-  const line = (m, ico, txt, right, attr) => `<${attr.startsWith('href') ? 'a' : 'button'} class="brl ${m ? fam(m) : ''}" ${attr}><span class="brb"></span>${ico}<b>${txt}</b>${right ? `<span class="mono">${esc(right)}</span>` : ''}</${attr.startsWith('href') ? 'a' : 'button'}>`;
-  const go = id => `data-act="open" data-id="${esc(id)}"`;
-  const EV = icon('evento', 'ic');
-  const rows = open === 'ev' ? b.events.map(e => line(missions[e.id], EV, name(missions[e.id]), brHm(e.start), go(e.id)))
-    : open === 'due' ? b.dues.map(x => line(missions[x.id], CLOCK_ICO, name(missions[x.id]), t(x.due === b.day ? 'o2.today' : 'o2.tomorrow'), go(x.id)))
-      : open === 'mail' ? b.mails.map(x => line(missions[x.id], MAIL_ICO, esc(x.who ? `${x.who}: ${x.t}` : x.t), x.at, x.id ? go(x.id) : x.u ? `href="${esc(x.u)}" target="_blank" rel="noopener"` : 'disabled')) : [];
-  const chips = [b.events.length ? chip('ev', EV, b.events.length === 1 ? brHm(b.events[0].start) : b.events.length, t(b.events.length === 1 ? 'dv.evOne' : 'dv.evN', { n: b.events.length })) : '',
-    b.dues.length ? chip('due', CLOCK_ICO, b.dues.length, t(b.dues.length === 1 ? 'dv.dueOne' : 'dv.dueN', { n: b.dues.length })) : '',
-    b.mails.length ? chip('mail', MAIL_ICO, b.mails.length, t('br.mails', { n: b.mails.length })) : ''].join('');
-  return `<section class="brief" aria-label="${esc(t('br.title'))}"><button class="ckx brx" data-act="briefShut" aria-label="${t('close')}">${glyph.close}</button>
-    ${b.chain.length ? `<div class="brchain n${b.chain.length}">${b.chain.map(node).join('')}</div>` : ''}
-    ${chips ? `<div class="brcs">${chips}</div>` : ''}${rows.length ? `<div class="brls">${rows.join('')}</div>` : ''}${ask}</section>`;
+// Il resoconto del mattino (Pol, 29/12): un foglio che si apre da solo, un riquadro per ogni controllo; Visto e sparisce.
+const BANG = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v8.5M12 18v.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+const POT = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3Z M2.8 10h18.4 M9 6.5V4.5 M15 6.5V4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const brWhen = w => `${dmy(w.slice(0, 10))} ${w.slice(11, 16)}`;
+export const briefSheet = (b, missions, clock) => {
+  const fam = m => `fam-${FAMILY[missionContact(m)] ?? 'making'}`, name = m => esc(m.short || bareTitle(m.title));
+  // `news`: null = non riuscito, 0 = niente di nuovo.
+  const box = (ico, title, checked, news, rows) => `<section class="rpb${news === null ? ' rpbad' : ''}"><div class="rph">${ico}<span class="rpt"><b>${title}</b>${checked ? `<span class="mono">${checked}</span>` : ''}</span><span class="rps">${news === null ? BANG : news ? '' : glyph.check}<span>${news === null ? t('rp.fail') : news ? t(news === 1 ? 'rp.one' : 'rp.many', { n: news }) : t('rp.none')}</span></span></div>${rows.length ? `<div class="brls">${rows.join('')}</div>` : ''}</section>`;
+  const c = b.calendar, m = b.mail;
+  const changes = c.changes.map(x => { const e = missions[x.id]; return `<button class="brl ${fam(e)}" data-act="open" data-id="${esc(x.id)}"><span class="brb"></span><span class="rpl"><b>${name(e)}</b><span class="mono">${t(x.k === 'new' ? 'rp.new' : 'rp.moved')} · ${x.from ? `${brWhen(x.from)} → ` : ''}${brWhen(e.when)}</span></span></button>`; });
+  const mails = m.list.map(x => { const e = x.id && missions[x.id], tag2 = x.u ? 'a' : 'button';
+    return `<${tag2} class="brl ${e ? fam(e) : ''}" ${x.u ? `href="${esc(x.u)}" target="_blank" rel="noopener"` : e ? `data-act="open" data-id="${esc(x.id)}"` : 'disabled'}><span class="brb"></span><span class="rpl"><b>${esc(x.t)}</b><span class="mono">${esc([x.who, x.at].filter(Boolean).join(' · '))}</span></span></${tag2}>`; });
+  return `<div class="veil msheet-veil off-veil" data-act="offShut"><div class="msheet idk off rp" role="dialog" aria-modal="true" aria-label="${esc(t('br.title'))}" data-act="noop">
+    <div class="shgrab"><span class="grab" aria-hidden="true"></span></div>
+    <div class="phead"><h2>${t('br.title')}</h2><span class="mono muted">${esc(clock)}</span></div>
+    ${box(icon('evento', 'ic'), t('rp.cal'), c.n === null ? '' : t(c.n === 1 ? 'rp.calOne' : 'rp.calN', { n: c.n }), c.n === null ? null : c.changes.length, changes)}
+    ${box(MAIL_ICO, t('rp.mail'), m.n === null ? '' : t(m.n === 1 ? 'rp.mailOne' : 'rp.mailN', { n: m.n }), m.n === null ? null : m.list.length, mails)}
+    ${b.dishes ? box(POT, t('rp.cook'), '', b.dishes, []) : ''}
+    ${b.notes.length ? `<section class="rpb"><h3>${t('rp.notes')}</h3><ul class="rpn">${b.notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
+    <button class="rpgo" data-act="briefSeen">${glyph.check}<span>${t('rp.seen')}</span></button>
+  </div></div>`;
 };
 
 // La scelta della sera (Pol, 24/12): gli impegni di domani e tre missioni; ne tocchi una e domani è la principale.

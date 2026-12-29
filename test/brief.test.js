@@ -1,29 +1,27 @@
-// Il brief del mattino (Pol, 25/12/2026): catena, impegni, scadenze e mail; quando compare e quando va via.
+// Il resoconto del mattino (Pol, 29/12/2026): cosa mostra, fino a quando, e la presa visione. Dati inventati.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { briefView } from '../core/index.js';
+import { briefView, seeBrief, applyW } from '../core/index.js';
 
-const at = (hm, d = '2026-12-21') => Date.parse(`${d}T${hm}:00+01:00`);
-const M = (id, x = {}) => ({ id, title: id, contact: 'studio', type: 'secondaria', mins: 20, status: 'open', ...x });
-const state = (x = {}, over = {}) => ({
-  log: {}, days: {},
-  missions: { a: M('a'), b: M('b'), c: M('c'), gone: M('gone', { dropped: true }), due: M('due', { due: '2026-12-22' }), ev: M('ev', { type: 'evento', when: '2026-12-21T18:00' }), old: M('old', { type: 'evento', when: '2026-12-21T07:00', mins: 30 }), ...over },
-  game: { brief: { day: '2026-12-21', ids: ['a', 'gone', 'zz', 'b', 'c'], mails: [{ t: 'Conferma', who: 'Wario', missionId: 'a', u: 'https://mail.google.com/x' }, { t: 'Altro', missionId: 'zz', u: 'javascript:alert(1)' }], ...x } }
-});
-test('chain, appointments still to come, deadlines and mail', () => {
+const at = (hm, d = '2027-01-12') => Date.parse(`${d}T${hm}:00+01:00`);
+const state = (x = {}) => ({ missions: { ev: { id: 'ev', title: 'Kart' }, gone: { id: 'gone', dropped: true } }, game: { brief: { day: '2027-01-12', savedAt: 1,
+  calendar: { n: 4, changes: [{ id: 'ev', k: 'new' }, { id: 'gone', k: 'new' }, { id: 'zz', k: 'moved' }] },
+  mail: { n: 8, list: [{ t: 'Conferma', who: 'Wario', missionId: 'ev', u: 'https://mail.google.com/x' }, { t: 'Altro', missionId: 'zz', u: 'javascript:alert(1)' }] }, notes: ['Una nota'], ...x } } });
+
+test('what was checked and found, only what still exists, only safe links', () => {
   const b = briefView(state(), at('08:20'));
-  assert.deepEqual(b.chain.map(x => x.id), ['a', 'b', 'c']);
-  assert.deepEqual([b.events.map(e => e.id), b.dues.map(x => x.id)], [['ev'], ['due']]);
-  assert.deepEqual(b.mails.map(x => [x.id, x.u]), [['a', 'https://mail.google.com/x'], [null, null]]);
+  assert.deepEqual([b.calendar.n, b.calendar.changes.map(c => c.id), b.mail.n, b.notes], [4, ['ev'], 8, ['Una nota']]);
+  assert.deepEqual(b.mail.list.map(x => [x.id, x.u]), [['ev', 'https://mail.google.com/x'], [null, null]]);
+  assert.equal(briefView(state({ mail: { n: null, list: [] } }), at('08:20')).mail.n, null, 'non riuscito');
 });
-test('only today, until noon, or two hours after it was first seen; gone when shut or all done', () => {
-  assert.equal(briefView(state({ day: '2026-12-20' }), at('08:20')), null);
-  assert.equal(briefView(state(), at('08:20'), { hidden: '2026-12-21' }), null);
-  assert.equal(briefView(state(), at('12:10'), { seenAt: at('08:20') }), null);
-  assert.ok(briefView(state(), at('12:10'), { seenAt: at('11:30') }));
-  assert.ok(briefView(state(), at('13:00')), 'svegliato tardi: lo vede lo stesso');
-  const done = { status: 'done', doneAt: at('08:00') };
-  assert.deepEqual(briefView(state({}, { a: M('a', done) }), at('09:00')).chain.map(x => x.done), [true, false, false]);
-  assert.equal(briefView(state({}, { a: M('a', done), b: M('b', done), c: M('c', done) }), at('09:00')), null);
-  assert.equal(briefView({ missions: {}, log: {}, days: {}, game: {} }, at('09:00')), null);
+test('all day until seen, never the day after, never the old format', () => {
+  const s = state();
+  assert.ok(briefView(s, at('23:30')));
+  assert.equal(briefView(s, at('08:00', '2027-01-13')), null);
+  assert.equal(briefView(state({ calendar: undefined }), at('09:00')), null);
+  assert.equal(briefView({ missions: {}, game: {} }, at('09:00')), null);
+  const r = seeBrief(s, at('09:00')), s1 = applyW(s, r.writes);
+  assert.equal(briefView(s1, at('09:01')), null);
+  assert.equal(s1.game.brief.mail.n, 8, 'il contenuto resta');
+  assert.equal(seeBrief(s1, at('09:02')), null);
 });

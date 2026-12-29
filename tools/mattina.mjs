@@ -1,15 +1,15 @@
 // L'attività del mattino di Claude (docs/mattina.md nel repository dei dati).
 //   node tools/mattina.mjs leggi  <cartella dati> [--at ISO]              → la situazione di oggi, in JSON
-//   node tools/mattina.mjs scrivi <cartella dati> <piano.json> [--at ISO] → controlla e scrive coda, brief e impegni
-// piano.json: { ids: [fino a 3], mails: [{ t, who, at, missionId, u }], dishes: [{ id, t, ico, mins, for, ing: [{ p, q, soon }], steps: [] }], events: [{ gcal, title, when, mins, contact, people, place, link, missionId }] }
-// Se qualcosa non torna non scrive niente: missioni inventate, chiuse, bloccate, che oggi non si possono fare.
+//   node tools/mattina.mjs scrivi <cartella dati> <piano.json> [--at ISO] → controlla e scrive resoconto e impegni
+// piano.json: { checked: { calendar: n | null, mail: n | null }, notes: [fino a 5], mails: [{ t, who, at, missionId, u }], dishes: [{ id, t, ico, mins, for, ing: [{ p, q, soon }], steps: [] }], events: [{ gcal, title, when, mins, contact, people, place, link, missionId }] }
+// `checked`: quanti eventi e quante mail sono stati guardati, null se il controllo non è riuscito (e allora una nota dice perché).
+// Le missioni le organizza Pol (29/12/2026): niente coda. Se qualcosa non torna non scrive niente.
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buildToday, dayLineOf, gameDay, addDays, followed, nextStep, estimate, missionContact, bareTitle, isDone, isBlocked, isWaiting, parseHealth, mergeHealth, sleepHours, LAD_CONTACTS, cookOn, runsOut, ingredients, DISH_ICONS, MEALS } from '../core/index.js';
+import { buildToday, dayLineOf, gameDay, addDays, bareTitle, isDone, parseHealth, mergeHealth, sleepHours, LAD_CONTACTS, cookOn, runsOut, ingredients, DISH_ICONS, MEALS } from '../core/index.js';
 import { parseJsonl, serializeJsonl, applyOp } from '../store/jsonl.js';
 
-const HOURS = ['08:15', '11:00', '15:00', '18:00', '21:00'];
 const WHEN = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
 const at = (day, hm) => { // ora di Roma → ms, anche con l'ora legale
   const guess = Date.parse(`${day}T${hm}:00Z`);
@@ -26,17 +26,6 @@ export const gcalOf = m => {
   return null;
 };
 
-// Le missioni che oggi si possono fare, con la prima ora utile, nell'ordine dell'app.
-export const candidates = (state, nowMs) => {
-  const day = gameDay(nowMs), out = new Map();
-  for (const hm of HOURS) {
-    const t = Math.max(nowMs, at(day, hm));
-    // Senza la coda di prima: si sceglie da capo.
-    for (const r of buildToday({ ...state, game: { ...state.game, queue: null }, nowMs: t }).ranked) if (!out.has(r.id) && !r.solo) out.set(r.id, { ...r, from: t === nowMs ? null : hm });
-  }
-  return [...out.values()].sort((a, b) => a.level - b.level);
-};
-
 export const situation = (state, nowMs) => {
   const day = gameDay(nowMs), { missions } = state;
   const today = buildToday({ ...state, nowMs }), line = dayLineOf(state, day, nowMs), next = dayLineOf(state, addDays(day, 1), nowMs);
@@ -48,10 +37,6 @@ export const situation = (state, nowMs) => {
     events: { today: line.events.map(ev), tomorrow: next.events.map(ev) },
     dues: line.dues.map(x => ({ id: x.id, title: missions[x.id].title, due: x.due })),
     off: today.wanted.missions.map(id => ({ id, title: missions[id].title })),
-    followed: followed(state, nowMs).map(s => s.name), storyPick: today.star,
-    // La principale scelta da Pol la sera prima (game/plan): va per prima in coda.
-    main: state.game?.plan?.day === day && missions[state.game.plan.missionId] && !isDone(missions[state.game.plan.missionId], day) ? state.game.plan.missionId : null,
-    candidates: candidates(state, nowMs).slice(0, 30).map(r => { const m = missions[r.id]; return { id: r.id, title: m.title, contact: missionContact(m), story: m.story || null, mins: estimate(m), energy: m.energy ?? null, due: m.due || null, why: r.why?.kind || null, from: r.from, step: nextStep(m)?.t || null, people: m.people || null }; }),
     calendar: Object.values(missions).filter(m => m.type === 'evento' && m.when >= day).map(m => ({ id: m.id, gcal: gcalOf(m), title: m.title, when: m.when, mins: m.mins || 0, done: isDone(m, day) })),
     // CookLAD: la dispensa e cosa si è cucinato negli ultimi giorni. Solo se è acceso (game/cook).
     ...(cookOn(state.game) ? { cook: {
@@ -65,17 +50,12 @@ export const situation = (state, nowMs) => {
 // Il piano diventa scritture, oppure un elenco di errori.
 export const planWrites = (state, plan, nowMs, rand = Math.random) => {
   const { missions } = state, day = gameDay(nowMs), errors = [], writes = [];
+  if ('ids' in plan) errors.push('niente coda: le missioni le sceglie Pol');
+  const checked = plan.checked || {}, notes = plan.notes || [], changes = [];
+  for (const k of ['calendar', 'mail']) if (checked[k] !== null && !(Number.isInteger(checked[k]) && checked[k] >= 0)) errors.push(`checked.${k}: quanti ne hai guardati, o null se non è riuscito`);
   const text = (v, n) => typeof v === 'string' && v.trim() && v.length <= n;
-  const ids = plan.ids || [], can = new Set(candidates(state, nowMs).map(r => r.id));
-  if (ids.length > 3) errors.push('la coda ha più di 3 missioni');
-  if (new Set(ids).size !== ids.length) errors.push('la coda ha doppioni');
-  for (const id of ids) {
-    const m = missions[id];
-    if (!m) errors.push(`${id}: non esiste`);
-    else if (isDone(m, day) || m.dropped) errors.push(`${id}: già chiusa`);
-    else if (isBlocked(m, missions, nowMs) || isWaiting(m)) errors.push(`${id}: bloccata o in attesa`);
-    else if (!can.has(id)) errors.push(`${id}: oggi non si può fare`);
-  }
+  if (notes.length > 5 || !notes.every(x => text(x, 140))) errors.push('note: al massimo 5, da 140 caratteri');
+  if ((checked.calendar === null || checked.mail === null) && !notes.length) errors.push('un controllo non è riuscito: una nota deve dire perché');
   const mails = plan.mails || [];
   if (mails.length > 5) errors.push('più di 5 mail');
   mails.forEach((x, i) => {
@@ -94,6 +74,7 @@ export const planWrites = (state, plan, nowMs, rand = Math.random) => {
     if (known) {
       if (known.type !== 'evento') return errors.push(`${n}: ${known.id} non è un impegno`);
       if (known.status === 'done' || known.dropped || (known.when === e.when && gcalOf(known))) return;
+      if (known.when !== e.when) changes.push({ id: known.id, k: 'moved', from: known.when });
       return writes.push({ coll: 'missions', id: known.id, data: { ...strip(known), when: e.when, gcal: e.gcal, ...(Number(e.mins) > 0 && known.when !== e.when ? { mins: Number(e.mins) } : {}), ...(known.due && known.due < e.when.slice(0, 10) ? { due: e.when.slice(0, 10) } : {}) } });
     }
     const twin = Object.values(missions).find(m => m.type === 'evento' && m.when === e.when && !m.dropped);
@@ -101,6 +82,7 @@ export const planWrites = (state, plan, nowMs, rand = Math.random) => {
     if (!text(e.title, 120)) return errors.push(`${n}: manca il titolo`);
     if (!LAD_CONTACTS.includes(e.contact)) return errors.push(`${n}: contatto non valido`);
     const id = 'm' + (nowMs + i).toString(36) + Array.from({ length: 5 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(rand() * 36)]).join('');
+    changes.push({ id, k: 'new' });
     byCal.set(e.gcal, { id, type: 'evento', when: e.when, gcal: e.gcal });
     writes.push({ coll: 'missions', id, data: { title: e.title.trim(), contact: e.contact, type: 'evento', when: e.when, mins: Number(e.mins) > 0 ? Number(e.mins) : 60, people: e.people || '', place: e.place || '', gcal: e.gcal,
       links: /^https:\/\/(www|calendar)\.google\.com\//.test(e.link || '') ? [{ t: 'Evento su Google Calendar', u: e.link }] : [], ctx: e.ctx || [], energy: 1, boss: false, meta: false, repeat: '', due: '', story: '', notes: '', steps: [], prereqId: '', prereqText: '', status: 'open', createdAt: nowMs + i } });
@@ -121,8 +103,7 @@ export const planWrites = (state, plan, nowMs, rand = Math.random) => {
     if (!ingredients(d, state.pantry, day)) errors.push(`${n}: con la dispensa non si può fare`);
   });
   if (errors.length) return { errors, writes: [] };
-  writes.push({ coll: 'game', id: 'queue', data: { day, ids } });
-  writes.push({ coll: 'game', id: 'brief', data: { day, ids, mails: mails.map(x => ({ t: x.t.trim(), who: String(x.who || '').slice(0, 30), at: String(x.at || '').slice(0, 5), missionId: x.missionId || '', u: x.u || '' })), savedAt: nowMs } });
+  writes.push({ coll: 'game', id: 'brief', data: { day, calendar: { n: checked.calendar, changes }, mail: { n: checked.mail, list: mails.map(x => ({ t: x.t.trim(), who: String(x.who || '').slice(0, 30), at: String(x.at || '').slice(0, 5), missionId: x.missionId || '', u: x.u || '' })) }, dishes: dishes.length, notes: notes.map(x => x.trim()), savedAt: nowMs } });
   if (cookOn(state.game)) writes.push({ coll: 'game', id: 'menu', data: { day, dishes: dishes.map(d => ({ id: d.id, t: d.t.trim(), ico: d.ico, mins: Number(d.mins), ...(d.for ? { for: d.for } : {}), ing: d.ing.map(x => ({ p: x.p, q: Number(x.q), ...(x.soon ? { soon: true } : {}) })), steps: d.steps })), savedAt: nowMs } });
   return { errors, writes };
 };
@@ -144,6 +125,6 @@ const main = ([cmd, dir, ...rest]) => {
   const iso = new Date(nowMs).toISOString();
   for (const w of writes) files[w.coll] = applyOp(files[w.coll], { op: 'set', id: w.id, data: w.data }, iso);
   for (const c of new Set(writes.map(w => w.coll))) writeFileSync(path(c), serializeJsonl(files[c]));
-  console.log(writes.map(w => `${w.coll}/${w.id}: ${w.data.title ? bareTitle(w.data.title) : (w.data.ids || (w.data.dishes || []).map(d => d.t)).join(', ')}`).join('\n'));
+  console.log(writes.map(w => `${w.coll}/${w.id}: ${w.data.title ? bareTitle(w.data.title) : w.id === 'brief' ? `calendario ${w.data.calendar.n ?? 'non riuscito'}, mail ${w.data.mail.n ?? 'non riuscite'}, note ${w.data.notes.length}` : (w.data.dishes || []).map(d => d.t).join(', ')}`).join('\n'));
 };
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main(process.argv.slice(2));

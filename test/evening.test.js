@@ -2,7 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { eveningView, chooseMain, applyW, undoWrites, buildToday, widgetData } from '../core/index.js';
-import { situation } from '../tools/mattina.mjs';
 
 const at = (hm, d = '2027-01-12') => Date.parse(`${d}T${hm}:00+01:00`), T = '2027-01-13';
 const M = (id, x = {}) => ({ id, title: id, contact: 'studio', type: 'secondaria', mins: 30, energy: 2, status: 'open', steps: [], ...x });
@@ -34,7 +33,6 @@ test('the day after it comes before the queue, but after what is due', () => {
   const s = st([M('a'), M('q')], { plan: { day: T, missionId: 'a' }, queue: { day: T, ids: ['q'] } }), now = t => buildToday({ ...s, nowMs: t }).now;
   assert.deepEqual([now(at('11:00', T)).id, now(at('11:00', T)).source], ['a', 'main']);
   assert.equal(widgetData(s, at('11:00', T)).now.id, 'a');
-  assert.equal(situation(s, at('08:15', T)).main, 'a');
   assert.equal(now(at('11:00', '2027-01-14')).id === 'a' && now(at('11:00', '2027-01-14')).source === 'main', false);
   s.missions.x = M('x', { due: T });
   assert.notEqual(now(at('11:00', T)).source, 'main');

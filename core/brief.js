@@ -1,22 +1,27 @@
-// Il brief del mattino (Pol, 25/12/2026): lo scrive Claude in `game/brief` ({day, ids[], mails[{t, who, at, missionId, u}], savedAt}).
-// La catena delle missioni della mattina; impegni e scadenze si calcolano qui, così sono sempre quelli veri.
-import { gameDay, minuteOfDay } from './dates.js';
-import { isDone } from './missions.js';
-import { dayLineOf } from './today.js';
+// Il resoconto del mattino (Pol, 29/12/2026): cosa ha controllato Claude, cosa ha trovato, cosa ha cambiato e cosa non
+// gli è riuscito. Niente missioni proposte: quelle le organizza Pol. Lo scrive tools/mattina.mjs in `game/brief`:
+// {day, savedAt, calendar: {n, changes: [{id, k: new|moved, from?}]}, mail: {n, list: [{t, who, at, missionId, u}]}, dishes, notes: []};
+// `n: null` = controllo non riuscito. `seen` = quando Pol ha toccato Visto.
+import { gameDay } from './dates.js';
 
-export const BRIEF_END = 12 * 60;
-const STAY = 2 * 3600e3;
+const strip = ({ id, ...data }) => data;
+const count = n => n === null || Number.isFinite(n) ? n : null;
 
-// Resta fino a mezzogiorno, o due ore dalla prima volta che lo vedi se ti svegli tardi (`seenAt`); via quando le missioni
-// sono tutte chiuse o quando lo togli (`hidden`: il giorno in cui l'hai tolto).
-export const briefView = ({ missions, log, game, days }, nowMs, { hidden = null, seenAt = null } = {}) => {
-  const b = game?.brief, day = gameDay(nowMs);
-  if (!b || b.day !== day || hidden === day) return null;
-  if (minuteOfDay(nowMs) >= BRIEF_END && nowMs - (seenAt ?? nowMs) >= STAY) return null;
-  const chain = (b.ids || []).filter(id => missions[id] && !missions[id].dropped).slice(0, 3).map(id => ({ id, done: isDone(missions[id], day) }));
-  const line = dayLineOf({ missions, log, game, days }, day, nowMs);
-  const events = line.events.filter(e => e.end > line.nowMin).map(e => ({ id: e.id, start: e.start }));
-  const mails = (b.mails || []).filter(x => x?.t).slice(0, 5).map(x => ({ t: x.t, who: x.who || '', at: x.at || '', id: missions[x.missionId] ? x.missionId : null, u: /^https:\/\/mail\.google\.com\//.test(x.u || '') ? x.u : null }));
-  if (chain.length ? chain.every(x => x.done) : !events.length && !line.dues.length && !mails.length) return null;
-  return { day, chain, events, dues: line.dues, mails };
+// Fino a fine giornata, finché non è visto. I brief scritti prima del 29/12 non hanno i controlli: non si mostrano.
+export const briefView = ({ missions, game }, nowMs) => {
+  const b = game?.brief;
+  if (!b?.calendar || !b.mail || b.day !== gameDay(nowMs) || b.seen) return null;
+  return {
+    day: b.day, savedAt: b.savedAt,
+    calendar: { n: count(b.calendar.n), changes: (b.calendar.changes || []).filter(c => missions[c.id] && !missions[c.id].dropped) },
+    mail: { n: count(b.mail.n), list: (b.mail.list || []).filter(x => x?.t).slice(0, 5).map(x => ({ t: x.t, who: x.who || '', at: x.at || '', id: missions[x.missionId] ? x.missionId : null, u: /^https:\/\/mail\.google\.com\//.test(x.u || '') ? x.u : null })) },
+    dishes: Number(b.dishes) || 0,
+    notes: (b.notes || []).filter(x => typeof x === 'string' && x)
+  };
+};
+
+// Visto: vale su tutti i dispositivi.
+export const seeBrief = (state, nowMs) => {
+  const b = state.game?.brief;
+  return b && !b.seen ? { writes: [{ coll: 'game', id: 'brief', op: 'set', data: { ...strip(b), seen: nowMs }, message: `Resoconto visto: ${b.day}` }] } : null;
 };

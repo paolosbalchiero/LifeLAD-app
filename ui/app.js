@@ -25,7 +25,7 @@ import { trophyView, monthView, dayLog, nightsView, parseHealth, mergeHealth, ch
 import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
-import { eveningCard, briefCard, askBox, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
+import { eveningCard, briefSheet, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
 import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
@@ -46,7 +46,7 @@ import { navIcon } from './today.js';
 import { nowCard, wantedLine, dayTitle, navItems, familyOf, timerClock, dayLine, thenSection, motoHtml, skyDown } from './today.js';
 import { createDaySwipe } from './dayswipe.js';
 import { dayBody } from './agenda.js';
-import { storyAsk, toggleFollow, dayView, dayBounds, dayLineOf, threadNext, flattenLog, briefView, agendaColumns, phaseAtY, COL_START, COL_END } from '../core/index.js';
+import { toggleFollow, dayView, dayBounds, dayLineOf, threadNext, flattenLog, briefView, seeBrief, agendaColumns, phaseAtY, COL_START, COL_END } from '../core/index.js';
 
 const COLLECTIONS = ['budget', 'char', 'days', 'disc', 'game', 'log', 'missions', 'network', 'pantry', 'places', 'rewards', 'seasons', 'spend', 'wardrobe', 'weeks'];
 const CONFIG_KEY = 'lifelad.config';
@@ -72,8 +72,7 @@ let lastUndo = null;
 // Giorno guardato in Oggi scorrendo la barra; null = oggi.
 let viewDay = null;
 // Brief del mattino: quale elenco è aperto; tolto e prima volta visto restano su questo dispositivo.
-let briefOpen = null, askStory = null; // askStory: la storyline aperta in "Missione di oggi" ('' = chiusa)
-const BRIEF_KEY = 'lifelad.brief';
+let briefLater = false; // il resoconto del mattino tirato giù senza Visto: torna alla prossima apertura
 // "Non adesso" sugli impegni finiti: solo su questo dispositivo e solo per oggi, l'impegno resta fuori posto (regole §10).
 const ASKED_KEY = 'lifelad.askedEv';
 const askedNo = day => { let x = null; try { x = JSON.parse(localStorage.getItem(ASKED_KEY)); } catch {} return x?.day === day ? x.no || [] : []; };
@@ -85,12 +84,6 @@ const COOK_KEY = 'lifelad.cook';
 const cookNo = day => { let x = null; try { x = JSON.parse(localStorage.getItem(COOK_KEY)); } catch {} return x?.day === day ? x.no || [] : []; };
 // CookLAD guasto non deve fermare Oggi (docs/piattaforma.md): sparisce solo la sua scheda.
 const cookHtml = (st, now) => { try { const v = cookView(st, now, cookNo(gameDay(now))); return v ? cookCard(v) : ''; } catch (e) { console.warn('cook', e); return ''; } };
-const briefMine = day => { let x = null; try { x = JSON.parse(localStorage.getItem(BRIEF_KEY)); } catch {} return x?.day === day ? x : { day }; };
-const briefNow = (state, day, nowMs) => {
-  const mine = briefMine(day), b = briefView(state, nowMs, { hidden: mine.shut ? day : null, seenAt: mine.seen });
-  if (b && !mine.seen && document.visibilityState === 'visible') localStorage.setItem(BRIEF_KEY, JSON.stringify({ ...mine, seen: nowMs }));
-  return b;
-};
 let toastTimer = null;
 let celebrate = null;
 let current = null;
@@ -180,7 +173,7 @@ const scheduleSync = () => {
   clearInterval(syncTimer);
   syncTimer = setInterval(() => { if (document.visibilityState === 'visible') store?.sync(); }, SYNC_MS);
 };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Promise.resolve(store?.sync()).then(healthBack).then(widgetTicks); refreshMeteo(); } else if (current) { syncReminders(snapshot()); syncWidget(widgetState()); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { briefLater = false; Promise.resolve(store?.sync()).then(healthBack).then(widgetTicks); refreshMeteo(); } else if (current) { syncReminders(snapshot()); syncWidget(widgetState()); } });
 
 // Guscio nativo, tappa 3: i dati del widget (gli stessi della schermata Oggi) e le spunte fatte dal widget.
 const widgetState = () => ({ ...snapshot(), days: store.all('days') });
@@ -480,11 +473,8 @@ const paint = () => {
     const mine = days[today.day] || {};
     const feel = mine.energy == null || (mine.mood == null && feelOpen === today.day) ? feelRow(today.day, mine) : '';
     const nightTop = feel + (mine.watch || (nightMissing(mine) && new Date(now).getHours() >= 8) ? nightRow(today.day, mine) : '');
-    const brief = briefNow({ ...snapshot(), days }, today.day, now);
     const eve = eveningView(snapshot(), now, localStorage.getItem(EVE_KEY));
-    // La sera si sceglie domani: la missione di oggi non si chiede più.
-    const ask = eve ? null : storyAsk(snapshot(), now);
-    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${eve ? eveningCard(eve, missions, store.all('game').names?.stories ?? {}) : ''}${nightTop}${waitStrips(waits, missions, now)}${brief ? briefCard(brief, missions, briefOpen, ask ? askBox(ask, missions, askStory) : '') : ask ? askBox(ask, missions, askStory ?? '', true, store.all('game').names?.stories ?? {}) : ''}${cookHtml(snapshot(), now)}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}</div>
+    $('body').innerHTML = `<div class="colnow">${tilesHtml(today)}${eve ? eveningCard(eve, missions, store.all('game').names?.stories ?? {}) : ''}${nightTop}${waitStrips(waits, missions, now)}${cookHtml(snapshot(), now)}${nowM ? (nowEnter ? '<div class="nenter">' : '<div>') + nowCard(nowM, { day: today.day, timer: today.timer, why: today.now.source === 'queue' ? { kind: 'queue' } : today.now.why, missions }) + '</div>' : idkCard(idk, missions)}</div>
     <div class="colday">${today.picks.length ? thenSection(today.must, missions, { title: t('mustDo'), day: today.day }) + thenSection(today.picks.filter(id => id !== today.now?.id).map(id => ({ id, why: id === today.star ? { kind: 'follow', story: missions[id].story } : null })), missions, { title: t('picked'), n: today.picks.length, hours: true }) : thenSection(today.then, missions)}${habitsSection(habitList(store.all('log'), now), { all: habAll, popped })}</div>
     <div class="colcon">${nowM ? idkLink() : ''}</div>`;
     popped = null;
@@ -497,6 +487,8 @@ const paint = () => {
   paintSheet();
   paintAsk();
   paintIdk();
+  // Il resoconto del mattino si apre da solo, una volta per apertura dell'app finché non è visto.
+  if (tab === 'today' && !lineDay && !briefLater && !deepId && document.visibilityState === 'visible' && !appBusy() && briefView(snapshot(), Date.now())) { offOpen = 'brief'; history.pushState({ off: 1 }, ''); }
   paintOff(today);
   paintEntry();
   paintDetail();
@@ -1213,12 +1205,16 @@ const paintOff = today => {
   if (!offOpen) { if (slot.innerHTML) slot.innerHTML = ''; return; }
   const box = slot.querySelector('.msheet');
   const keep = box?.scrollTop ?? 0;
-  slot.innerHTML = offSheet(today.wanted, store.all('missions'));
+  const brief = offOpen === 'brief' ? briefView(snapshot(), Date.now()) : null;
+  // Visto su un altro dispositivo mentre era aperto qui.
+  if (offOpen === 'brief' && !brief) { closeOff(); return; }
+  slot.innerHTML = brief ? briefSheet(brief, store.all('missions'), fmtTime(brief.savedAt)) : offSheet(today.wanted, store.all('missions'));
   if (!box) slot.querySelector('.msheet').style.animation = '';
   else { slot.querySelector('.msheet').style.animation = 'none'; slot.querySelector('.msheet').scrollTop = keep; }
 };
 const closeOff = (fromHistory = false) => {
   if (!offOpen) return;
+  if (offOpen === 'brief') briefLater = true;
   offOpen = false;
   document.getElementById('offSlot').innerHTML = '';
   if (!fromHistory && history.state?.off) { skipPop = true; history.back(); }
@@ -1880,7 +1876,7 @@ const HAPTIC = {
   start: 'rigid', startSince: 'rigid', resume: 'rigid', stop: 'soft', discard: 'soft',
   step: 'tap', undo: 'tap', evNot: 'tap', idkOpen: 'tap',
   durLess: 'tick', durMore: 'tick', durOk: 'tap',
-  lineSel: 'tick', tileFlip: 'tick', briefTab: 'tick', askTab: 'tick', nav: 'rigid'
+  lineSel: 'tick', tileFlip: 'tick', nav: 'rigid'
 };
 // La griglia: dov'erano le tessere, il movimento in corso, le ultime scadenze viste e la tessera che si sta trascinando.
 const TILE_MS = 380;
@@ -2603,14 +2599,11 @@ root.addEventListener('click', e => {
   else if (act === 'evNot') { const id = el.dataset.id; askedAdd(current?.day || todayIso(), id); lineSel = null; lineSkip.add(id); paint(); }
   else if (act === 'lineSel') tapLine(el.dataset.k, el.dataset.id);
   else if (act === 'dayNow') showDay(null);
-  else if (act === 'briefTab') { briefOpen = briefOpen === el.dataset.k ? null : el.dataset.k; paint(); }
-  else if (act === 'briefShut') { const day = todayIso(); localStorage.setItem(BRIEF_KEY, JSON.stringify({ ...briefMine(day), shut: true })); paint(); }
+  else if (act === 'briefSeen') { haptic('done'); closeOff(); runAction(s => seeBrief(s, Date.now())); paint(); }
   else if (act === 'dayAgenda' && tab === 'agenda') { if (agMode === 'pile') agGo('week'); else { agMonthOpen = agMonthOpen ? null : agSel.slice(0, 7); haptic('soft'); paintAgenda(); } }
   else if (act === 'dayAgenda') { agJumpTo = viewDay || current?.day || null; trails.agenda = []; goTab('agenda'); }
   else if (act === 'tile') tapTile(el.dataset.k);
   else if (act === 'follow') doFollow(el.dataset.name);
-  else if (act === 'askTab') { askStory = el.dataset.s; paint(); }
-  else if (act === 'askPick') { askStory = null; doPick(el.dataset.id); }
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
   else if (act === 'meShut') closeMe();
   else if (act === 'diaryDay') { agOpenOn = el.dataset.day; trails.agenda = []; goTab('agenda'); }

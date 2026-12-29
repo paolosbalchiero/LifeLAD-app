@@ -1,7 +1,7 @@
 // Lo script dell'attività del mattino: cosa accetta e cosa rifiuta (Pol, 25/12/2026).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planWrites, candidates, situation, gcalOf } from '../tools/mattina.mjs';
+import { planWrites, situation, gcalOf } from '../tools/mattina.mjs';
 
 const NOW = Date.parse('2026-12-21T08:15:00+01:00');
 const M = (id, x = {}) => ({ id, title: id, contact: 'studio', type: 'secondaria', mins: 30, energy: 2, status: 'open', ...x });
@@ -14,30 +14,28 @@ const state = () => ({
 });
 const errs = plan => planWrites(state(), plan, NOW).errors.join(' ');
 
-test('only missions that can be done today, at the first useful hour', () => {
-  const c = Object.fromEntries(candidates(state(), NOW).map(r => [r.id, r.from]));
-  assert.ok('a' in c && 'mail' in c);
-  assert.equal(c.shop, '11:00');
-  for (const id of ['done', 'locked', 'peach', 'snow', 'ev']) assert.ok(!(id in c), id);
-});
+const ok = { checked: { calendar: 1, mail: 8 } };
 test('a wrong plan writes nothing', () => {
-  assert.match(errs({ ids: ['a', 'b', 'c', 'd'] }), /più di 3/);
-  assert.match(errs({ ids: ['zz'] }), /non esiste/);
-  assert.match(errs({ ids: ['done'] }), /già chiusa/);
-  assert.match(errs({ ids: ['locked'] }), /bloccata/);
-  assert.match(errs({ ids: ['peach'] }), /non si può fare/);
-  assert.match(errs({ mails: [{ t: 'Ciao', u: 'https://bowser.example' }] }), /Gmail/);
-  assert.match(errs({ events: [{ gcal: 'x', title: 'Kart', when: '2026-12-20T10:00', contact: 'persone' }] }), /passati/);
-  assert.match(errs({ events: [{ gcal: 'x', title: 'Kart', when: '2026-12-22T18:00', contact: 'persone' }] }), /c'è già ev/);
-  assert.deepEqual(planWrites(state(), { ids: ['a', 'zz'] }, NOW).writes, []);
+  assert.match(errs({ ...ok, ids: ['a'] }), /niente coda/);
+  assert.match(errs({}), /checked.calendar.*checked.mail/);
+  assert.match(errs({ checked: { calendar: null, mail: 3 } }), /perché/);
+  assert.match(errs({ ...ok, notes: ['x'.repeat(141)] }), /note/);
+  assert.match(errs({ ...ok, mails: [{ t: 'Ciao', u: 'https://bowser.example' }] }), /Gmail/);
+  assert.match(errs({ ...ok, mails: [{ t: 'Ciao', missionId: 'zz' }] }), /non esiste/);
+  assert.match(errs({ ...ok, events: [{ gcal: 'x', title: 'Kart', when: '2026-12-20T10:00', contact: 'persone' }] }), /passati/);
+  assert.match(errs({ ...ok, events: [{ gcal: 'x', title: 'Kart', when: '2026-12-22T18:00', contact: 'persone' }] }), /c'è già ev/);
+  assert.deepEqual(planWrites(state(), { ...ok, ids: ['a'] }, NOW).writes, []);
 });
-test('queue and brief for today', () => {
-  const { errors, writes } = planWrites(state(), { ids: ['b', 'mail'], mails: [{ t: 'Conferma', who: 'Wario', at: '7:42', missionId: 'mail' }] }, NOW);
+test('the report says what was checked, found and changed; the queue is never touched', () => {
+  const { errors, writes } = planWrites(state(), { checked: { calendar: 2, mail: null }, notes: ['Posta non raggiungibile'], events: [{ gcal: 'abc123', when: '2026-12-23T19:00' }, { gcal: 'n', title: 'Kart', when: '2026-12-24T17:00', contact: 'persone' }] }, NOW);
   assert.deepEqual(errors, []);
-  assert.deepEqual(writes.map(w => [w.id, w.data.day, w.data.ids]), [['queue', '2026-12-21', ['b', 'mail']], ['brief', '2026-12-21', ['b', 'mail']]]);
+  assert.ok(!writes.some(w => w.id === 'queue'));
+  const b = writes.at(-1).data;
+  assert.deepEqual([b.day, b.calendar.n, b.mail.n, b.notes.length], ['2026-12-21', 2, null, 1]);
+  assert.deepEqual(b.calendar.changes.map(c => [c.k, c.from]), [['moved', '2026-12-22T18:00'], ['new', undefined]]);
 });
 test('calendar: known events are left alone, moved ones follow, new ones are created once', () => {
-  const s = state(), run = e => planWrites(s, { events: [e] }, NOW).writes.filter(w => w.coll === 'missions');
+  const s = state(), run = e => planWrites(s, { ...ok, events: [e] }, NOW).writes.filter(w => w.coll === 'missions');
   assert.equal(gcalOf(s.missions.ev), 'abc123');
   assert.deepEqual(run({ gcal: 'abc123', when: '2026-12-22T18:00' }), []);
   const [mv] = run({ gcal: 'abc123', when: '2026-12-23T19:00', mins: 90 });
