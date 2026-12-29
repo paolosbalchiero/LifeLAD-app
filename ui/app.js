@@ -1,5 +1,5 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
-import { haptic, syncReminders, syncSoon, syncWidget, takeTicks, readHealth, inShell } from './native.js';
+import { haptic, syncReminders, syncSoon, syncWidget, takeTicks, takeReminders, readHealth, inShell } from './native.js';
 import { nextStep, sleepHours, cookView, chooseDish, eveningView, seeEvening, sundayView, seeSunday } from '../core/index.js';
 import { cookCard } from './cook.js';
 import { orderStory, storyPage, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine, sunElevation, tileOrder, tileSizes, packTiles, dropTile, saveTiles } from '../core/index.js';
@@ -26,7 +26,7 @@ import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft,
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { eveningSheet, sundaySheet, briefSheet, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
-import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows, xpSlices, tileStacks, freeTiles, stackAdd, stackOff, STACKABLE, dayMeals, cookWeek, pantryByPlace } from '../core/index.js';
+import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows, xpSlices, reminderWrites, tileStacks, freeTiles, stackAdd, stackOff, STACKABLE, dayMeals, cookWeek, pantryByPlace } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
 import { gameDay, addDays, insideXp, tappaXp, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
@@ -167,7 +167,7 @@ const startStore = () => {
   files = createPrivateFiles({ github, storage: localStorage });
   store = createStore({ github, storage: localStorage, collections: COLLECTIONS, version: APP_VERSION });
   store.subscribe(() => paint());
-  const loaded = store.load().then(r => { pullHealth(); widgetTicks(); return r; });
+  const loaded = store.load().then(r => { pullHealth(); widgetTicks(); phoneReminders(); return r; });
   loadCatalog();
   return loaded;
 };
@@ -176,12 +176,21 @@ const scheduleSync = () => {
   clearInterval(syncTimer);
   syncTimer = setInterval(() => { if (document.visibilityState === 'visible') store?.sync(); }, SYNC_MS);
 };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { dayLater = ''; Promise.resolve(store?.sync()).then(healthBack).then(widgetTicks); refreshMeteo(); } else if (current) { syncReminders(snapshot()); syncWidget(widgetState()); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { dayLater = ''; Promise.resolve(store?.sync()).then(healthBack).then(widgetTicks).then(phoneReminders); refreshMeteo(); } else if (current) { syncReminders(snapshot()); syncWidget(widgetState()); } });
 
 // Guscio nativo, tappa 3: i dati del widget (gli stessi della schermata Oggi) e le spunte fatte dal widget.
 const widgetState = () => ({ ...snapshot(), days: store.all('days') });
 // Una spunta del widget si salva solo se il passo è ancora quello che il widget mostrava: se intanto è cambiato
 // (fatto altrove, missione chiusa o tolta) non c'è più niente da fare e il guscio la dimentica.
+// I promemoria di Siri diventano missioni (core/remind.js); il guscio segna completati quelli entrati.
+const phoneReminders = () => {
+  let n = 0;
+  takeReminders(rem => {
+    const r = runAction(s => reminderWrites({ ...s, network: store.all('network') }, rem, Date.now()));
+    if (r?.writes.length) n++;
+    return !!r;
+  }, () => { if (n) { showToast(t(n === 1 ? 'rm.one' : 'rm.many', { n })); paint(); } n = 0; });
+};
 const widgetTicks = () => takeTicks(x => {
   const m = store?.all('missions')[x?.m];
   const st = m && nextStep(m);
@@ -1944,13 +1953,13 @@ const PEEK_OF = k => { const el = document.querySelector(`.tiles3 [data-pk=${k}]
 // Carta che va in fondo (Pol, 29/12, tavola pila-animazione): col dito di lato la carta davanti segue il dito girandosi
 // un poco; lasciata oltre un quarto (o di slancio) esce, va in fondo e quella dietro cresce e viene avanti. Verso destra
 // torna davanti quella in fondo. Un tocco senza movimento apre la tessera; tenendo premuto si entra in modifica.
-const CARD_EASE = 'cubic-bezier(.2, .8, .2, 1)';
+const CARD_EASE = 'cubic-bezier(.2, .8, .2, 1)', CARD_MIN = .12;
 const stacksReady = () => {
   for (const scr of document.querySelectorAll('.tiles3 .tstk')) {
     const slot = scr.dataset.slot, btn = scr.closest('.tile3');
     const cards = () => [...scr.children], frontEl = () => scr.querySelector('.tpg.front') || scr.firstElementChild;
     const other = dir => { const l = cards(), i = l.indexOf(frontEl()); return l[(i + (dir > 0 ? 1 : -1) + l.length) % l.length]; };
-    const pose = (el, css, ms = 0) => { el.style.transition = ms ? `transform ${ms}ms ${CARD_EASE}` : 'none'; el.style.transform = css; };
+    const pose = (el, css, ms = 0) => { el.style.transition = ms ? `transform ${ms}ms ${CARD_EASE}, opacity ${ms}ms ${CARD_EASE}` : 'none'; el.style.transform = css; };
     let g = null;
     scr.addEventListener('touchstart', e => { const p = e.touches[0]; g = { x: p.clientX, y: p.clientY, dx: 0, on: false, t: performance.now(), next: null }; }, { passive: true });
     scr.addEventListener('touchmove', e => {
@@ -1966,7 +1975,9 @@ const stacksReady = () => {
       if (g.next && g.next !== next) { g.next.style.zIndex = ''; pose(g.next, ''); }
       g.dx = dx; g.next = next;
       next.style.zIndex = 2;
-      pose(frontEl(), `translateX(${dx}px) rotate(${k * 9}deg) scale(${1 - Math.abs(k) * .12})`);
+      // Più ci si allontana più la carta sparisce, in modo esponenziale fino a un velo leggero (Pol, 29/12).
+      const f = frontEl(); f.style.opacity = String(CARD_MIN + (1 - CARD_MIN) * Math.exp(-3 * Math.abs(k)));
+      pose(f, `translateX(${dx}px) rotate(${k * 9}deg) scale(${1 - Math.abs(k) * .12})`);
       pose(next, `scale(${.92 + .08 * Math.abs(k)})`);
     }, { passive: false });
     const end = () => {
@@ -1975,15 +1986,16 @@ const stacksReady = () => {
       const front = frontEl(), next = d.next, w = scr.clientWidth || 1, speed = Math.abs(d.dx) / Math.max(1, performance.now() - d.t);
       const done = () => { btn.style.zIndex = ''; tileTouch = false; setTimeout(() => { tileScroll = false; if (paintLater) { paintLater = false; paint(); } }, 60); };
       if (!next || (Math.abs(d.dx) < w * .25 && speed < .5)) {
-        pose(front, '', 220); if (next) { pose(next, '', 220); setTimeout(() => { next.style.zIndex = ''; }, 220); }
+        front.style.opacity = ''; pose(front, '', 220); if (next) { pose(next, '', 220); setTimeout(() => { next.style.zIndex = ''; }, 220); }
         setTimeout(done, 220); return;
       }
       const sign = d.dx < 0 ? -1 : 1, motion = motionOk();
+      front.style.opacity = String(CARD_MIN);
       pose(front, `translateX(${sign * 70}%) rotate(${sign * 9}deg) scale(.86)`, motion ? 160 : 0);
       setTimeout(() => {
         front.classList.remove('front'); front.style.zIndex = 0;
         next.classList.add('front'); next.style.zIndex = '';
-        pose(front, '', motion ? 200 : 0); pose(next, '', motion ? 200 : 0);
+        front.style.opacity = ''; pose(front, '', motion ? 200 : 0); pose(next, '', motion ? 200 : 0);
         setTimeout(() => { front.style.zIndex = ''; done(); }, motion ? 200 : 0);
         const pk = next.dataset.pk;
         if (pk === slot) delete tileFront[slot]; else tileFront[slot] = pk;

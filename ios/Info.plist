@@ -18,6 +18,7 @@
 	<!-- Solo per le prove sul simulatore con un server sul Mac. -->
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>NSLocationWhenInUseUsageDescription</key><string>Per mostrarti sulla mappa e avvisarti vicino a una Scoperta. La posizione resta sul telefono.</string>
+	<key>NSRemindersFullAccessUsageDescription</key><string>Per portare in LifeLAD quello che chiedi a Siri di ricordarti, con la sua data; poi il promemoria viene segnato come completato.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key><string>Per scrivere nel calendario "LifeLAD" gli impegni segnati nell'app che non sono già su Google, e tenerli aggiornati.</string>
 	<key>NSCameraUsageDescription</key><string>Per la foto di una Scoperta.</string>
 	<key>NSHealthShareUsageDescription</key><string>Sonno, passi, calorie attive, battiti a riposo e allenamenti degli ultimi giorni, per il check-in e la missione degli allenamenti. Vanno solo nei tuoi dati privati.</string>

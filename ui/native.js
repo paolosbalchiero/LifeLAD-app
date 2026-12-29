@@ -88,6 +88,19 @@ export const takeTicks = apply => {
   send({ k: 'ticks' });
 };
 
+// ---------- Promemoria (Pol, 29/12/2026) ----------
+// Il guscio dà i promemoria non completati della lista predefinita (dove li mette Siri); `apply(rem)` torna true se l'ha
+// messo in LifeLAD (o c'era già), e il guscio segna completati quelli fatti.
+export const takeReminders = (apply, after = () => {}) => {
+  if (!post) return;
+  W.lad.reminders = list => {
+    const done = (Array.isArray(list) ? list : []).filter(x => { try { return apply(x) !== false; } catch (e) { console.warn('promemoria', x?.id, e); return false; } }).map(x => x.id);
+    if (done.length) send({ k: 'remindersDone', ids: done });
+    after();
+  };
+  send({ k: 'reminders' });
+};
+
 // ---------- Salute (tappa 4) ----------
 // Il guscio legge Salute e torna il testo del Comando rapido (core/health.js parseHealth); null se non può.
 export const readHealth = (timeout = 20000) => !post ? Promise.resolve(null) : new Promise(resolve => {
@@ -97,5 +110,5 @@ export const readHealth = (timeout = 20000) => !post ? Promise.resolve(null) : n
 });
 
 // Risposte del guscio alla pagina: `reply` per le prove (notifiche in attesa), `ticks` per le spunte del widget.
-W.lad = { reply: () => {}, ticks: () => {}, health: () => {} };
+W.lad = { reply: () => {}, ticks: () => {}, health: () => {}, reminders: () => {} };
 export const ask = (what, fn) => { W.lad.reply = fn; send({ k: 'ask', what }); };
