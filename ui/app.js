@@ -2125,6 +2125,9 @@ const shutNow = (fromHistory = false) => {
 createSheets({ root, own: (motion, box) => box.matches('.tcard') ? shutTile(motion) : shutSheet(false, motion), sourceOf: srcOf, grow: (box, from) => box.animate([{ clipPath: clipOf(box, from) }, { clipPath: `inset(0px 0px 0px 0px round ${box.matches('.mcard') ? '0px' : '22px 22px 0px 0px'})` }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' }) });
 window.addEventListener('popstate', () => {
   if (skipPop) { skipPop = false; return; }
+  // Un link #m= (widget, Calendario, notifica) cambia l'indirizzo e il browser lo dà anche come "indietro": non è un
+  // indietro, è la scheda nuova che arriva (hashchange → readDeep). Prima chiudeva quella aperta e basta (Pol, 29/12).
+  if (/^#[mtd]=/.test(location.hash)) return;
   if (plus) closePlus(true);
   else if (entryOpen) { entryOpen = null; document.getElementById('daySlot').innerHTML = ''; }
   else if (idk.sheet) closeIdk(true);
