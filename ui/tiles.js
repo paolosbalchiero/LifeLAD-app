@@ -73,9 +73,14 @@ const storyFace = (s, i) => s
 // Dove sta una tessera: percentuali della griglia e mezze righe da 48 px (40 più lo spazio).
 export const tileBox = p => ({ left: `calc((100% + 8px) * ${p.c / 4})`, top: `${p.r * 48}px`, width: `calc((100% + 8px) * ${p.w / 4} - 8px)`, height: `${p.h * 48 - 8}px` });
 const css = p => Object.entries(tileBox(p)).map(([k, v]) => `${k}:${v}`).join(';');
-const fams = d => ({ xp: 'day', me: d.night ? 'skyn' : 'sky', bo: 'making', en: 'musica', st: 'doveri', tr: 'cura', du: 'due', sy: d.stories.find(x => x.name === d.storyName)?.fam });
-const blank = { me: d => !d.meteo, bo: d => d.sleepH == null, en: d => d.energy == null, st: d => !d.walk, du: d => !d.dues.length };
-export const tilesStrip = (d, { bump = new Set(), loading = false } = {}) => {
+// Le tessere dei LAD hanno il colore del dettaglio del loro logo (Pol, 29/12): CookLAD arancione.
+const fams = d => ({ xp: 'day', me: d.night ? 'skyn' : 'sky', bo: 'making', en: 'musica', st: 'doveri', tr: 'cura', du: 'due', sy: d.stories.find(x => x.name === d.storyName)?.fam, cook: 'musica' });
+const blank = { me: d => !d.meteo, bo: d => d.sleepH == null, en: d => d.energy == null, st: d => !d.walk, du: d => !d.dues.length, cook: d => !d.meals?.list.length };
+// Il colore che spunta di lato da una pila: quello della tessera dietro (Pol, 29/12, variante 1B).
+export const PEEK = { day: 'var(--secondary-ink)', sky: '#8FB0FF', skyn: '#2B3A86', due: 'var(--yellow)', making: 'var(--making-mark)', musica: 'var(--musica-mark)', doveri: 'var(--doveri-mark)', cura: 'var(--cura-mark)', persone: 'var(--persone-mark)', none: 'var(--line)' };
+export const POT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3Z M2.8 10h18.4 M9 6.5V4.5 M15 6.5V4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const mealDots = slots => `<span class="tmls" aria-hidden="true">${slots.map(x => `<i class="${x ? 'on' : ''}"></i>`).join('')}</span>`;
+export const tilesStrip = (d, { bump = new Set(), loading = false, edit = false, front = {} } = {}) => {
   const w = d.meteo, pages = storyPages(d), s = d.stories.find(x => x.name === d.storyName), fam = fams(d), body = k => bodyIcon(k).replace('class="gl" ', ''), tn = d.trend.train;
   const F = {
     xp: () => [face(hexSlices(d.xpSlices || []), d.xp), `${t('tl.xpLabel', { n: d.xp })}, ${t('tl.streakLabel', { n: d.streak })}`],
@@ -85,11 +90,21 @@ export const tilesStrip = (d, { bump = new Set(), loading = false } = {}) => {
     st: () => d.walk ? [face(body('body'), kilo(d.walk.steps)), `${t('tl.steps', { n: d.walk.steps })}, ${dayShort(d.walk.day)}`] : [body('body'), t('tr.body')],
     tr: () => [face(body('train'), tn.goal ? `${tn.n}/${tn.goal}` : tn.n), `${t('tr.train')} ${tn.n}`],
     sy: () => [`<span class="tscr" id="tscr">${pages.map(storyFace).join('')}</span>`, s ? `${s.name}, ${s.done}/${s.total}` : t('tl.storyNone')],
-    du: () => [wide(CLOCK, d.dues.length, d.dues[0]?.short), t(d.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: d.dues.length })]
+    du: () => [wide(CLOCK, d.dues.length, d.dues[0]?.short), t(d.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: d.dues.length })],
+    cook: () => { const m = d.meals || { list: [], slots: [false, false, false], kcal: null }; return [`${POT}${mealDots(m.slots)}${m.kcal != null ? `<b>${m.kcal}</b>` : ''}`, t('tl.meals', { n: m.slots.filter(Boolean).length })]; }
+  };
+  const famOf = k => blank[k]?.(d) ? 'none' : fam[k];
+  // Una pila: le pagine scorrono di lato come le storyline; in modifica, il − toglie quelle dei LAD.
+  const stack = (k, list) => {
+    const pages = [k, ...list], at = Math.max(0, pages.indexOf(front[k])), next = pages[(at + 1) % pages.length];
+    const page = pk => `<span class="tpg ${famOf(pk) === 'none' ? 'tnone' : `fam-${famOf(pk)}`}" data-pk="${pk}">${F[pk]()[0]}${edit && pk !== k ? `<em class="toff" data-act="tileOff" data-k="${pk}" role="button" aria-label="${esc(t('tl.off'))}">−</em>` : ''}</span>`;
+    return { html: `<span class="tstk" data-slot="${k}">${pages.map(page).join('')}</span>`, peek: PEEK[famOf(next)] || PEEK.none };
   };
   const tile = k => {
-    const p = d.lay[k] || d.gone[k], no = blank[k]?.(d), [html, label] = F[k]();
-    return `<button class="tile3 tz${p.size}${k === 'sy' ? ' tstory' : no ? ' tempty' : ` fam-${fam[k]}`}${bump.has(k) ? ' bump' : ''}${loading && k === 'me' && no ? ' tload' : ''}" style="${css(p)}" data-act="tile" data-k="${k}" aria-label="${esc(label)}">${html}</button>`;
+    const p = d.lay[k] || d.gone[k], no = blank[k]?.(d), [html, label] = F[k](), st = d.stacks?.[k]?.length ? stack(k, d.stacks[k]) : null;
+    return `<button class="tile3 tz${p.size}${k === 'sy' ? ' tstory' : st ? ' tstack' : no ? ' tempty' : ` fam-${fam[k]}`}${bump.has(k) ? ' bump' : ''}${loading && k === 'me' && no ? ' tload' : ''}" style="${css(p)}${st ? `;--peek:${st.peek}` : ''}" data-act="tile" data-k="${k}" aria-label="${esc(label)}">${st ? st.html : html}</button>`;
   };
-  return `<div class="tiles3">${d.order.filter(k => d.lay[k] || d.gone[k]).map(tile).join('')}</div>`;
+  // In modifica (Pol, 29/12, variante 2B): le tessere tremano; sotto, quelle dei LAD libere da trascinare su un posto.
+  const tray = edit ? `<div class="ttray">${(d.free || []).map(k => `<span class="tchip ${famOf(k) === 'none' ? 'tc0' : `fam-${famOf(k)}`}" data-tray="${k}" data-act="trayArm" role="button">${F[k]()[0]}</span>`).join('')}<button class="tdone" data-act="tileDone">${t('tl.done')}</button></div>` : '';
+  return `<div class="tiles3${edit ? ' tedit' : ''}">${d.order.filter(k => d.lay[k] || d.gone[k]).map(tile).join('')}</div>${tray}`;
 };

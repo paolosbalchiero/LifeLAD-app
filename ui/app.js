@@ -26,7 +26,7 @@ import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft,
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { eveningSheet, sundaySheet, briefSheet, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
-import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows, xpSlices } from '../core/index.js';
+import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows, xpSlices, tileStacks, freeTiles, stackAdd, stackOff, STACKABLE, dayMeals } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
 import { gameDay, addDays, insideXp, tappaXp, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
@@ -37,7 +37,7 @@ import { createSwipe } from './swipe.js';
 import { swipeActions, gmailApp } from '../core/index.js';
 import { createLad } from './ladmotion.js';
 import { tileCardHtml, LAD_SEAT } from './tilecard.js';
-import { tilesStrip, tileBox, storyPages, loadMeteo, meteoCached, meteoFresh } from './tiles.js';
+import { tilesStrip, tileBox, storyPages, loadMeteo, meteoCached, meteoFresh, PEEK } from './tiles.js';
 import { storyPicks } from '../core/index.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
@@ -428,7 +428,7 @@ const tapLine = (k, id) => {
 
 const paint = () => {
   if (view !== 'home' || !store) return;
-  if (ladTrip || agDrag || tileDrag || agMoving || swipe?.busy() || daySwipe?.busy() || tileScroll || tileTouch || nightDrag || openPicker()) { paintLater = true; return; }
+  if (ladTrip || agDrag || tileDrag || trayDrag || agMoving || swipe?.busy() || daySwipe?.busy() || tileScroll || tileTouch || nightDrag || openPicker()) { paintLater = true; return; }
   const st = store.status;
   const $ = id => document.getElementById(id);
   if (!$('body')) return;
@@ -1463,7 +1463,7 @@ const closeMeCard = (fromHistory = false) => { meCard = trSel = null; paint(); i
 const MEASURE = { bo: 'sleep', en: 'energy', st: 'body', tr: 'train' }, TILE_OF = { sleep: 'bo', energy: 'en', body: 'st', train: 'tr' };
 const TRIP = { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'both' };
 let tileCard = null, tcDone = false;
-const tileRect = k => srcOf(document.querySelector(`.tiles3 [data-k=${k}]`));
+const tileRect = k => srcOf(document.querySelector(`.tiles3 [data-k=${k}]`) || document.querySelector(`.tiles3 [data-pk=${k}]`)?.closest('.tile3'));
 const isWide = () => matchMedia('(min-width: 900px)').matches;
 // Il Lad vola da un posto all'altro sopra tutto; `fam` gli dà i colori della schermata.
 const flyLad = (from, to, fam, opt) => {
@@ -1635,6 +1635,7 @@ const goTab = next => {
     window.scrollTo({ top: 0, behavior: motionOk() ? 'smooth' : 'auto' });
     return;
   }
+  tileEdit = false;
   leavePage();
   enterPage(next);
 };
@@ -1883,6 +1884,13 @@ const HAPTIC = {
 // La griglia: dov'erano le tessere, il movimento in corso, le ultime scadenze viste e la tessera che si sta trascinando.
 const TILE_MS = 380;
 let tileLay = null, tileMove = null, dueLast = [], tileDrag = null;
+// Pile (Pol, 29/12): in modifica le tessere tremano (tileEdit); quale pagina di ogni pila è davanti resta su questo dispositivo.
+const FRONT_KEY = 'lifelad.tileFront';
+let trayArm = null; // col mouse: la tessera libera scelta, che va nel prossimo posto toccato
+let tileEdit = false, tileFront = (() => { try { return JSON.parse(localStorage.getItem(FRONT_KEY)) || {}; } catch { return {}; } })(), trayDrag = null;
+const frontOf = k => { const l = tileData?.stacks?.[k]; return l?.includes(tileFront[k]) ? tileFront[k] : k; };
+const saveStacks = stacks => { runAction(() => saveTiles(tileData.order, stacks)); paint(); };
+const editOff = () => { if (!tileEdit) return; tileEdit = false; trayArm = null; paint(); };
 let tileStory = null, tileData = null, tileScroll = false, tileTouch = false, tileGo = false, meteoBusy = false, tilePrev = {};
 const refreshMeteo = (force = false) => loadMeteo(force).then(m => { const was = meteo?.at; meteo = m; if (m.at !== was && store) paint(); return true; }).catch(() => false);
 refreshMeteo();
@@ -1901,7 +1909,7 @@ const tilesHtml = today => {
   // La storyline che stai guardando resta finché esiste; altrimenti la prima che segui (o la tessera vuota).
   if (!stories.some(s => s.name === tileStory)) tileStory = picks.follow[0] || null;
   const due = today.line.dues.map(x => ({ id: x.id, title: st.missions[x.id].title, short: st.missions[x.id].short || st.missions[x.id].title, today: x.due === day, fam: FAMILY[st.missions[x.id].contact] || 'making' })).sort((a, b) => b.today - a.today);
-  const order = tileOrder(store.all('game').tiles?.order), lay = packTiles(order, tileSizes(!!due.length));
+  const order = tileOrder(store.all('game').tiles?.order), lay = packTiles(order, tileSizes(!!due.length)), stacks = tileStacks(store.all('game').tiles?.stacks);
   // Cambiata la griglia (arriva o se ne va una scadenza) ogni tessera scivola e cresce dal posto di prima; chi sparisce resta disegnata finché serve.
   if (tileLay && motionOk() && JSON.stringify(tileLay) !== JSON.stringify(lay)) tileMove = { from: tileLay, at: performance.now() };
   if (tileMove && performance.now() - tileMove.at >= TILE_MS) tileMove = null;
@@ -1917,7 +1925,8 @@ const tilesHtml = today => {
     sleepH: sleepH != null && !Number.isNaN(sleepH) ? sleepH : null, steps: dd.steps != null ? Number(dd.steps) : null, energy: dd.energy != null ? Number(dd.energy) : null,
     night: sunElevation(Date.now()) < -6, day,
     xpDays: xpDays(log, day), did: xpRows(entries, st.missions).map(x => ({ ...x, fam: FAMILY[x.contact] || 'making' })),
-    stories, follow: picks.follow, storyName: tileStory
+    stories, follow: picks.follow, storyName: tileStory,
+    stacks, free: freeTiles(stacks), meals: dayMeals(dd)
   };
   // Un numero che cambia fa un piccolo salto (bump).
   const vals = { xp: `${d.xp}|${d.streak}`, me: d.meteo?.temp, bo: d.sleepH, sy: `${tileStory}|${stories.find(s => s.name === tileStory)?.done}`, du: due.length || undefined, en: d.energy ?? undefined, tr: x28.train.n };
@@ -1926,11 +1935,34 @@ const tilesHtml = today => {
   if (!String(vals.sy).startsWith(`${tileSeen}|`)) bump.delete('sy');
   tileSeen = tileStory;
   tileData = d;
-  return tilesStrip(d, { bump, loading: meteoBusy });
+  return tilesStrip(d, { bump, loading: meteoBusy, edit: tileEdit, front: tileFront });
 };
 let tileSeen = null;
 // Dopo ogni ridisegno la tessera torna sulla storyline che si stava guardando; la schermata si apre su quella.
+const PEEK_OF = k => { const el = document.querySelector(`.tiles3 [data-pk=${k}]`); return el?.classList.contains('tnone') ? PEEK.none : PEEK[(el?.className.match(/fam-(\w+)/) || [])[1]] || PEEK.none; };
+const stacksReady = () => {
+  for (const scr of document.querySelectorAll('.tiles3 .tstk')) {
+    const slot = scr.dataset.slot, pages = [...scr.children].map(x => x.dataset.pk), btn = scr.closest('.tile3');
+    scr.scrollLeft = Math.max(0, pages.indexOf(frontOf(slot))) * scr.clientWidth;
+    let timer = null;
+    scr.addEventListener('scroll', () => {
+      if (!scr.isConnected || !scr.clientWidth || tileDrag) return;
+      const at = Math.max(0, Math.min(pages.length - 1, Math.round(scr.scrollLeft / scr.clientWidth)));
+      tileScroll = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (tileTouch) return; tileScroll = false; if (paintLater) { paintLater = false; paint(); } }, 160);
+      if (pages[at] === frontOf(slot)) return;
+      if (pages[at] === slot) delete tileFront[slot]; else tileFront[slot] = pages[at];
+      localStorage.setItem(FRONT_KEY, JSON.stringify(tileFront));
+      btn.style.setProperty('--peek', PEEK_OF(pages[(at + 1) % pages.length]));
+      haptic('tick');
+    }, { passive: true });
+    scr.addEventListener('touchstart', () => { tileTouch = true; }, { passive: true });
+    for (const ev of ['touchend', 'touchcancel']) scr.addEventListener(ev, () => { tileTouch = false; clearTimeout(timer); timer = setTimeout(() => { tileScroll = false; if (paintLater) { paintLater = false; paint(); } }, 160); }, { passive: true });
+  }
+};
 const tilesReady = () => {
+  stacksReady();
   const el = document.getElementById('tscr');
   if (!el || !tileData) return;
   const pages = storyPages(tileData);
@@ -1997,12 +2029,14 @@ const tileLift = el => {
   tileDrag = { el, ghost, k: el.dataset.k, box: el.parentElement, dx: agPressAt.x - r.left, dy: agPressAt.y - r.top, w: r.width, h: r.height, order: tileData.order };
   document.documentElement.classList.add('agdragging');
   haptic('rigid');
+  tileEdit = true; // tenendo premuto si entra in modifica, come la Home dell'iPhone (Pol, 29/12)
+  el.parentElement.classList.add('tedit');
 };
 const tileShift = lay => {
   for (const el of tileDrag.box.children) {
     const c = getComputedStyle(el), from = { left: c.left, top: c.top }, to = tileBox(lay[el.dataset.k]);
     if (el.style.top === to.top && JSON.stringify(tileLay[el.dataset.k]) === JSON.stringify(lay[el.dataset.k])) continue;
-    el.getAnimations().forEach(a => a.cancel());
+    el.getAnimations().filter(a => !(a instanceof CSSAnimation)).forEach(a => a.cancel());
     Object.assign(el.style, to);
     if (motionOk()) el.animate([from, { left: to.left, top: to.top }], { duration: 240, easing: TILE_EASE });
   }
@@ -2013,7 +2047,7 @@ root.addEventListener('touchstart', e => {
   if (!el) return;
   agPressAt = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   agDragOff();
-  agPressT = setTimeout(() => { agPressT = null; if (el.isConnected && !tileScroll) tileLift(el); }, 420);
+  agPressT = setTimeout(() => { agPressT = null; if (el.isConnected && !tileScroll) tileLift(el); }, tileEdit ? 180 : 420);
 }, { passive: true });
 root.addEventListener('touchmove', e => {
   if (!tileDrag) return;
@@ -2036,16 +2070,56 @@ const tileDrop = e => {
     d.ghost.remove();
     d.el.classList.remove('tzup');
     tileDrag = null;
-    if (d.order.join() !== tileData.order.join()) runAction(() => saveTiles(d.order));
+    if (d.order.join() !== tileData.order.join()) runAction(() => saveTiles(d.order, tileData.stacks));
     paint();
   };
   haptic('soft');
   if (!motionOk()) { end(); return; }
-  d.el.getAnimations().forEach(a => a.finish());
+  d.el.getAnimations().filter(a => !(a instanceof CSSAnimation)).forEach(a => a.finish()); // il tremolio della modifica è infinito
   const at = d.el.getBoundingClientRect();
   d.ghost.animate([{}, { left: `${at.left}px`, top: `${at.top}px`, transform: 'none' }], { duration: 180, easing: TILE_EASE, fill: 'forwards' }).onfinish = end;
 };
 for (const ev of ['touchend', 'touchcancel']) root.addEventListener(ev, tileDrop);
+const slotAt = (x, y) => { const el = document.elementFromPoint(x, y)?.closest('.tiles3 .tile3'); return el && STACKABLE.includes(el.dataset.k) ? el : null; };
+root.addEventListener('touchstart', e => {
+  const chip = tileEdit && e.touches.length === 1 && e.target.closest('.ttray [data-tray]');
+  if (!chip) return;
+  const r = chip.getBoundingClientRect(), p = e.touches[0], ghost = chip.cloneNode(true);
+  ghost.classList.add('tzghost');
+  Object.assign(ghost.style, { width: `${r.width}px`, height: `${r.height}px`, left: `${r.left}px`, top: `${r.top}px`, margin: 0 });
+  document.body.appendChild(ghost);
+  trayDrag = { k: chip.dataset.tray, ghost, dx: p.clientX - r.left, dy: p.clientY - r.top, over: null };
+  document.documentElement.classList.add('agdragging');
+  haptic('rigid');
+}, { passive: true });
+root.addEventListener('touchmove', e => {
+  if (!trayDrag) return;
+  e.preventDefault();
+  const d = trayDrag, p = e.touches[0];
+  d.ghost.style.left = `${p.clientX - d.dx}px`;
+  d.ghost.style.top = `${p.clientY - d.dy}px`;
+  const over = slotAt(p.clientX, p.clientY);
+  if (over === d.over) return;
+  d.over?.classList.remove('tdrop');
+  over?.classList.add('tdrop');
+  if (over) haptic('tick');
+  d.over = over;
+}, { passive: false });
+const trayDrop = e => {
+  if (!trayDrag || e.touches?.length) return;
+  const d = trayDrag;
+  trayDrag = null;
+  agDragEaten = Date.now();
+  d.ghost.remove();
+  document.documentElement.classList.remove('agdragging');
+  d.over?.classList.remove('tdrop');
+  if (!d.over) { paint(); return; }
+  haptic('done');
+  tileFront[d.over.dataset.k] = d.k;
+  localStorage.setItem(FRONT_KEY, JSON.stringify(tileFront));
+  saveStacks(stackAdd(tileData.stacks, d.over.dataset.k, d.k));
+};
+for (const ev of ['touchend', 'touchcancel']) root.addEventListener(ev, trayDrop);
 // Toccare una tessera la apre a tutto schermo; se il dato manca, porta a metterlo.
 const tapTile = k => {
   const d = tileData;
@@ -2568,6 +2642,7 @@ if (onIos) document.addEventListener('click', e => {
   if (to) { a.removeAttribute('target'); a.href = to; }
 }, true);
 root.addEventListener('click', e => { const p = openPicker(); if (p && !p.contains(e.target) && !e.target.closest('label')?.contains(p)) p.blur(); }, true);
+root.addEventListener('click', e => { if (tileEdit && !tileDrag && !e.target.closest('.tiles3, .ttray')) { e.stopPropagation(); e.preventDefault(); editOff(); } }, true);
 
 root.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
@@ -2607,7 +2682,10 @@ root.addEventListener('click', e => {
   else if (act === 'briefSeen') { haptic('done'); closeOff(); runAction(s => seeBrief(s, Date.now())); paint(); }
   else if (act === 'dayAgenda' && tab === 'agenda') { if (agMode === 'pile') agGo('week'); else { agMonthOpen = agMonthOpen ? null : agSel.slice(0, 7); haptic('soft'); paintAgenda(); } }
   else if (act === 'dayAgenda') { agJumpTo = viewDay || current?.day || null; trails.agenda = []; goTab('agenda'); }
-  else if (act === 'tile') tapTile(el.dataset.k);
+  else if (act === 'tile') { if (!tileEdit) tapTile(frontOf(el.dataset.k)); else if (trayArm && STACKABLE.includes(el.dataset.k)) { const k = trayArm; trayArm = null; haptic('done'); tileFront[el.dataset.k] = k; localStorage.setItem(FRONT_KEY, JSON.stringify(tileFront)); saveStacks(stackAdd(tileData.stacks, el.dataset.k, k)); } }
+  else if (act === 'tileOff') { haptic('soft'); delete tileFront[el.dataset.k]; saveStacks(stackOff(tileData.stacks, el.dataset.k)); }
+  else if (act === 'tileDone') { haptic('tap'); editOff(); }
+  else if (act === 'trayArm') { trayArm = trayArm === el.dataset.tray ? null : el.dataset.tray; document.querySelectorAll('.ttray [data-tray]').forEach(x => x.classList.toggle('tarm', x.dataset.tray === trayArm)); }
   else if (act === 'follow') doFollow(el.dataset.name);
   else if (act === 'lineToggle') { dayOpen = !dayOpen; const el2 = document.querySelector('.dline'); if (el2) { el2.classList.toggle('open', dayOpen); el2.querySelector('.dlh').setAttribute('aria-expanded', String(dayOpen)); } }
   else if (act === 'meShut') closeMe();

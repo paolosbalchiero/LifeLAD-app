@@ -1254,6 +1254,26 @@ html { scroll-padding-top: 16px; }
 .tiles3 .tile3.tzh { overflow: visible; }
 .tiles3 .tile3.tzh::after { content: ''; position: absolute; inset: -4px; }
 .tile3.tzup { opacity: .25; }
+/* Pile di tessere (Pol, 29/12, docs/design.md "Innesto dei LAD"): pagine che scorrono di lato, la tessera dietro spunta
+   dal bordo destro col suo colore (1B); in modifica tremano e quelle dei LAD hanno il − (2B). */
+.tile3.tstack { padding: 0; box-shadow: 5px 0 0 -1px var(--peek), var(--relief, none); }
+.tstk { display: flex; width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: inherit; }
+.tstk::-webkit-scrollbar { display: none; }
+.tstk .tpg { position: relative; }
+.tile3.tzh .tstk .tpg { flex-direction: row; gap: 6px; }
+.tmls { display: flex; gap: 4px; } .tmls i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; box-sizing: border-box; } .tmls i.on { background: currentColor; }
+.tile3.tzh .tmls i { width: 7px; height: 7px; border-width: 1.6px; }
+.tiles3.tedit .tile3 { animation: tJig .28s ease-in-out infinite alternate; }
+.tiles3.tedit .tile3:nth-child(2n) { animation-delay: -.14s; }
+@keyframes tJig { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg); } }
+@media (prefers-reduced-motion: reduce) { .tiles3.tedit .tile3 { animation: none; outline: 2px dashed var(--line); outline-offset: 2px; } }
+.toff { position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: var(--secondary-ink); color: var(--background); font: 900 16px/22px var(--font-sans); font-style: normal; text-align: center; z-index: 2; }
+.ttray { display: flex; align-items: center; gap: 8px; margin-top: 10px; min-height: 48px; }
+.tchip { min-width: 64px; padding: 0 12px; box-sizing: border-box; height: 48px; border-radius: 13px; display: flex; align-items: center; justify-content: center; gap: 5px; background: var(--c); color: var(--o); touch-action: none; }
+.tchip svg { width: 19px; height: 19px; } .tchip b { font-weight: 900; font-size: 14px; } .tchip.tc0 { background: var(--neutral); color: var(--secondary-ink); }
+.tdone { margin-left: auto; min-height: var(--min-touch-target); padding: 0 18px; border-radius: var(--radius-pill); background: var(--ink); color: var(--background); font-weight: 800; }
+.tcgo { min-height: var(--button-height); border-radius: var(--radius-pill); background: var(--o); color: var(--c); display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; font-size: 16px; } .tcgo svg { width: 22px; height: 22px; }
+.tile3.tdrop, .tchip.tarm { outline: 3px solid var(--ink); outline-offset: 2px; }
 .tile3.tzghost { position: fixed; z-index: 30; pointer-events: none; overflow: hidden; container-type: inline-size; box-shadow: 0 10px 30px rgb(0 0 0 / .22); transform: scale(1.06); }
 /* Ogni tessera ha un colore solo suo: il sonno quello del Personaggio, il meteo il cielo (Pol, 28/12). La giornata è grigia
    e il colore lo mettono i contatti, negli spicchi dell'esagono (Pol, 29/12: niente nero). */
@@ -1861,7 +1881,7 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 :where(.secondary, button.done, .dbo:not(.yes), .idkbtn, .unl, .reroll, .ngplus, .pchip, .pen, .ptag, .spadd, .mvd, .mstory, .scqr, .agmnav button, .durq button, .tbtns button) { box-shadow: var(--relief); }
 :where(.mac, .pillnav, .nind) { box-shadow: var(--relief); }
 /* Le pagine colorate della tessera storyline coprono il rilievo della tessera: si ridisegna sopra. */
-.tile3.tstory::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--relief); pointer-events: none; }
+.tile3.tstory::after, .tile3.tstack:not(.tzh)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--relief); pointer-events: none; }
 .btns .done, .ask .done, .dbo:not(.yes), .idkbtn, .unl, .reroll { background: color-mix(in srgb, currentColor 6%, transparent); }
 
 /* ---------- Agenda: settimana e pile (Pol, 28/12/2026, docs/design.md) ---------- */

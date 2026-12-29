@@ -47,7 +47,31 @@ export const dropTile = (order, sizes, k, x, y) => {
   }
   return best.o;
 };
-export const saveTiles = order => ({ writes: [{ coll: 'game', id: 'tiles', op: 'set', data: { order }, message: 'Tessere di Oggi riordinate' }] });
+export const saveTiles = (order, stacks = {}) => ({ writes: [{ coll: 'game', id: 'tiles', op: 'set', data: { order, stacks }, message: 'Tessere di Oggi riordinate' }] });
+
+// ---------- pile (Pol, 29/12/2026, docs/design.md "Innesto dei LAD") ----------
+// Ogni posto ha la sua tessera principale, che decide misura e posto (la griglia resta sempre piena); dietro si possono
+// impilare le tessere dei LAD e si scorrono di lato. Storyline e scadenze no: la prima scorre già, la seconda va e viene.
+export const EXTRA_TILES = ['cook'];
+export const STACKABLE = ['xp', 'me', 'bo', 'en', 'st', 'tr'];
+// Le pile salvate, pulite: solo posti impilabili, solo tessere dei LAD, ognuna in un posto solo.
+export const tileStacks = saved => {
+  const out = {}, used = new Set();
+  for (const k of STACKABLE) {
+    const list = (Array.isArray(saved?.[k]) ? saved[k] : []).filter(x => EXTRA_TILES.includes(x) && !used.has(x) && used.add(x));
+    if (list.length) out[k] = list;
+  }
+  return out;
+};
+// Le tessere dei LAD non ancora messe da nessuna parte: stanno sotto la griglia quando la si modifica.
+export const freeTiles = stacks => EXTRA_TILES.filter(x => !Object.values(stacks || {}).some(l => l.includes(x)));
+// Mettere una tessera nella pila di un posto (togliendola da dov'era) o toglierla.
+export const stackOff = (stacks, k) => tileStacks(Object.fromEntries(Object.entries(stacks || {}).map(([s, l]) => [s, l.filter(x => x !== k)])));
+export const stackAdd = (stacks, slot, k) => {
+  if (!STACKABLE.includes(slot) || !EXTRA_TILES.includes(k)) return tileStacks(stacks);
+  const rest = stackOff(stacks, k);
+  return tileStacks({ ...rest, [slot]: [...(rest[slot] || []), k] });
+};
 
 // ---------- la schermata della giornata ----------
 const sum = list => (list || []).reduce((a, e) => a + (e.xp || 0), 0);

@@ -116,3 +116,22 @@ export const uncooked = (state, m) => {
   const { used, ...cook } = m.cook;
   return { writes, docs, cook };
 };
+
+// I pasti di un giorno per la tessera dei pasti (Pol, 29/12/2026): colazione, pranzo e cena dal campo `t` del pasto
+// (il nome, o l'ora: prima delle 11 colazione, fino alle 16 pranzo, dalle 17 alle 23 cena; il resto non è un pasto
+// principale). Le calorie solo se ci sono: un pasto raccontato senza numeri non diventa 0.
+export const MEAL_SLOTS = ['colazione', 'pranzo', 'cena'];
+export const mealSlot = t => {
+  const s = String(t ?? '').trim().toLowerCase();
+  if (MEAL_SLOTS.includes(s)) return s;
+  const m = /^(\d{1,2})[:.](\d{2})/.exec(s);
+  if (!m) return null;
+  const h = Number(m[1]);
+  return h >= 5 && h < 11 ? 'colazione' : h >= 11 && h < 16 ? 'pranzo' : h >= 17 && h < 23 ? 'cena' : null;
+};
+export const dayMeals = (doc = {}) => {
+  const list = (doc?.meals || []).map(m => ({ what: String(m.what || ''), t: String(m.t || ''), kcal: Number(m.kcal) > 0 ? Math.round(Number(m.kcal)) : null, slot: mealSlot(m.t) }));
+  const withKcal = list.filter(m => m.kcal != null);
+  return { list, slots: MEAL_SLOTS.map(s => list.some(m => m.slot === s)), kcal: withKcal.length ? withKcal.reduce((a, m) => a + m.kcal, 0) : null };
+};
+

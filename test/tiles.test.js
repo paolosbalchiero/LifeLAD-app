@@ -45,3 +45,28 @@ test('xp tile: one slice per colour family, biggest first, closing at the averag
   assert.equal(+(over.at(-1).from + over.at(-1).len).toFixed(6), 1);
   assert.deepEqual(xpSlices([], missions, 100), []);
 });
+
+test('pile: solo posti impilabili e tessere dei LAD, ognuna in un posto solo', async () => {
+  const { tileStacks, stackAdd, stackOff, freeTiles, saveTiles } = await import('../core/tiles.js');
+  assert.deepEqual(tileStacks({ tr: ['cook', 'cook', 'xp'], sy: ['cook'], zz: ['cook'] }), { tr: ['cook'] });
+  assert.deepEqual(tileStacks({ sy: ['cook'], du: ['cook'] }), {});
+  assert.deepEqual(tileStacks(null), {});
+  let s = stackAdd({}, 'tr', 'cook');
+  assert.deepEqual(s, { tr: ['cook'] });
+  assert.deepEqual(freeTiles(s), []);
+  s = stackAdd(s, 'en', 'cook');
+  assert.deepEqual(s, { en: ['cook'] }, 'spostata, non copiata');
+  assert.deepEqual(stackAdd(s, 'sy', 'cook'), s, 'la storyline non si impila');
+  assert.deepEqual(stackOff(s, 'cook'), {});
+  assert.deepEqual(freeTiles({}), ['cook']);
+  assert.deepEqual(saveTiles(['xp'], s).writes[0].data, { order: ['xp'], stacks: { en: ['cook'] } });
+});
+test('pasti del giorno: colazione, pranzo, cena dal nome o dall\'ora; calorie solo se ci sono', async () => {
+  const { dayMeals, mealSlot } = await import('../core/cook.js');
+  assert.deepEqual(['colazione', '8:10', '13:05', 'pranzo', '20:30', 'notte', '02:00', '16:30'].map(mealSlot), ['colazione', 'colazione', 'pranzo', 'pranzo', 'cena', null, null, null]);
+  const m = dayMeals({ meals: [{ t: 'pranzo', what: 'Pasta al pesto', kcal: 620 }, { t: '20:30', what: 'Pizza' }, { t: 'notte', what: 'Biscotto', kcal: 80.4 }] });
+  assert.deepEqual(m.slots, [false, true, true]);
+  assert.equal(m.kcal, 700);
+  assert.deepEqual(dayMeals({}).slots, [false, false, false]);
+  assert.equal(dayMeals({ meals: [{ t: 'cena', what: 'Zuppa' }] }).kcal, null);
+});

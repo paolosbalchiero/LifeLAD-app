@@ -6,7 +6,7 @@ import { glyph } from './draw.js';
 import { esc, HEX } from './today.js';
 import { dayShort } from './trend.js';
 import { branchView } from './branches.js';
-import { FLAME, hexes, wIcon } from './tiles.js';
+import { FLAME, hexes, wIcon, POT } from './tiles.js';
 
 export const LAD_SEAT = '<div class="tclad" id="tclad"></div>';
 const mono = s => `<span class="mono">${s}</span>`;
@@ -37,11 +37,18 @@ const PAGE = {
     return `<div class="trn"><strong>${s.done}<small>/${s.total}</small></strong></div><h2 class="spname">${esc(s.name)}</h2>${hexes(s.done, s.total)}
     ${branchView(s.name, { missions, nowMs, day: d.day, doneOpen, doneAct: 'tcDone' })}`;
   },
+  // I pasti di oggi (Pol, 29/12): anteprima di CookLAD; la sezione vera arriva con la riga dei LAD nel Personaggio.
+  cook: d => {
+    const m = d.meals, slot = x => x.slot ? x.slot : x.t;
+    return `<div class="trn"><strong>${m.kcal ?? m.slots.filter(Boolean).length}<small>${m.kcal != null ? 'kcal' : '/3'}</small></strong></div>
+    <div class="tclist">${m.list.length ? m.list.map(x => row(null, `<i class="tcdot fam-musica"></i>`, x.what, mono(`${esc(slot(x))}${x.kcal != null ? ` · ${x.kcal}` : ''}`))).join('') : `<p class="mono muted">${t('tl.mealsNone')}</p>`}</div>
+    <button class="tcgo" data-act="wipOpen">${POT}<span>${t('tl.cook')}</span></button>`;
+  },
   du: d => `<div class="trn"><strong>${d.dues.length}</strong></div>
     <div class="tclist">${d.dues.map(x => row(x.id, `<i class="tcdot fam-${x.fam}"></i>`, x.title, mono(t(x.today ? 'o2.today' : 'o2.tomorrow')))).join('')}</div>`
 };
-const NAME = { xp: d => t('tl.xpLabel', { n: d.xp }), me: d => t('tl.meteoLabel', { n: d.meteo.temp }), sy: d => d.storyName, du: d => t(d.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: d.dues.length }) };
-const FAM = d => ({ xp: 'day', me: d.night ? 'skyn' : 'sky', du: 'due', sy: d.stories.find(x => x.name === d.storyName)?.fam });
+const NAME = { cook: d => t('tl.meals', { n: d.meals.slots.filter(Boolean).length }), xp: d => t('tl.xpLabel', { n: d.xp }), me: d => t('tl.meteoLabel', { n: d.meteo.temp }), sy: d => d.storyName, du: d => t(d.dues.length === 1 ? 'o2.duesOne' : 'o2.duesN', { n: d.dues.length }) };
+const FAM = d => ({ cook: 'musica', xp: 'day', me: d.night ? 'skyn' : 'sky', du: 'due', sy: d.stories.find(x => x.name === d.storyName)?.fam });
 const gone = { me: d => !d.meteo, du: d => !d.dueNow, sy: d => !d.stories.some(x => x.name === d.storyName) };
 // '' se il suo dato non c'è più (l'ultima scadenza chiusa da qui): la schermata si chiude.
 export const tileCardHtml = (k, d, x) => gone[k]?.(d) ? '' : shell(FAM(d)[k], NAME[k](d), PAGE[k](d, x));
