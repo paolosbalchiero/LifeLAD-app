@@ -26,7 +26,7 @@ import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft,
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { eveningSheet, sundaySheet, briefSheet, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
-import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows, xpSlices, tileStacks, freeTiles, stackAdd, stackOff, STACKABLE, dayMeals } from '../core/index.js';
+import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows, xpSlices, tileStacks, freeTiles, stackAdd, stackOff, STACKABLE, dayMeals, cookWeek, pantryByPlace } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
 import { gameDay, addDays, insideXp, tappaXp, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
@@ -38,6 +38,7 @@ import { swipeActions, gmailApp } from '../core/index.js';
 import { createLad } from './ladmotion.js';
 import { tileCardHtml, LAD_SEAT } from './tilecard.js';
 import { tilesStrip, tileBox, storyPages, loadMeteo, meteoCached, meteoFresh, PEEK } from './tiles.js';
+import { cookPage } from './cooklad.js';
 import { storyPicks } from '../core/index.js';
 import { lad, glyph, STATE_ANIM, FAMILY_ANIM } from './draw.js';
 import { sheetHtml, askHtml, settleBox } from './sheet.js';
@@ -147,7 +148,7 @@ let prevStars = null;
 let fixingDay = null;
 // Personaggio, check-in, correzioni
 let feelOpen = null; // il giorno in cui hai appena segnato l'energia: resta l'umore finché l'app è aperta
-let meCard = null, trMode = 'd', trSel = null, wipOpen = false, trophyOpen = false; // meCard: la misura aperta a tutto schermo
+let meCard = null, trMode = 'd', trSel = null, wipOpen = false, trophyOpen = false, ladPage = null; // ladPage: la sezione di un LAD aperta (per ora 'cook') // meCard: la misura aperta a tutto schermo
 let entryOpen = null;
 let popped = null;
 let idk = { sheet: false, energy: 0, ids: [], seen: [], left: 0, sos: [], moves: [] };
@@ -1446,8 +1447,8 @@ const doQuarter = name => {
 // ---------- Personaggio (grill-me del 22/12) ----------
 let meHtml = '';
 const paintMeCard = (st, day, x) => {
-  const slot = document.getElementById('mcSlot'), page = tileCard && !MEASURE[tileCard];
-  const html = page ? tileCardHtml(tileCard, tileData, { missions: st.missions, nowMs: Date.now(), doneOpen: tcDone }) : meCard ? measureSheet(meCard, x, { year: trMode === 'y' ? yearTrend(st, day, meCard) : null, months: trMode === 'y' ? monthTrend(st, day, meCard) : [], sel: trMode === 'h' ? null : trSel, one24: trMode === 'h' ? dayTrend(x, meCard, trSel) : null, top: tileCard ? LAD_SEAT : '' }) : '';
+  const slot = document.getElementById('mcSlot'), page = !ladPage && tileCard && !MEASURE[tileCard];
+  const html = ladPage ? cookPage({ today: dayMeals(st.days[day]), week: cookWeek(st.days, day), pantry: pantryByPlace(st.pantry) }) : page ? tileCardHtml(tileCard, tileData, { missions: st.missions, nowMs: Date.now(), doneOpen: tcDone }) : meCard ? measureSheet(meCard, x, { year: trMode === 'y' ? yearTrend(st, day, meCard) : null, months: trMode === 'y' ? monthTrend(st, day, meCard) : [], sel: trMode === 'h' ? null : trSel, one24: trMode === 'h' ? dayTrend(x, meCard, trSel) : null, top: tileCard ? LAD_SEAT : '' }) : '';
   // Il dato non c'è più (l'ultima scadenza chiusa da qui): si torna a Oggi.
   if (page && !html) { setTimeout(() => shutTile()); return; }
   const old = slot.querySelector('.msheet');
@@ -1589,7 +1590,7 @@ const jumpMe = btn => {
 };
 const closeMe = (fromHistory = false) => {
   if (!meShown()) return;
-  meOf = meCard = null; wipOpen = false;
+  meOf = meCard = null; wipOpen = false; ladPage = null;
   paint();
   replayLad();
   if (!fromHistory && history.state?.me) { skipPop = true; history.back(); }
@@ -2152,7 +2153,8 @@ const doFollow = name => {
 setInterval(() => {
   if (document.visibilityState !== 'visible' || tab !== 'today' || !current || celebrate || ladTrip || tileCard || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   if (!theLad.resting()) return;
-  if (!svg) return;
+  // Il Lad è uno solo dalla v101 (theLad): si muove solo se è in testata, non dentro una schermata o in volo.
+  if (!theLad.el.isConnected || !theLad.el.closest('#ladSlot')) return;
   const hr = new Date(Date.now()).getHours(), line = current.line;
   const soon = line?.events.some(ev => ev.start - line.nowMin > 0 && ev.start - line.nowMin <= 30);
   const anim = soon ? 'fidget' : (hr >= 23 || hr < 5) ? 'yawn' : 'peek';
@@ -2198,7 +2200,9 @@ const shutNow = (fromHistory = false) => {
   if (!fromHistory && history.state?.sheet) { skipPop = true; history.back(); }
 };
 // Trascina giù, X, tocco fuori, Esc, entrata: una regola sola per tutti i fogli (ui/sheets.js).
-createSheets({ root, own: (motion, box) => box.matches('.tcard') ? shutTile(motion) : shutSheet(false, motion), sourceOf: srcOf, grow: (box, from) => box.animate([{ clipPath: clipOf(box, from) }, { clipPath: `inset(0px 0px 0px 0px round ${box.matches('.mcard') ? '0px' : '22px 22px 0px 0px'})` }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' }) });
+// La sezione di un LAD (.ckl) è una schermata intera come le tessere, ma si chiude da sé: X, trascina giù, tocco fuori.
+const shutLad = () => { if (!ladPage) return; ladPage = null; if (history.state?.mc) { skipPop = true; history.back(); } paint(); };
+createSheets({ root, own: (motion, box) => box.matches('.ckl') ? shutLad() : box.matches('.tcard') ? shutTile(motion) : shutSheet(false, motion), sourceOf: srcOf, grow: (box, from) => box.animate([{ clipPath: clipOf(box, from) }, { clipPath: `inset(0px 0px 0px 0px round ${box.matches('.mcard') ? '0px' : '22px 22px 0px 0px'})` }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' }) });
 window.addEventListener('popstate', () => {
   if (skipPop) { skipPop = false; return; }
   // Un link #m= (widget, Calendario, notifica) cambia l'indirizzo e il browser lo dà anche come "indietro": non è un
@@ -2211,6 +2215,7 @@ window.addEventListener('popstate', () => {
   else if (detail && !openId && !placeOpen && !moveId) closeDetail(true);
   else if (openId || placeOpen) backCard(true);
   else if ((meShown() || tileCard) && wipOpen) { wipOpen = false; paint(); }
+  else if (ladPage) { ladPage = null; paint(); }
   else if (tileCard) shutTile({}, true);
   else if (meShown() && meCard) closeMeCard(true);
   else if (meShown()) closeMe(true);
@@ -2707,6 +2712,8 @@ root.addEventListener('click', e => {
   else if (act === 'trDayGo') { trSel = el.dataset.day || trSel; paint(); }
   else if (act === 'trSwap') { meCard = el.dataset.k; if (tileCard) tileCard = TILE_OF[meCard]; trSel = el.dataset.day; paint(); }
   else if (act === 'wipOpen') { wipOpen = true; history.pushState({ wip: 1 }, ''); paint(); }
+  else if (act === 'ladOpen') { haptic('tap'); if (el.dataset.lad === 'cook') { ladPage = 'cook'; history.pushState({ mc: 1 }, ''); } else { wipOpen = true; history.pushState({ wip: 1 }, ''); } paint(); }
+  else if (act === 'ladShut') shutLad();
   else if (act === 'wipShut') { wipOpen = false; paint(); if (history.state?.wip) { skipPop = true; history.back(); } }
   else if (act === 'trophies') { trophyOpen = !trophyOpen; paint(); }
   else if (act === 'moodSet') runDay(s => saveMood(s, el.dataset.day, Number(el.dataset.m)));

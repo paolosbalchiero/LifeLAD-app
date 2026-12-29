@@ -70,3 +70,13 @@ test('pasti del giorno: colazione, pranzo, cena dal nome o dall\'ora; calorie so
   assert.deepEqual(dayMeals({}).slots, [false, false, false]);
   assert.equal(dayMeals({ meals: [{ t: 'cena', what: 'Zuppa' }] }).kcal, null);
 });
+
+test('CookLAD: la settimana dei pasti e la dispensa per posto', async () => {
+  const { cookWeek, pantryByPlace } = await import('../core/cook.js');
+  const w = cookWeek({ '2027-01-16': { meals: [{ t: 'cena', what: 'Zuppa', kcal: 400 }] }, '2027-01-17': {} }, '2027-01-17');
+  assert.equal(w.length, 7);
+  assert.deepEqual([w[0].day, w[6].day], ['2027-01-11', '2027-01-17']);
+  assert.deepEqual([w[5].slots, w[5].kcal], [[false, false, true], 400]);
+  const g = pantryByPlace({ a: { name: 'Uova', qty: 6, where: 'frigo' }, b: { name: 'Pasta', qty: 500, where: 'dispensa' }, c: { name: 'Burro', qty: 0, where: 'frigo' }, d: { name: 'Spezie', qty: 1, where: 'mensola' } });
+  assert.deepEqual(g.map(x => [x.where, x.items.map(i => i.name)]), [['frigo', ['Uova']], ['dispensa', ['Pasta']], ['altro', ['Spezie']]]);
+});

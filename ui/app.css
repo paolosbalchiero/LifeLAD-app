@@ -1273,6 +1273,20 @@ html { scroll-padding-top: 16px; }
 .tchip svg { width: 19px; height: 19px; } .tchip b { font-weight: 900; font-size: 14px; } .tchip.tc0 { background: var(--neutral); color: var(--secondary-ink); }
 .tdone { margin-left: auto; min-height: var(--min-touch-target); padding: 0 18px; border-radius: var(--radius-pill); background: var(--ink); color: var(--background); font-weight: 800; }
 .tcgo { min-height: var(--button-height); border-radius: var(--radius-pill); background: var(--o); color: var(--c); display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; font-size: 16px; } .tcgo svg { width: 22px; height: 22px; }
+.blk.melads { display: flex; flex-direction: row; justify-content: space-around; } .mlad { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: var(--min-touch-target); color: var(--ink); } .mlad svg { display: block; } .mlad b { font-size: 13px; font-weight: 800; }
+/* CookLAD, la sezione (Pol, 29/12): in cima Oggi a tavola, poi dispensa, lista, ricettario, andamento. */
+.ckl { gap: 14px; } .cklhead { display: flex; align-items: center; gap: 12px; color: var(--o); } .cklhead svg { color: var(--ink); } .cklhead h2 { font-size: 26px; font-weight: 900; }
+.cklb { border-radius: 22px; background: rgb(255 255 255 / .5); padding: 14px; display: flex; flex-direction: column; gap: 10px; } .cklb h3 { font-size: 15px; font-weight: 800; }
+@media (prefers-color-scheme: dark) { .cklb { background: rgb(0 0 0 / .18); } }
+.cklbig { display: flex; align-items: baseline; gap: 6px; } .cklbig b { font: 900 44px var(--font-sans); line-height: 1; } .cklbig small { font-weight: 800; }
+.cklms { display: flex; flex-direction: column; gap: 6px; } .cklm { display: grid; grid-template-columns: 74px 1fr auto; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 14px; box-shadow: inset 0 0 0 2px rgb(0 0 0 / .1); }
+.cklm.on { box-shadow: none; background: var(--background); } .cklm i { font-style: normal; font-size: 12px; } .cklm b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cklm.on b ~ b { grid-column: 2; }
+.cklp { justify-self: end; width: var(--min-touch-target); height: var(--min-touch-target); display: grid; place-items: center; } .cklp svg { width: 20px; height: 20px; }
+.cklg { display: flex; flex-direction: column; gap: 6px; } .cklg > i { font-style: normal; font-size: 12px; } .cklc { display: flex; flex-wrap: wrap; gap: 6px; }
+.cklc > span { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 10px; border-radius: 12px; background: var(--background); font-size: 13px; } .cklc b { font-weight: 700; }
+.ckle { display: flex; align-items: center; gap: 8px; opacity: .7; } .ckle svg { width: 22px; height: 22px; }
+.cklw { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; } .cklw > div { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.cklbar { width: 70%; border-radius: 6px; background: var(--musica-mark); display: block; } .cklw > div > i { font-style: normal; font-size: 11px; }
 .tile3.tdrop, .tchip.tarm { outline: 3px solid var(--ink); outline-offset: 2px; }
 .tile3.tzghost { position: fixed; z-index: 30; pointer-events: none; overflow: hidden; container-type: inline-size; box-shadow: 0 10px 30px rgb(0 0 0 / .22); transform: scale(1.06); }
 /* Ogni tessera ha un colore solo suo: il sonno quello del Personaggio, il meteo il cielo (Pol, 28/12). La giornata è grigia

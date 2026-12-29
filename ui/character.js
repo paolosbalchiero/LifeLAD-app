@@ -4,6 +4,7 @@ import { FAMILY, entryContact, OLD_TO_LAD, LAD_CONTACTS } from '../core/index.js
 import { t, lang } from './i18n.js';
 import { icon, glyph, lad } from './draw.js';
 import { esc, HEX, tag } from './today.js';
+import { ladLogo } from './ladlogos.js';
 
 const loc = () => (lang() === 'it' ? 'it-IT' : 'en-GB');
 const wd = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(loc(), { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
@@ -27,10 +28,15 @@ const levelsRow = contacts => `<section class="blk"><div class="sech"><h3>${t('m
 const trophyCard = (list, open) => `<section class="blk mtro"><button class="trr" data-act="trophies" aria-expanded="${open}"><h3>${t('me.trophies')}</h3><span class="trx" aria-hidden="true">${[...list].sort((a, b) => b.done - a.done).map(x => hex(x.done)).join('')}</span><span class="mono muted">${list.filter(x => x.done).length}/${list.length}</span>${glyph.chev}</button>
   ${open ? `<div class="trs">${list.map(x => `<button class="tro${x.done ? ' on' : ''}" data-act="det" data-k="trophy" data-id="${x.id}">${hex(x.done, 'tx')}<span><b>${esc(x.title)}</b>${x.left ? `<span class="mono muted">${esc(x.left)}</span>` : ''}</span></button>`).join('')}</div>` : ''}</section>`;
 
+// I LAD (Pol, 29/12, variante 4B): i loghi dei fratelli del Lad col nome; CookLAD apre la sua sezione, gli altri arrivano.
+const LAD_ROW = [['cook', 'Cook'], ['train', 'Train'], ['home', 'Home']];
+const ladsRow = () => `<section class="blk melads">${LAD_ROW.map(([k, n]) => `<button class="mlad" data-act="ladOpen" data-lad="${k}" aria-label="${n}LAD">${ladLogo(k, 64, `me${k}`)}<b>${n}</b></button>`).join('')}</section>`;
+
 // Il foglio appeso in alto (Pol, 25/12): il Lad lo tira giù (ui/ladjump.js) e resta sul bordo in basso a fare da maniglia.
 export const meSheet = ({ me, streak, season, trendData, contacts, trophyList, trophyOpen, ladState, ladFamily }) => `<div class="veil msheet-veil me-veil" data-act="meShut" data-top><div class="msheet mebox" role="dialog" aria-modal="true" aria-label="${esc(me?.name || 'Pol')}" data-act="noop">
   <div class="mescroll">${head(me, streak)}
   ${trendSection(trendData)}
+  ${ladsRow()}
   ${seasonCard(season)}
   ${levelsRow(contacts)}
   ${trophyCard(trophyList, trophyOpen)}</div>

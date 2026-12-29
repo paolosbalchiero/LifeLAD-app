@@ -42,7 +42,7 @@ const PAGE = {
     const m = d.meals, slot = x => x.slot ? x.slot : x.t;
     return `<div class="trn"><strong>${m.kcal ?? m.slots.filter(Boolean).length}<small>${m.kcal != null ? 'kcal' : '/3'}</small></strong></div>
     <div class="tclist">${m.list.length ? m.list.map(x => row(null, `<i class="tcdot fam-musica"></i>`, x.what, mono(`${esc(slot(x))}${x.kcal != null ? ` · ${x.kcal}` : ''}`))).join('') : `<p class="mono muted">${t('tl.mealsNone')}</p>`}</div>
-    <button class="tcgo" data-act="wipOpen">${POT}<span>${t('tl.cook')}</span></button>`;
+    <button class="tcgo" data-act="ladOpen" data-lad="cook">${POT}<span>${t('tl.cook')}</span></button>`;
   },
   du: d => `<div class="trn"><strong>${d.dues.length}</strong></div>
     <div class="tclist">${d.dues.map(x => row(x.id, `<i class="tcdot fam-${x.fam}"></i>`, x.title, mono(t(x.today ? 'o2.today' : 'o2.tomorrow')))).join('')}</div>`

@@ -135,3 +135,15 @@ export const dayMeals = (doc = {}) => {
   return { list, slots: MEAL_SLOTS.map(s => list.some(m => m.slot === s)), kcal: withKcal.length ? withKcal.reduce((a, m) => a + m.kcal, 0) : null };
 };
 
+// La settimana dei pasti (CookLAD, Pol 29/12): gli ultimi 7 giorni fino a `day`, coi pasti principali segnati e le calorie
+// dove ci sono. Per l'andamento in fondo alla sezione.
+export const cookWeek = (days = {}, day, n = 7) => Array.from({ length: n }, (_, i) => addDays(day, i - n + 1)).map(d => ({ day: d, ...dayMeals(days[d]) }));
+// La dispensa per posto (frigo, dispensa, freezer): quello che c'è, senza inventare categorie che nei dati non ci sono.
+export const PANTRY_PLACES = ['frigo', 'dispensa', 'freezer'];
+export const pantryByPlace = (pantry = {}) => {
+  const all = Object.values(pantry).filter(p => Number(p.qty) > 0);
+  const groups = PANTRY_PLACES.map(w => ({ where: w, items: all.filter(p => p.where === w) }));
+  const other = all.filter(p => !PANTRY_PLACES.includes(p.where));
+  return [...groups, ...(other.length ? [{ where: 'altro', items: other }] : [])].filter(g => g.items.length).map(g => ({ ...g, items: g.items.sort((a, b) => String(a.name).localeCompare(String(b.name), 'it')) }));
+};
+
