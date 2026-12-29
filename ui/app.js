@@ -1975,6 +1975,8 @@ const stacksReady = () => {
       turn(next, -dir * 90 * (1 - b), ms);
     };
     const reset = el => { el.style.visibility = ''; el.style.zIndex = ''; turn(el, 0); };
+    const ink = () => btn.style.setProperty('--dotc', getComputedStyle(frontEl()).color); // gli esagoni del colore della tessera davanti
+    ink();
     let g = null;
     scr.addEventListener('touchstart', e => { const p = e.touches[0]; g = { x: p.clientX, y: p.clientY, dx: 0, on: false, t: performance.now(), next: null }; }, { passive: true });
     scr.addEventListener('touchmove', e => {
@@ -2008,6 +2010,8 @@ const stacksReady = () => {
         front.classList.remove('front'); next.classList.add('front');
         reset(front); reset(next);
         const pk = next.dataset.pk;
+        btn.querySelectorAll('.tdots svg').forEach(x => x.classList.toggle('on', x.dataset.dot === pk));
+        ink();
         if (pk === slot) delete tileFront[slot]; else tileFront[slot] = pk;
         localStorage.setItem(FRONT_KEY, JSON.stringify(tileFront));
         btn.style.setProperty('--peek', PEEK_OF(other(1).dataset.pk));

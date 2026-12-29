@@ -99,7 +99,9 @@ export const tilesStrip = (d, { bump = new Set(), loading = false, edit = false,
   const stack = (k, list) => {
     const pages = [k, ...list], at = Math.max(0, pages.indexOf(front[k])), next = pages[(at + 1) % pages.length];
     const page = pk => `<span class="tpg ${famOf(pk) === 'none' ? 'tnone' : `fam-${famOf(pk)}`}${pk === pages[at] ? ' front' : ''}" data-pk="${pk}">${F[pk]()[0]}${edit && pk !== k ? `<em class="toff" data-act="tileOff" data-k="${pk}" role="button" aria-label="${esc(t('tl.off'))}">−</em>` : ''}</span>`;
-    return { html: `<span class="tstk" data-slot="${k}">${pages.map(page).join('')}</span>`, peek: PEEK[famOf(next)] || PEEK.none };
+    // Il segno della pila (Pol, 29/12): mini esagoni al centro in basso, pieno quello davanti; fermi mentre la tessera gira.
+    const dots = `<span class="tdots" aria-hidden="true">${pages.map(pk => `<svg viewBox="0 0 24 24" class="${pk === pages[at] ? 'on' : ''}" data-dot="${pk}"><path d="${HEX}"/></svg>`).join('')}</span>`;
+    return { html: `<span class="tstk" data-slot="${k}">${pages.map(page).join('')}</span>${dots}`, peek: PEEK[famOf(next)] || PEEK.none };
   };
   const tile = k => {
     const p = d.lay[k] || d.gone[k], no = blank[k]?.(d), [html, label] = F[k](), st = d.stacks?.[k]?.length ? stack(k, d.stacks[k]) : null;
