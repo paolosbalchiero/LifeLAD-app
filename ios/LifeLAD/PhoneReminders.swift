@@ -16,20 +16,23 @@ enum PhoneReminders {
         }
         guard let list = store.defaultCalendarForNewReminders() else { return [] }
         let pred = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: [list])
-        // Convertiti in testo dentro la risposta di EventKit: gli EKReminder non passano tra i thread.
+        // EventKit risponde su un suo thread: la risposta va convertita fuori dal thread principale (crash del 29/12:
+        // la chiusura ereditava @MainActor e Swift si fermava appena c'era un promemoria da convertire).
         return await withCheckedContinuation { (c: CheckedContinuation<[[String: String]], Never>) in
-            store.fetchReminders(matching: pred) { items in
-                let out = (items ?? []).map { r -> [String: String] in
-                    var o = ["id": r.calendarItemIdentifier, "title": r.title ?? ""]
-                    if let n = r.notes, !n.isEmpty { o["notes"] = n }
-                    if let d = r.dueDateComponents, let y = d.year, let m = d.month, let day = d.day {
-                        o["day"] = String(format: "%04d-%02d-%02d", y, m, day)
-                        if let h = d.hour, let min = d.minute { o["time"] = String(format: "%02d:%02d", h, min) }
-                    }
-                    return o
-                }
-                c.resume(returning: out)
+            store.fetchReminders(matching: pred) { @Sendable items in c.resume(returning: rows(items)) }
+        }
+    }
+
+    /// Da EKReminder a testo: id, titolo, note, giorno e ora. Gira sul thread di EventKit.
+    nonisolated static func rows(_ items: [EKReminder]?) -> [[String: String]] {
+        (items ?? []).map { r in
+            var o = ["id": r.calendarItemIdentifier, "title": r.title ?? ""]
+            if let n = r.notes, !n.isEmpty { o["notes"] = n }
+            if let d = r.dueDateComponents, let y = d.year, let m = d.month, let day = d.day {
+                o["day"] = String(format: "%04d-%02d-%02d", y, m, day)
+                if let h = d.hour, let min = d.minute { o["time"] = String(format: "%02d:%02d", h, min) }
             }
+            return o
         }
     }
 
