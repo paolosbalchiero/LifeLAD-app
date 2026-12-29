@@ -26,7 +26,7 @@ import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft,
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { eveningSheet, sundaySheet, briefSheet, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
-import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows, xpSlices, reminderWrites, tileStacks, freeTiles, stackAdd, stackOff, STACKABLE, dayMeals, cookWeek, pantryByPlace } from '../core/index.js';
+import { streakInfo, seasonView, trophies, begunAt, editEntry, moveEntries, durationAsk, giveDuration, commitmentsOf, minToHm, trend, yearTrend, monthTrend, dayTrend, creditWorkout, saveMood, skipNight, nightMissing, ladMood, xpDays, xpRows, xpSlices, reminderWrites, linkedReminderIds, reminderChanges, reminderReview, remindersToClose, settleReminder, tileStacks, freeTiles, stackAdd, stackOff, STACKABLE, dayMeals, cookWeek, pantryByPlace } from '../core/index.js';
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
 import { gameDay, addDays, insideXp, tappaXp, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
@@ -182,15 +182,19 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const widgetState = () => ({ ...snapshot(), days: store.all('days') });
 // Una spunta del widget si salva solo se il passo è ancora quello che il widget mostrava: se intanto è cambiato
 // (fatto altrove, missione chiusa o tolta) non c'è più niente da fare e il guscio la dimentica.
-// I promemoria di Siri diventano missioni (core/remind.js); il guscio segna completati quelli entrati.
-const phoneReminders = () => {
+// I promemoria di Siri diventano missioni (core/remind.js). Quelli collegati che risultano completati o cancellati fuori
+// vanno da rivedere (game/remrev); quelli delle missioni chiuse in LifeLAD si completano.
+const phoneReminders = () => takeReminders(linkedReminderIds(store.all('missions')), ({ open = [], status = {} }) => {
   let n = 0;
-  takeReminders(rem => {
+  for (const rem of Array.isArray(open) ? open : []) {
     const r = runAction(s => reminderWrites({ ...s, network: store.all('network') }, rem, Date.now()));
     if (r?.writes.length) n++;
-    return !!r;
-  }, () => { if (n) { showToast(t(n === 1 ? 'rm.one' : 'rm.many', { n })); paint(); } n = 0; });
-};
+  }
+  runAction(s => reminderChanges(s, status, Date.now()));
+  if (n) showToast(t(n === 1 ? 'rm.one' : 'rm.many', { n }));
+  paint();
+  return remindersToClose(store.all('missions'), status);
+});
 const widgetTicks = () => takeTicks(x => {
   const m = store?.all('missions')[x?.m];
   const st = m && nextStep(m);
@@ -1220,7 +1224,8 @@ const paintOff = today => {
   const nowMs = Date.now(), brief = offOpen === 'brief' ? briefView(snapshot(), nowMs) : null, eve = offOpen === 'evening' ? eveningView(snapshot(), nowMs) : null, sun = offOpen === 'sunday' ? sundayView(sundayState(), nowMs) : null;
   // Visto su un altro dispositivo mentre era aperto qui, o passata la sua ora.
   if (typeof offOpen === 'string' && !brief && !eve && !sun) { closeOff(); return; }
-  slot.innerHTML = brief ? briefSheet(brief, store.all('missions'), fmtTime(brief.savedAt)) : sun ? sundaySheet(sun) : eve ? eveningSheet(eve, store.all('missions'), eveAll) : offSheet(today.wanted, store.all('missions'));
+  const rev = reminderReview(snapshot());
+  slot.innerHTML = brief ? briefSheet(brief, store.all('missions'), fmtTime(brief.savedAt), rev) : sun ? sundaySheet(sun) : eve ? eveningSheet(eve, store.all('missions'), eveAll, rev) : offSheet(today.wanted, store.all('missions'));
   if (!box) slot.querySelector('.msheet').style.animation = '';
   else { slot.querySelector('.msheet').style.animation = 'none'; slot.querySelector('.msheet').scrollTop = keep; }
 };
@@ -2717,6 +2722,7 @@ root.addEventListener('click', e => {
   else if (act === 'close' && el.closest('.msheet.msx') && openId === el.dataset.id && motionOk()) festClose(el.dataset.id, !!el.dataset.force);
   else if (act === 'close') doClose(el.dataset.id, !!el.dataset.force);
   else if (act === 'settle') doSettle(el.dataset.how, el.dataset.id, el.dataset.by);
+  else if (act === 'remRev') { const r = runAction(s => settleReminder(s, el.dataset.id, el.dataset.how, Date.now())); haptic(el.dataset.how === 'done' ? 'done' : 'tap'); paint(); if (r && el.dataset.how !== 'keep') showToast(t(el.dataset.how === 'done' ? 'rm.closed' : 'ask.dropped'), r.undo); }
   else if (act === 'askSkip') { askQueue.shift(); paintAsk(); }
   else if (act === 'start') { if (idk.sheet) closeIdk(); doStart(el.dataset.id); }
   else if (act === 'startSince') { if (idk.sheet) closeIdk(); doStart(el.dataset.id, true); }

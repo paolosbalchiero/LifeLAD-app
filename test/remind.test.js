@@ -25,3 +25,27 @@ test('un promemoria già entrato non entra due volte; senza titolo non entra', (
   assert.deepEqual(reminderWrites(state(), { id: 'r-1', title: 'Comprare il pane' }, NOW, rnd).writes, []);
   assert.equal(reminderWrites(state(), { id: 'r-5', title: '  ' }, NOW, rnd), null);
 });
+
+test('promemoria completati o cancellati fuori: da rivedere, poi Fatta, Non serve o Tienila', async () => {
+  const { reminderChanges, reminderReview, remindersToClose, settleReminder, linkedReminderIds } = await import('../core/index.js');
+  const s = { missions: {
+    a: { id: 'a', title: 'Comprare il latte', contact: 'casa', type: 'free', mins: 15, status: 'open', reminder: 'r-a' },
+    b: { id: 'b', title: 'Chiamare Bowser', contact: 'persone', type: 'free', mins: 15, status: 'open', reminder: 'r-b' },
+    c: { id: 'c', title: 'Pagare', contact: 'soldi', type: 'free', mins: 15, status: 'done', reminder: 'r-c' },
+    d: { id: 'd', title: 'Senza promemoria', contact: 'casa', status: 'open' } }, game: {}, log: {} };
+  assert.deepEqual(linkedReminderIds(s.missions), ['r-a', 'r-b', 'r-c']);
+  const status = { 'r-a': 'done', 'r-b': 'gone', 'r-c': 'open' };
+  const ch = reminderChanges(s, status, NOW);
+  assert.deepEqual(ch.writes[0].data.items.map(x => [x.id, x.k]), [['a', 'done'], ['b', 'gone']]);
+  const s2 = { ...s, game: { remrev: ch.writes[0].data } };
+  assert.equal(reminderChanges(s2, status, NOW), null, 'non due volte');
+  assert.deepEqual(reminderReview(s2).map(x => x.id), ['a', 'b']);
+  assert.deepEqual(remindersToClose(s.missions, status), ['r-c'], 'chiusa in LifeLAD: si completa anche il promemoria');
+  const done = settleReminder(s2, 'a', 'done', NOW, rnd);
+  assert.ok(done.writes.some(w => w.coll === 'missions' && w.id === 'a' && w.data.status === 'done'));
+  assert.deepEqual(done.writes.at(-1).data.items.map(x => x.id), ['b']);
+  const drop = settleReminder(s2, 'b', 'drop', NOW, rnd);
+  assert.ok(drop.writes.some(w => w.id === 'b' && w.data.dropped));
+  const keep = settleReminder(s2, 'b', 'keep', NOW, rnd);
+  assert.deepEqual(keep.writes.map(w => w.id), ['remrev']);
+});

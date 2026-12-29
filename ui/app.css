@@ -2042,6 +2042,7 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 .rpn { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.35; }
 .rpgo { min-height: var(--button-height); border-radius: var(--radius-pill); background: var(--ink); color: var(--background); font-size: 16px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .rpgo svg { width: 20px; height: 20px; }
+.rmr { flex-wrap: wrap; row-gap: 8px; } .rmb { display: flex; gap: 6px; width: 100%; } .rmb button { flex: 1; min-height: var(--min-touch-target); border-radius: var(--radius-pill); background: var(--background); font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; } .rmb button.go { background: var(--ink); color: var(--background); } .rmb svg { width: 16px; height: 16px; }
 /* La domenica (Pol, 29/12, docs/design.md "Domenica"): totale col confronto, colonne a strati, giorni attivi, corpo. */
 .wkbig { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; } .wkbig b { font: 900 44px var(--font-sans); line-height: 1; } .wkbig small { font-weight: 800; }
 .wkdl { font: 700 14px var(--font-mono); padding: 2px 8px; border-radius: 99px; background: var(--line); color: var(--secondary-ink); } .wkdl.up { background: var(--cura-container); color: var(--cura-on); }

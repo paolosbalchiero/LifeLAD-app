@@ -79,7 +79,16 @@ const BANG = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M1
 const HEXI = `<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEX}" fill="currentColor"/></svg>`;
 const POT = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3Z M2.8 10h18.4 M9 6.5V4.5 M15 6.5V4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const brWhen = w => `${dmy(w.slice(0, 10))} ${w.slice(11, 16)}`;
-export const briefSheet = (b, missions, clock) => {
+// Promemoria completati o cancellati fuori da LifeLAD (Pol, 29/12): un gesto voluto, che il foglio chiede di confermare.
+const BELL = '<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z M10 20.5h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+export const remBox = (items = [], missions = {}) => {
+  if (!items.length) return '';
+  const fam = m => `fam-${FAMILY[missionContact(m)] ?? 'making'}`;
+  return `<section class="rpb"><div class="rph">${BELL}<span class="rpt"><b>${t('rm.title')}</b><span class="mono">${t(items.length === 1 ? 'rm.revOne' : 'rm.revN', { n: items.length })}</span></span></div>
+    <div class="brls">${items.map(x => { const m = missions[x.id]; return `<div class="brl ${fam(m)} rmr"><span class="brb"></span><button class="rpx" data-act="open" data-id="${esc(x.id)}"><b>${esc(m.short || bareTitle(m.title))}</b><span class="mono">${t(x.k === 'done' ? 'rm.wasDone' : 'rm.wasGone')}</span></button>
+      <span class="rmb"><button class="go" data-act="remRev" data-id="${esc(x.id)}" data-how="done">${glyph.check}<span>${t('done')}</span></button><button data-act="remRev" data-id="${esc(x.id)}" data-how="drop">${t('ag.drop')}</button><button data-act="remRev" data-id="${esc(x.id)}" data-how="keep">${t('rm.keep')}</button></span></div>`; }).join('')}</div></section>`;
+};
+export const briefSheet = (b, missions, clock, rev = []) => {
   const fam = m => `fam-${FAMILY[missionContact(m)] ?? 'making'}`, name = m => esc(m.short || bareTitle(m.title));
   // `news`: null = non riuscito, 0 = niente di nuovo.
   const box = (ico, title, checked, news, rows) => `<section class="rpb${news === null ? ' rpbad' : ''}"><div class="rph">${ico}<span class="rpt"><b>${title}</b>${checked ? `<span class="mono">${checked}</span>` : ''}</span><span class="rps">${news === null ? BANG : news ? '' : glyph.check}<span>${news === null ? t('rp.fail') : news ? t(news === 1 ? 'rp.one' : 'rp.many', { n: news }) : t('rp.none')}</span></span></div>${rows.length ? `<div class="brls">${rows.join('')}</div>` : ''}</section>`;
@@ -90,6 +99,7 @@ export const briefSheet = (b, missions, clock) => {
   return `<div class="veil msheet-veil off-veil" data-act="offShut"><div class="msheet idk off rp" role="dialog" aria-modal="true" aria-label="${esc(t('br.title'))}" data-act="noop">
     <div class="shgrab"><span class="grab" aria-hidden="true"></span></div>
     <div class="phead"><h2>${t('br.title')}</h2><span class="mono muted">${esc(clock)}</span></div>
+    ${remBox(rev, missions)}
     ${box(icon('evento', 'ic'), t('rp.cal'), c.n === null ? '' : t(c.n === 1 ? 'rp.calOne' : 'rp.calN', { n: c.n }), c.n === null ? null : c.changes.length, changes)}
     ${box(MAIL_ICO, t('rp.mail'), m.n === null ? '' : t(m.n === 1 ? 'rp.mailOne' : 'rp.mailN', { n: m.n }), m.n === null ? null : m.list.length, mails)}
     ${b.dishes ? box(POT, t('rp.cook'), '', b.dishes, []) : ''}
@@ -100,7 +110,7 @@ export const briefSheet = (b, missions, clock) => {
 
 // Il foglio della sera (Pol, 29/12), gemello di Stamattina: fatte oggi, domani e il + per metterci una missione.
 const EVE_ROWS = 3;
-export const eveningSheet = (v, missions, all = false) => {
+export const eveningSheet = (v, missions, all = false, rev = []) => {
   const fam = m => `fam-${FAMILY[missionContact(m)] ?? 'making'}`, name = m => esc(m.short || bareTitle(m.title));
   const row = (id, side) => { const m = missions[id]; return `<button class="brl ${fam(m)}" data-act="open" data-id="${esc(id)}"><span class="brb"></span><b>${name(m)}</b><span class="mono">${side}</span></button>`; };
   const h = Math.floor(v.mins / 60), time = v.mins ? ` · ${h ? `${h} h ` : ''}${v.mins % 60 || !h ? `${v.mins % 60} min` : ''}`.trimEnd() : '';
@@ -110,6 +120,7 @@ export const eveningSheet = (v, missions, all = false) => {
   return `<div class="veil msheet-veil off-veil" data-act="offShut"><div class="msheet idk off rp" role="dialog" aria-modal="true" aria-label="${esc(t('rp.evening'))}" data-act="noop">
     <div class="shgrab"><span class="grab" aria-hidden="true"></span></div>
     <div class="phead"><h2>${t('rp.evening')}</h2></div>
+    ${remBox(rev, missions)}
     ${v.done.length ? `<section class="rpb"><div class="rph">${HEXI}<span class="rpt"><b>${t(v.done.length === 1 ? 'dv.doneOne' : 'dv.doneN', { n: v.done.length })}</b><span class="mono">${v.xp} XP${time}</span></span></div>
       <div class="brls">${(more ? v.done.slice(0, EVE_ROWS) : v.done).map(x => row(x.id, `+${x.xp}`)).join('')}${more ? `<button class="brl rpmore" data-act="eveAll">${t('rp.more', { n: rest })}</button>` : ''}</div></section>` : ''}
     <section class="rpb"><div class="rph">${icon('evento', 'ic')}<span class="rpt"><b>${t('ag.tomorrow')}</b><span class="mono">${n ? t(n === 1 ? 'dv.evOne' : 'dv.evN', { n }) : t('rp.free')}</span></span></div>

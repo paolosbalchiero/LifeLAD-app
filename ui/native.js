@@ -89,16 +89,16 @@ export const takeTicks = apply => {
 };
 
 // ---------- Promemoria (Pol, 29/12/2026) ----------
-// Il guscio dà i promemoria non completati della lista predefinita (dove li mette Siri); `apply(rem)` torna true se l'ha
-// messo in LifeLAD (o c'era già), e il guscio segna completati quelli fatti.
-export const takeReminders = (apply, after = () => {}) => {
+// Il guscio dà { open, status }: i promemoria aperti della lista predefinita (dove li mette Siri) e lo stato di quelli
+// collegati (`ids`). `handle` torna gli id da completare (missioni chiuse o tolte in LifeLAD).
+export const takeReminders = (ids, handle) => {
   if (!post) return;
-  W.lad.reminders = list => {
-    const done = (Array.isArray(list) ? list : []).filter(x => { try { return apply(x) !== false; } catch (e) { console.warn('promemoria', x?.id, e); return false; } }).map(x => x.id);
-    if (done.length) send({ k: 'remindersDone', ids: done });
-    after();
+  W.lad.reminders = data => {
+    let close = [];
+    try { close = handle(data && typeof data === 'object' ? data : {}) || []; } catch (e) { console.warn('promemoria', e); }
+    if (close.length) send({ k: 'remindersDone', ids: close });
   };
-  send({ k: 'reminders' });
+  send({ k: 'reminders', ids });
 };
 
 // ---------- Salute (tappa 4) ----------

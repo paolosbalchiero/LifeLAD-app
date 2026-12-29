@@ -36,7 +36,18 @@ enum PhoneReminders {
         }
     }
 
-    /// Segna completati i promemoria entrati in LifeLAD.
+    /// Lo stato dei promemoria collegati alle missioni: aperto, completato o cancellato (anche fuori da LifeLAD).
+    static func status(_ ids: [String]) -> [String: String] {
+        guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return [:] }
+        var out: [String: String] = [:]
+        for id in ids {
+            guard let r = store.calendarItem(withIdentifier: id) as? EKReminder else { out[id] = "gone"; continue }
+            out[id] = r.isCompleted ? "done" : "open"
+        }
+        return out
+    }
+
+    /// Completa i promemoria delle missioni chiuse o tolte in LifeLAD, così non suonano più.
     static func complete(_ ids: [String]) {
         for id in ids {
             guard let r = store.calendarItem(withIdentifier: id) as? EKReminder, !r.isCompleted else { continue }

@@ -32,7 +32,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         case "widget": widget(body["data"])
         case "health": Task { await sendHealth() }
         case "ticks": Task { await sendTicks() }
-        case "reminders": Task { await sendReminders() }
+        case "reminders": Task { await sendReminders(body["ids"] as? [String] ?? []) }
         case "remindersDone": PhoneReminders.complete(body["ids"] as? [String] ?? [])
         case "calendar": Task { await PhoneCalendar.sync(from: body["from"] as? Double ?? 0, to: body["to"] as? Double ?? 0, cals: body["cals"] as? [[String: Any]] ?? [], list: body["list"] as? [[String: Any]] ?? []) }
         case "ticksDone": WidgetTicks.remove(body["ids"] as? [String] ?? []); WidgetCenter.shared.reloadAllTimelines()
@@ -76,10 +76,12 @@ final class Bridge: NSObject, WKScriptMessageHandler {
 
     // MARK: Promemoria (Pol, 29/12)
 
-    /// I promemoria non completati della lista predefinita alla pagina (window.lad.reminders, ui/native.js).
-    private func sendReminders() async {
-        let list = await PhoneReminders.open()
-        guard let data = try? JSONSerialization.data(withJSONObject: list), let json = String(data: data, encoding: .utf8) else { return }
+    /// Alla pagina (window.lad.reminders, ui/native.js): i promemoria aperti della lista predefinita e lo stato di quelli
+    /// già collegati alle missioni.
+    private func sendReminders(_ ids: [String]) async {
+        let open = await PhoneReminders.open()
+        let out: [String: Any] = ["open": open, "status": PhoneReminders.status(ids)]
+        guard let data = try? JSONSerialization.data(withJSONObject: out), let json = String(data: data, encoding: .utf8) else { return }
         _ = try? await web?.evaluateJavaScript("window.lad && window.lad.reminders(\(json))")
     }
 
