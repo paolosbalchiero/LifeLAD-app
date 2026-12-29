@@ -307,7 +307,7 @@ const paintPick = () => {
   if (!slot) return;
   slot.innerHTML = !plusPick ? '' : `<div class="veil ask-veil" data-act="pickShut"><div class="ask pick" role="dialog" aria-modal="true" aria-labelledby="pkT" data-act="noop">
     <div class="row1"><b id="pkT">${t('pk.title')}</b><button class="x" data-act="pickShut" aria-label="${t('close')}">${glyph.close}</button></div>
-    <a class="go" href="${esc(claudeUrl(t('pk.q')))}" target="_blank" rel="noopener" data-act="pickShut">${t('pk.claude')}</a>
+    <a class="go" href="${esc(claudeUrl(t('pk.q', { v: new Date().toLocaleString(lang() === 'en' ? 'en-GB' : 'it-IT', { timeZone: 'Europe/Rome', weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) })))}" target="_blank" rel="noopener" data-act="pickShut">${t('pk.claude')}</a>
     <button class="done" data-act="plusQuick">${glyph.plus}<span>${t('pk.quick')}</span></button>
   </div></div>`;
 };
