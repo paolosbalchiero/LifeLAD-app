@@ -56,6 +56,22 @@ struct LiveStartIntent: LiveActivityIntent {
     }
 }
 
+/// Inizia dall'orario d'inizio (Pol, 30/12/2026), come il pulsante con l'ora accanto a Inizia in Oggi (lifelad-v88):
+/// il timer parte da lì, se è già passato.
+struct LiveStartFromIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Inizia dall'orario"
+    @Parameter(title: "Missione") var mission: String
+    init() { mission = "" }
+    init(_ id: String) { mission = id }
+    func perform() async throws -> some IntentResult {
+        let acts = Activity<MissionActivity>.activities.filter { $0.attributes.mission == mission }
+        let from = min(acts.compactMap(\.attributes.start).first ?? .now, .now)
+        LiveQueue.add("start", mission, at: from)
+        for a in acts { await a.update(ActivityContent(state: .init(running: from), staleDate: nil)) }
+        return .result()
+    }
+}
+
 struct LiveStopIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Ferma il timer"
     @Parameter(title: "Missione") var mission: String

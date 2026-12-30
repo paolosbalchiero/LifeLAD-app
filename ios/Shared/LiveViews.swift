@@ -10,14 +10,12 @@ struct LiveCard: View {
     var body: some View {
         let f = WStyle.family(a.contact)
         HStack(spacing: 8) {
-            LadView(state: "pronto", accessory: WStyle.familyName(a.contact), ground: f.c).frame(width: 54, height: 54)
+            LadView(state: "pronto", accessory: WStyle.familyName(a.contact), ground: f.c).frame(width: 48, height: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(a.title).font(WStyle.sans(16, .heavy)).lineLimit(2).minimumScaleFactor(0.9)
-                HStack(spacing: 6) {
-                    LiveTime(a: a, s: s, size: s.running == nil ? 13 : 24)
-                        .opacity(s.running == nil ? 0.8 : 1)
-                    if let r = s.running { HexRing(from: r, mins: a.mins, color: f.k, track: f.on.opacity(0.16), width: 2.4).frame(width: 20, height: 20) }
-                }
+                LiveTime(a: a, s: s, size: s.running == nil ? 13 : 24)
+                    .opacity(s.running == nil ? 0.8 : 1)
+                if let r = s.running { LiveBar(from: r, mins: a.mins, color: f.k, track: f.on.opacity(0.16)) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             LiveButtons(a: a, s: s, dark: false)
@@ -46,7 +44,7 @@ struct LiveTime: View {
     private func hm(_ d: Date) -> String { WDate.say(d, "HH:mm") }
 }
 
-/// All'ora: Sposta e Fatta piccoli, Inizia grande. In corso: Ferma piccolo, Fatta grande.
+/// All'ora: Sposta, Fatta e l'orario d'inizio (Inizia da lì) piccoli, Inizia grande. In corso: Ferma piccolo, Fatta grande.
 /// Sposta apre la scheda della missione nell'app, dove si sceglie quando.
 struct LiveButtons: View {
     let a: MissionActivity
@@ -62,6 +60,14 @@ struct LiveButtons: View {
                 if !dark {
                     Link(destination: WLink.mission(a.mission)) { HexButton(symbol: "arrow.right", fill: soft, mark: small, size: 38) }
                     Button(intent: LiveDoneIntent(a.mission)) { HexButton(symbol: "checkmark", fill: soft, mark: small, size: 38) }.buttonStyle(.plain)
+                }
+                if let st = a.start {
+                    Button(intent: LiveStartFromIntent(a.mission)) {
+                        ZStack {
+                            Hexagon().fill(soft)
+                            Text(WDate.say(st, "HH:mm")).font(WStyle.mono(10)).foregroundStyle(small)
+                        }.frame(width: 44, height: 44).contentShape(Hexagon())
+                    }.buttonStyle(.plain)
                 }
                 Button(intent: LiveStartIntent(a.mission)) { HexButton(symbol: "play.fill", fill: bigFill, mark: bigMark, size: 48) }.buttonStyle(.plain)
             } else {
@@ -101,28 +107,19 @@ struct Hexagon: Shape {
     }
 }
 
-/// L'esagono che si chiude sui minuti previsti: iOS lo fa avanzare da solo col tempo.
-struct HexRing: View {
+/// La barra dei minuti previsti (Pol, 30/12: l'esagono che si chiude non avanzava). iOS fa scorrere da solo solo le sue
+/// barre: una forma disegnata da noi resterebbe ferma ad app chiusa, quindi qui la barra di sistema nella tinta piena.
+struct LiveBar: View {
     let from: Date
     let mins: Int
     let color: Color
     let track: Color
-    let width: CGFloat
     var body: some View {
         ProgressView(timerInterval: from...from.addingTimeInterval(Double(max(mins, 1)) * 60), countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
-            .progressViewStyle(HexRingStyle(color: color, track: track, width: width))
-    }
-}
-
-struct HexRingStyle: ProgressViewStyle {
-    let color: Color
-    let track: Color
-    let width: CGFloat
-    func makeBody(configuration: Configuration) -> some View {
-        ZStack {
-            Hexagon().stroke(track, style: StrokeStyle(lineWidth: width, lineJoin: .round))
-            Hexagon().trim(from: 0, to: configuration.fractionCompleted ?? 0)
-                .stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
-        }
+            .progressViewStyle(.linear)
+            .tint(color)
+            .background(track, in: Capsule())
+            .frame(height: 6)
+            .padding(.top, 4)
     }
 }

@@ -21,6 +21,7 @@ struct MissionLive: Widget {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a.title).font(WStyle.sans(15, .heavy)).foregroundStyle(.white).lineLimit(1)
                         LiveTime(a: a, s: s, size: 26).foregroundStyle(k)
+                        if let r = s.running { LiveBar(from: r, mins: a.mins, color: k, track: Color.white.opacity(0.18)) }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
@@ -31,8 +32,7 @@ struct MissionLive: Widget {
             } compactTrailing: {
                 LiveTime(a: a, s: s, size: 14, short: true).foregroundStyle(k).frame(maxWidth: 52)
             } minimal: {
-                if let r = s.running { HexRing(from: r, mins: a.mins, color: k, track: Color.white.opacity(0.22), width: 2.4).frame(width: 20, height: 20) }
-                else { LadView(state: "pronto", accessory: WStyle.familyName(a.contact), ground: .black).frame(width: 22, height: 22).environment(\.colorScheme, .dark) }
+                LadView(state: "pronto", accessory: WStyle.familyName(a.contact), ground: .black).frame(width: 22, height: 22).environment(\.colorScheme, .dark)
             }
             .widgetURL(WLink.mission(a.mission))
             .keylineTint(k)
