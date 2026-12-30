@@ -45,21 +45,21 @@ struct LiveTime: View {
 }
 
 /// All'ora: Sposta, Fatta e l'orario d'inizio (Inizia da lì) piccoli, Inizia grande. In corso: Ferma piccolo, Fatta grande.
-/// Sposta apre la scheda della missione nell'app, dove si sceglie quando.
+/// Sposta apre l'app direttamente su Sposta.
 struct LiveButtons: View {
     let a: MissionActivity
     let s: MissionActivity.ContentState
     let dark: Bool
     @Environment(\.colorScheme) private var scheme
     /// Come i pulsanti della scheda di Adesso (ui/app.css, .btns): il principale pieno nella tinta scura della famiglia
-    /// con il segno nel colore della scheda, gli altri a contorno (Rizz, 30/12/2026: il nero stonava). Nella Dynamic Island,
+    /// con il segno nel colore della scheda, gli altri a contorno (30/12/2026). Nella Dynamic Island,
     /// sempre nera, valgono i colori del tema scuro.
     var body: some View {
         let f = WStyle.family(a.contact)
         HStack(spacing: 4) {
             if s.running == nil {
                 if !dark {
-                    Link(destination: WLink.mission(a.mission)) { HexButton(symbol: "arrow.right", color: f.on, ground: f.c, filled: false, size: 38) }
+                    Link(destination: WLink.move(a.mission)) { HexButton(symbol: "arrow.right", color: f.on, ground: f.c, filled: false, size: 38) }
                     Button(intent: LiveDoneIntent(a.mission)) { HexButton(symbol: "checkmark", color: f.on, ground: f.c, filled: false, size: 38) }.buttonStyle(.plain)
                 }
                 if let st = a.start {

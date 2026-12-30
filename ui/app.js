@@ -311,12 +311,13 @@ const settingsSheet = () => {
 };
 
 // Dal widget: #m=<id> apre la scheda della missione, una volta, appena i dati ci sono; #t=<schermata> la apre ('me' = Personaggio), #d=<giorno> apre l'Agenda su quel giorno.
-let deepId = null;
+// #m=<id>&a=move apre direttamente Sposta (Sposta della Live Activity, Pol 30/12/2026).
+let deepId = null, deepAct = null;
 const readDeep = () => {
   const q = new URLSearchParams(location.hash.slice(1));
   const id = q.get('m'), tb = q.get('t'), dy = q.get('d');
   if (!id && !tb && !dy) return;
-  if (id) deepId = id;
+  if (id) { deepId = id; deepAct = q.get('a') === 'move' ? 'move' : null; }
   if (['today', 'missions', 'agenda', 'map'].includes(tb)) setTimeout(() => goTab(tb));
   if (tb === 'me') setTimeout(() => { if (tab !== 'today') goTab('today'); if (!meShown()) openMe(); });
   if (/^\d{4}-\d\d-\d\d$/.test(dy || '')) setTimeout(() => { if (tab !== 'agenda') goTab('agenda'); agMode = 'pile'; agMonthOpen = null; agJumpTo = dy; paint(); });
@@ -513,7 +514,7 @@ const paint = () => {
   else if (tab === 'map') paintMap(today);
   else paintAgenda();
   paintMe(today);
-  if (deepId && missions[deepId]) { const id = deepId; deepId = null; setTimeout(() => { trails[tab] = []; syncTop(); openSheet(id); }); }
+  if (deepId && missions[deepId]) { const id = deepId, act = deepAct; deepId = null; deepAct = null; setTimeout(() => { if (act === 'move') { moveId = id; paintMove(); return; } trails[tab] = []; syncTop(); openSheet(id); }); }
   paintSheet();
   paintAsk();
   paintIdk();

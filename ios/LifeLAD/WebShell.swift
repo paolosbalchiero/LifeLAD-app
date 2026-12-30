@@ -78,7 +78,7 @@ final class WebShell: NSObject, ObservableObject {
 
     /// Solo forme note e caratteri semplici: il testo finisce in uno script della pagina.
     private func openHash(_ f: String) {
-        guard f.range(of: "^[mtd]=[A-Za-z0-9_-]{1,40}$", options: .regularExpression) != nil else { return }
+        guard f.range(of: "^[mtd]=[A-Za-z0-9_-]{1,40}(&a=move)?$", options: .regularExpression) != nil else { return }
         if ready { web.evaluateJavaScript("location.hash = '\(f)'") } else { pendingHash = f }
     }
 

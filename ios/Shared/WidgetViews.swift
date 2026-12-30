@@ -64,6 +64,8 @@ struct TickStepIntent: AppIntent {
 /// Indirizzi che aprono il guscio sul posto giusto (lifelad://, il guscio li passa alla pagina come #m=, #t=, #d=).
 enum WLink {
     static func mission(_ id: String) -> URL { URL(string: "lifelad://open#m=" + id)! }
+    /// Sposta della Live Activity: apre direttamente Sposta (Pol, 30/12/2026).
+    static func move(_ id: String) -> URL { URL(string: "lifelad://open#m=" + id + "&a=move")! }
     static func tab(_ t: String) -> URL { URL(string: "lifelad://open#t=" + t)! }
     static func day(_ d: String) -> URL { URL(string: "lifelad://open#d=" + d)! }
 }
