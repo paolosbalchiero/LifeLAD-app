@@ -40,7 +40,9 @@ const parts = (state, nowMs) => {
   const xpByDay = {};
   for (const e of entries) xpByDay[e.day] = (xpByDay[e.day] || 0) + (e.xp || 0);
   // Saltati: impegni passati non chiusi. Scaduti: scadenze superate di missioni aperte, non ripetibili.
-  const missed = events.filter(e => !e.done && passed(e)).map(e => state.missions[e.id]);
+  // Col timer acceso non è saltato: si sta facendo (Pol, 30/12).
+  const running = state.game?.timer?.active ? state.game.timer.missionId : null;
+  const missed = events.filter(e => !e.done && passed(e) && e.id !== running).map(e => state.missions[e.id]);
   const overdue = dues.filter(m => live(m) && m.due < day);
   return { day, today, nowTime, events, passed, dues, entries, xpByDay, missed, overdue };
 };

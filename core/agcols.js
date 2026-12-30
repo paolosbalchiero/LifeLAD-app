@@ -68,7 +68,10 @@ const phaseEnd = a => { const i = PHASES.findIndex(p => p.start === a); return i
 const fromDay = (state, d, nowMs, usual) => {
   const { missions } = state, day = d.day;
   const line = dayLineOf(state, day, nowMs), now = line.rel === 0 ? line.nowMin : null;
-  const evs = [...line.passedEvents, ...line.events];
+  // Impegno col timer acceso (Pol, 30/12): è uno solo, comincia quando è partito il timer e dura finché è acceso, mai saltato.
+  const tm = line.timer, onIt = e => !!tm?.id && tm.id === e.id && !e.done && now != null && now >= e.start;
+  const evs = [...line.passedEvents, ...line.events].map(e => onIt(e) ? { ...e, start: tm.start, end: Math.max(e.end, now + 1, tm.start + 5), live: true } : e);
+  const alone = tm && !evs.some(e => e.live) ? tm : null;
   // Un impegno chiuso dopo mezzanotte ha la voce nel giorno dopo.
   const nextDay = addDays(day, 1), nextEntries = state.log?.[nextDay]?.entries || [];
   const closeOf = id => d.entries.find(e => e.kind === 'mission' && e.missionId === id) ? { e: d.entries.find(e => e.kind === 'mission' && e.missionId === id), day }
@@ -103,7 +106,7 @@ const fromDay = (state, d, nowMs, usual) => {
   const dots = [
     ...closes.map(e => ({ k: 'done', at: lineMin(e.t, day), c: missionContact(missions[e.missionId]) })),
     ...timers.map(e => ({ k: 'time', at: lineMin(e.t, day) - e.mins, c: entryContact(e.contact) })),
-    ...(line.timer ? [{ k: 'time', at: line.timer.start, c: line.timer.id ? missionContact(missions[line.timer.id]) : null }] : []),
+    ...(alone ? [{ k: 'time', at: alone.start, c: alone.id ? missionContact(missions[alone.id]) : null }] : []),
     ...timed.map(x => ({ k: 'plan', at: atMinute(x.at), c: missionContact(missions[x.id]), out: true }))
   ].filter(x => x.at >= COL_START && x.at < COL_END).sort((a, b) => a.at - b.at);
   // Scadenze sotto il numero del giorno: quelle del giorno; nei giorni passati quelle scadute lì e ancora aperte, rosse.
@@ -129,11 +132,11 @@ const fromDay = (state, d, nowMs, usual) => {
   // Calendario a ore: impegni nella corsia di sinistra (tutti, affiancati); a destra le cose fatte (blocchi dove il
   // tempo è certo, spilli alla chiusura dove non lo è), gli allenamenti e le programmate nella loro fase.
   const closeIds = new Set(closes.map(e => e.id));
-  const L = evs.map(e => ({ k: 'event', id: e.id, s: e.start, e: e.end, c: missionContact(missions[e.id]), out: fut(e), miss: miss(e), done: !!e.done }));
+  const L = evs.map(e => ({ k: 'event', id: e.id, s: e.start, e: e.end, c: missionContact(missions[e.id]), out: fut(e), miss: miss(e), done: !!e.done, ...(e.live ? { live: true } : {}) }));
   const R = [
     ...line.work.map(b => ({ k: 'time', id: b.id, s: b.s, e: b.e, c: b.c, xp: b.xp + (b.close?.xp || 0), label: b.label, entry: b.entry, close: b.close?.entry || null, eday: day })),
     ...line.ticks.filter(p => p.k === 'time' || closeIds.has(p.entry)).map(p => ({ k: 'pin', id: p.id, s: p.min - PIN_H, e: p.min, c: missions[p.id] ? missionContact(missions[p.id]) : entryContact(p.contact), xp: p.xp, label: p.label, entry: p.entry, eday: day })),
-    ...(line.timer && now != null ? [{ k: 'live', id: line.timer.id || null, s: line.timer.start, e: Math.max(now, line.timer.start + 5), c: line.timer.id ? missionContact(missions[line.timer.id]) : null }] : []),
+    ...(alone && now != null ? [{ k: 'live', id: alone.id || null, s: alone.start, e: Math.max(now, alone.start + 5), c: alone.id ? missionContact(missions[alone.id]) : null }] : []),
     ...workouts.map(w => ({ k: 'workout', s: w.s, e: w.s + (Number(w.min) || 30), c: 'salute', w })),
     ...timed.map(x => { const a = atMinute(x.at); return { k: 'plan', id: x.id, s: a, e: hm(x.at) != null ? a + estimate(missions[x.id]) : phaseEnd(a), c: missionContact(missions[x.id]), at: x.at, due: !!x.due }; })
   ].map(clip).filter(x => x.e > x.s);

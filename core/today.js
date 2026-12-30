@@ -298,11 +298,13 @@ export const closeMission = (state, id, nowMs, { rand, rules = RULES, force = fa
     added.push({ id: newId('e', nowMs + 3, rand), t: nowMs + 3, kind: 'bonus', tag: 'rush', missionId: id, contact: m.contact, xp: RUSH_XP, label: `Al volo: ${m.title}` });
     bonus += RUSH_XP;
   }
-  // Appuntamento seguito col timer dall'inizio: la durata vera prende il posto di quella prevista (gli XP restano della stima).
+  // Appuntamento chiuso col timer acceso: vale il tempo del timer, dall'avvio alla chiusura, al posto di ora e durata
+  // previste (Pol, 30/12; gli XP restano della stima). Chiuso prima che cominci, resta com'era.
   const evStart = prevTimer ? startOnLine(m, day) : null;
-  const real = evStart == null ? 0 : minuteOfDay(nowMs) + (calendarDay(nowMs) > day ? 1440 : 0) - evStart;
-  const begun = real >= 5 && Math.abs((nowMs - prevTimer.start) / MIN - real) <= 15;
-  const next = m.repeat ? markRepeat(strip(m), nowMs) : m.again ? { ...strip(m), lastRun: nowMs } : { ...strip(m), ...(begun ? { mins: real } : {}), status: 'done', doneAt: nowMs };
+  const real = evStart == null ? 0 : Math.floor(nowMs / MIN) - Math.floor(prevTimer.start / MIN);
+  const begun = real >= 5 && minuteOfDay(nowMs) + (calendarDay(nowMs) > day ? 1440 : 0) > evStart;
+  const from = begun ? minuteOfDay(prevTimer.start) : 0, two = n => String(n).padStart(2, '0');
+  const next = m.repeat ? markRepeat(strip(m), nowMs) : m.again ? { ...strip(m), lastRun: nowMs } : { ...strip(m), ...(begun ? { when: `${calendarDay(prevTimer.start)}T${two(Math.floor(from / 60))}:${two(from % 60)}`, mins: real } : {}), status: 'done', doneAt: nowMs };
   // Un piatto cucinato (core/cook.js): la dispensa scende e il pasto va nel giorno.
   const ck = cooked(state, m, nowMs);
   writes.push({ coll: 'missions', id, data: ck ? { ...next, cook: ck.cook } : next, message: `Chiusa: ${m.title}` }, ...(ck?.writes || []));

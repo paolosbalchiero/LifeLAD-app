@@ -41,3 +41,14 @@ test('another timer stops where the appointment began; the same one moves back w
   assert.deepEqual(l2.log, {});
   assert.equal(startTimer(l, 'cena', at('20:10')), null, 'a plain start does nothing');
 });
+
+test('closing with the timer running counts the whole timer, not the expected end (30/12)', () => {
+  const shut = (start, end) => { const s = base({ active: true, missionId: 'cena', contact: 'persone', start }); return applyW(s, closeMission(s, 'cena', end).writes); };
+  const ev = s => [s.missions.cena.when, s.missions.cena.mins];
+  assert.deepEqual(ev(shut(at('18:44') + 40000, at('23:40'))), ['2026-12-20T18:44', 296], 'a minute early, past the end');
+  assert.deepEqual(ev(shut(at('19:30'), at('23:40'))), ['2026-12-20T19:30', 250], 'started late');
+  assert.deepEqual(ev(shut(at('19:30'), at('01:10', '2026-12-21'))), ['2026-12-20T19:30', 340], 'after midnight');
+  assert.deepEqual(ev(shut(at('16:00'), at('17:00'))), ['2026-12-20T18:45', 240], 'closed before it begins: as it was');
+  assert.equal(shut(at('19:30'), at('23:40')).log['2026-12-20'].entries[0].mins, 250);
+  const off = base(); assert.deepEqual(ev(applyW(off, closeMission(off, 'cena', at('22:00')).writes)), ['2026-12-20T18:45', 240], 'no timer: the expected length');
+});

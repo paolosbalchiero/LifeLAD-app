@@ -120,3 +120,19 @@ test('week: what falls inside an appointment is inset, a missed one is never liv
   const p = pileItems(d).items.find(x => x.key === 'e|long');
   assert.ok(p.miss && !p.live);
 });
+
+test('an appointment with its timer running is one tile, from the timer start, never missed (30/12)', () => {
+  const at = h => Date.parse(`2026-12-22T${h}:00+01:00`), s = base();
+  s.game = { timer: { active: true, missionId: 'ev', contact: 'live', start: at('17:59') + 40000 } };
+  for (const [h, end] of [['19:00', 1200], ['21:30', 1291]]) {
+    const d = agendaColumns(s, at(h)).days.find(x => x.day === '2026-12-22'), mine = pileItems(d).items.filter(x => x.id === 'ev');
+    assert.equal(mine.length, 1);
+    assert.deepEqual([mine[0].at, mine[0].end, mine[0].live, mine[0].miss], [1079, end, true, false]);
+    assert.equal(weekTiles(d).filter(x => x.id === 'ev').length, 1);
+  }
+  s.game = { timer: { active: false } };
+  assert.equal(agendaColumns(s, at('21:30')).days.find(x => x.day === '2026-12-22').lanes.L[0].miss, true, 'without the timer it is missed');
+  s.game = { timer: { active: true, missionId: 'ev', contact: 'live', start: at('15:00') } };
+  const early = agendaColumns(s, at('15:30')).days.find(x => x.day === '2026-12-22');
+  assert.equal(pileItems(early).items.filter(x => x.id === 'ev').length, 2, 'prepared well before: still two moments');
+});
