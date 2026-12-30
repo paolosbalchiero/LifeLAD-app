@@ -40,3 +40,33 @@ enum WidgetPreview {
     }
 }
 #endif
+
+#if DEBUG
+/// Le Live Activity (Pol, 30/12/2026) con missioni inventate: all'ora e in corso, Musica e Persone, chiaro e scuro.
+extension WidgetPreview {
+    static func runLive(to dir: String) {
+        let base = WDate.cal.date(bySettingHour: 18, minute: 0, second: 0, of: .now)!
+        let items = [
+            MissionActivity(mission: "p1", title: "Prove per la serata", contact: "live", start: base, end: base.addingTimeInterval(90 * 60), mins: 90),
+            MissionActivity(mission: "c1", title: "Cena da Mario", contact: "persone", start: base.addingTimeInterval(150 * 60), end: base.addingTimeInterval(270 * 60), mins: 120)
+        ]
+        for scheme in [ColorScheme.light, .dark] {
+            for a in items {
+                for running in [nil, Date.now.addingTimeInterval(-754)] as [Date?] {
+                    let card = LiveCard(a: a, s: .init(running: running))
+                        .frame(width: 370)
+                        .background(WStyle.family(a.contact).c, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .padding(14)
+                        .background(Color(0x2F3B47))
+                        .environment(\.colorScheme, scheme)
+                    let r = ImageRenderer(content: card)
+                    r.scale = 3
+                    let name = "live-\(a.contact)-\(running == nil ? "ora" : "corso")-\(scheme == .dark ? "scuro" : "chiaro").png"
+                    if let img = r.uiImage, let png = img.pngData() { try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name)) }
+                }
+            }
+        }
+        print("LIVE disegnate in", dir)
+    }
+}
+#endif

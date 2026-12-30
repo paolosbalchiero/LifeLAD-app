@@ -17,7 +17,7 @@ struct LifeLADApp: App {
 
     init() {
         #if DEBUG
-        if let dir = ProcessInfo.processInfo.environment["LIFELAD_RENDER"] { MainActor.assumeIsolated { WidgetPreview.run(to: dir) }; exit(0) }
+        if let dir = ProcessInfo.processInfo.environment["LIFELAD_RENDER"] { MainActor.assumeIsolated { WidgetPreview.run(to: dir); WidgetPreview.runLive(to: dir) }; exit(0) }
         #endif
     }
 

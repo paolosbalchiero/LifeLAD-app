@@ -1,5 +1,5 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
-import { haptic, syncReminders, syncSoon, syncWidget, takeTicks, takeReminders, readHealth, inShell } from './native.js';
+import { haptic, syncReminders, syncSoon, syncWidget, takeTicks, takeReminders, takeLive, readHealth, inShell } from './native.js';
 import { nextStep, sleepHours, cookView, chooseDish, eveningView, seeEvening, sundayView, seeSunday } from '../core/index.js';
 import { cookCard } from './cook.js';
 import { orderStory, storyPage, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine, sunElevation, tileOrder, tileSizes, packTiles, dropTile, saveTiles } from '../core/index.js';
@@ -167,7 +167,7 @@ const startStore = () => {
   files = createPrivateFiles({ github, storage: localStorage });
   store = createStore({ github, storage: localStorage, collections: COLLECTIONS, version: APP_VERSION });
   store.subscribe(() => paint());
-  const loaded = store.load().then(r => { pullHealth(); widgetTicks(); phoneReminders(); return r; });
+  const loaded = store.load().then(r => { pullHealth(); widgetTicks(); liveActions(); phoneReminders(); return r; });
   loadCatalog();
   return loaded;
 };
@@ -176,7 +176,7 @@ const scheduleSync = () => {
   clearInterval(syncTimer);
   syncTimer = setInterval(() => { if (document.visibilityState === 'visible') store?.sync(); }, SYNC_MS);
 };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { dayLater = ''; Promise.resolve(store?.sync()).then(healthBack).then(widgetTicks).then(phoneReminders); refreshMeteo(); } else if (current) { syncReminders(snapshot()); syncWidget(widgetState()); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { dayLater = ''; Promise.resolve(store?.sync()).then(healthBack).then(widgetTicks).then(liveActions).then(phoneReminders); refreshMeteo(); } else if (current) { syncReminders(snapshot()); syncWidget(widgetState()); } });
 
 // Guscio nativo, tappa 3: i dati del widget (gli stessi della schermata Oggi) e le spunte fatte dal widget.
 const widgetState = () => ({ ...snapshot(), days: store.all('days') });
@@ -201,6 +201,21 @@ const widgetTicks = () => takeTicks(x => {
   if (!st || st.t !== x.s) return true;
   const r = runAction(s => toggleStep(s, x.m, st.i, Number(x.t) || Date.now()));
   if (r?.summary.xp) showToast(t('started', { xp: r.summary.xp }), r.undo);
+  return !!r;
+});
+
+// I tasti della Live Activity premuti ad app chiusa (Pol, 30/12/2026), applicati con la loro ora: Inizia fa partire il timer
+// da lì, Ferma lo ferma (solo se è ancora quello della missione), Fatta la chiude. Già chiusa o tolta: niente da fare.
+const liveActions = () => takeLive(x => {
+  const s0 = snapshot(), m = s0.missions[x?.m], at = Math.min(Number(x?.t) || Date.now(), Date.now());
+  if (!m || m.dropped || isDone(m, gameDay(at))) return true;
+  const tm = s0.game?.timer;
+  let r = null;
+  if (x.k === 'start') { if (tm?.active && tm.missionId === x.m) return true; r = runAction(s => startTimer(s, x.m, Date.now(), undefined, at)); }
+  else if (x.k === 'stop') { if (!tm?.active || tm.missionId !== x.m) return true; r = runAction(s => stopTimer(s, at)); }
+  else if (x.k === 'done') r = runAction(s => closeMission(s, x.m, at, { force: true, anyway: true }));
+  else return true;
+  if (r && x.k === 'done') showMoto(r, x.m, at);
   return !!r;
 });
 

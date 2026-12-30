@@ -1,6 +1,6 @@
 // Ponte verso il guscio nativo (docs/guscio.md, tappa 2). Nel browser non c'è e l'app si comporta come sempre:
 // ogni funzione qui dentro, senza guscio, non fa niente. Il guscio risponde chiamando `window.lad.reply`.
-import { reminders, widgetData, calendarEvents } from '../core/index.js';
+import { reminders, widgetData, calendarEvents, liveActivities } from '../core/index.js';
 
 const W = typeof window === 'undefined' ? {} : window;
 const post = W.webkit?.messageHandlers?.lad;
@@ -46,7 +46,7 @@ let timer = null;
 export const syncSoon = (state, nowMs) => {
   if (!post) return;
   clearTimeout(timer);
-  timer = setTimeout(() => { const st = typeof state === 'function' ? state() : state; syncReminders(st, nowMs); syncWidget(st, nowMs); syncCalendar(st, nowMs); }, 400);
+  timer = setTimeout(() => { const st = typeof state === 'function' ? state() : state; syncReminders(st, nowMs); syncWidget(st, nowMs); syncCalendar(st, nowMs); syncLive(st, nowMs); }, 400);
 };
 
 // ---------- Calendario (tappa 7) ----------
@@ -61,6 +61,31 @@ export const syncCalendar = (state, nowMs = Date.now()) => {
   lastCal = sign;
   send({ k: 'calendar', ...data });
   return data;
+};
+
+// ---------- Live Activity (Pol, 30/12/2026) ----------
+// Le missioni con orario dei prossimi giorni e il timer acceso (core/live.js): il guscio fa combaciare le sue Live Activity
+// con questo elenco e programma le prossime all'ora d'inizio. Si manda quando cambia; l'ora che passa la segue il guscio.
+let lastLive = '';
+export const syncLive = (state, nowMs = Date.now()) => {
+  if (!post) return null;
+  const data = liveActivities(state, nowMs);
+  const sign = JSON.stringify(data);
+  if (sign === lastLive) return null;
+  lastLive = sign;
+  send({ k: 'live', ...data });
+  return data;
+};
+
+// I tasti premuti sulla Live Activity ad app chiusa (Inizia, Ferma, Fatta), con la loro ora: come le spunte del widget.
+// `apply(action)` torna true se l'ha salvato (o non c'era più niente da fare), false per riprovare più tardi.
+export const takeLive = apply => {
+  if (!post) return;
+  W.lad.live = list => {
+    const done = (Array.isArray(list) ? list : []).filter(x => { try { return apply(x) !== false; } catch { return false; } }).map(x => x.id);
+    if (done.length) send({ k: 'liveDone', ids: done });
+  };
+  send({ k: 'liveActions' });
 };
 
 // ---------- widget (tappa 3) ----------
@@ -110,5 +135,5 @@ export const readHealth = (timeout = 20000) => !post ? Promise.resolve(null) : n
 });
 
 // Risposte del guscio alla pagina: `reply` per le prove (notifiche in attesa), `ticks` per le spunte del widget.
-W.lad = { reply: () => {}, ticks: () => {}, health: () => {}, reminders: () => {} };
+W.lad = { reply: () => {}, ticks: () => {}, health: () => {}, reminders: () => {}, live: () => {} };
 export const ask = (what, fn) => { W.lad.reply = fn; send({ k: 'ask', what }); };

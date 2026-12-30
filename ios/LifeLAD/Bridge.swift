@@ -36,6 +36,9 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         case "remindersDone": PhoneReminders.complete(body["ids"] as? [String] ?? [])
         case "calendar": Task { await PhoneCalendar.sync(from: body["from"] as? Double ?? 0, to: body["to"] as? Double ?? 0, cals: body["cals"] as? [[String: Any]] ?? [], list: body["list"] as? [[String: Any]] ?? []) }
         case "ticksDone": WidgetTicks.remove(body["ids"] as? [String] ?? []); WidgetCenter.shared.reloadAllTimelines()
+        case "live": Task { await Live.sync(list: body["list"] as? [[String: Any]] ?? [], timer: body["timer"] as? [String: Any]) }
+        case "liveActions": Task { await sendLiveActions() }
+        case "liveDone": LiveQueue.remove(body["ids"] as? [String] ?? [])
         default: break
         }
     }
@@ -72,6 +75,15 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         let list = WidgetTicks.all().map { ["id": $0.id, "m": $0.m, "s": $0.s, "t": $0.t] as [String: Any] }
         guard let data = try? JSONSerialization.data(withJSONObject: list), let json = String(data: data, encoding: .utf8) else { return }
         _ = try? await web?.evaluateJavaScript("window.lad && window.lad.ticks(\(json))")
+    }
+
+    // MARK: Live Activity (Pol, 30/12)
+
+    /// I tasti premuti sulle Live Activity, alla pagina che li salva su GitHub (window.lad.live, ui/native.js).
+    private func sendLiveActions() async {
+        let list = LiveQueue.all().map { ["id": $0.id, "k": $0.k, "m": $0.m, "t": $0.t] as [String: Any] }
+        guard let data = try? JSONSerialization.data(withJSONObject: list), let json = String(data: data, encoding: .utf8) else { return }
+        _ = try? await web?.evaluateJavaScript("window.lad && window.lad.live(\(json))")
     }
 
     // MARK: Promemoria (Pol, 29/12)

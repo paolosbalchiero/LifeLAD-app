@@ -5,7 +5,10 @@ import SwiftUI
 /// a quelle disegnate e approvate da Pol il 25/12 (variante B: il primo passo di Adesso si spunta da qui).
 @main
 struct LifeLADWidgets: WidgetBundle {
-    var body: some Widget { LifeLADHome() }
+    var body: some Widget {
+        LifeLADHome()
+        MissionLive()
+    }
 }
 
 struct LifeLADHome: Widget {

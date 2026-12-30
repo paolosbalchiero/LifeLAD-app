@@ -24,6 +24,8 @@
 	<key>NSHealthShareUsageDescription</key><string>Sonno, passi, calorie attive, battiti a riposo e allenamenti degli ultimi giorni, per il check-in e la missione degli allenamenti. Vanno solo nei tuoi dati privati.</string>
 	<!-- Il widget apre l'app con lifelad://open#m=<id> (#t=, #d=): i link web non aprono un'app installata così. -->
 	<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>LifeLAD</string><key>CFBundleURLSchemes</key><array><string>lifelad</string></array></dict></array>
+	<!-- Live Activity delle missioni con orario (docs/design.md, "Live Activity"). -->
+	<key>NSSupportsLiveActivities</key><true/>
 	<!-- Il contenitore condiviso col widget (Shared/WidgetModel.swift). -->
 	<key>LifeLADGroup</key><string>group.$(LIFELAD_ID)</string>
 </dict>
