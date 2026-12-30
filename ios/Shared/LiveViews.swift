@@ -13,8 +13,7 @@ struct LiveCard: View {
             LadView(state: "pronto", accessory: WStyle.familyName(a.contact), ground: f.c).frame(width: 48, height: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(a.title).font(WStyle.sans(16, .heavy)).lineLimit(2).minimumScaleFactor(0.9)
-                LiveTime(a: a, s: s, size: s.running == nil ? 13 : 24)
-                    .opacity(s.running == nil ? 0.8 : 1)
+                LiveTime(a: a, s: s, size: 24)
                 if let r = s.running { LiveBar(from: r, mins: a.mins, color: f.k, track: f.on.opacity(0.16)) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -33,10 +32,16 @@ struct LiveTime: View {
     var short = false
     var body: some View {
         if let r = s.running {
-            Text(timerInterval: r...Date.distantFuture, countsDown: false).font(WStyle.mono(size)).monospacedDigit()
+            Text(timerInterval: r...Date.distantFuture, countsDown: false).font(WStyle.mono(size)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 .multilineTextAlignment(short ? .trailing : .leading)
         } else if let st = a.start {
-            Text(short ? hm(st) : hm(st) + (a.end.map { "–" + hm($0) } ?? "")).font(WStyle.mono(size))
+            // Prima dell'inizio quanto manca, dopo da quanto è cominciato: lo stile .timer di iOS fa tutte e due da solo.
+            if short {
+                Text(st, style: .timer).font(WStyle.mono(size)).monospacedDigit().multilineTextAlignment(.trailing)
+            } else {
+                // L'orario d'inizio sta già nell'esagono accanto a Inizia.
+                Text(st, style: .timer).font(WStyle.mono(size)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            }
         } else {
             Text("\(a.mins)'").font(WStyle.mono(size))
         }

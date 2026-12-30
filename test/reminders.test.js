@@ -16,6 +16,11 @@ test('impegno: 15 minuti prima e alla fine "l\'hai fatto?"; il posto nel testo',
   ]);
 });
 
+test('con la Live Activity niente "tra 15 min": resta "l\'hai fatto?" alla fine', () => {
+  const missions = { e: { id: 'e', title: 'Pranzo con Mario (13:00)', type: 'evento', when: '2026-12-25T13:00', mins: 60 } };
+  assert.deepEqual(reminders({ missions }, NOW, { before: false }).map(x => x.id), ['after-e']);
+});
+
 test('niente per il passato, le chiuse, le tolte e oltre i 3 giorni', () => {
   const missions = {
     passato: { id: 'passato', title: 'Colazione', type: 'evento', when: '2026-12-25T08:00', mins: 30 },

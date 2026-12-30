@@ -23,7 +23,8 @@ const eventStart = m => m.type === 'evento' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.
   : null;
 
 /// I promemoria da qui in avanti, in ordine di tempo. `at` in millisecondi.
-export const reminders = ({ missions = {}, game = {}, pantry = {} }, nowMs, { days = DAYS_AHEAD, beforeMin = BEFORE_MIN, max = MAX_PENDING } = {}) => {
+// `before: false`: niente "tra 15 min" per gli impegni, perché li annuncia la Live Activity (Pol, 30/12/2026).
+export const reminders = ({ missions = {}, game = {}, pantry = {} }, nowMs, { days = DAYS_AHEAD, beforeMin = BEFORE_MIN, max = MAX_PENDING, before = true } = {}) => {
   const until = nowMs + days * 24 * 60 * MIN;
   const out = [];
   const add = (kind, m, at, body) => {
@@ -35,7 +36,7 @@ export const reminders = ({ missions = {}, game = {}, pantry = {} }, nowMs, { da
     const start = eventStart(m);
     if (start != null) {
       const end = start + (Number(m.mins) || 60) * MIN;
-      add('before', m, start - beforeMin * MIN, m.place ? `tra ${beforeMin} min · ${m.place}` : `tra ${beforeMin} min`);
+      if (before) add('before', m, start - beforeMin * MIN, m.place ? `tra ${beforeMin} min · ${m.place}` : `tra ${beforeMin} min`);
       // Finito e non segnato: la stessa domanda che fa la nuvoletta in Oggi (docs/design.md, 25/12).
       add('after', m, end, "L'hai fatto?");
       continue;

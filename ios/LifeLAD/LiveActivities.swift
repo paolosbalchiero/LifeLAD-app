@@ -5,13 +5,16 @@ import Foundation
 /// orario dei prossimi giorni e il timer acceso (core/live.js); qui si fanno combaciare le Live Activity con quell'elenco:
 /// - il timer acceso ha sempre la sua, che conta in su (anche per una missione senza orario);
 /// - una missione già cominciata e non finita la mostra subito, in attesa di Inizia;
-/// - le prossime si programmano all'ora d'inizio con l'avvio programmato di iOS 26, così compaiono ad app chiusa.
+/// - le prossime si programmano 15 minuti prima dell'inizio con l'avvio programmato di iOS 26, così compaiono ad app chiusa
+///   col conto alla rovescia (prendono il posto della notifica "tra 15 min").
 /// Una Live Activity si può chiedere solo con l'app davanti: va bene, la pagina manda l'elenco quando è aperta.
 @MainActor
 enum Live {
     /// Quante programmarne al massimo, e quanto in là: iOS ne tiene poche insieme.
     static let ahead = 3
     static let window: TimeInterval = 36 * 3600
+    /// Compare 15 minuti prima dell'inizio, col conto alla rovescia, al posto della notifica (Pol, 30/12/2026).
+    static let lead: TimeInterval = 15 * 60
 
     struct Item {
         let id: String, title: String, contact: String, start: Date?, end: Date?, mins: Int
@@ -37,12 +40,12 @@ enum Live {
         }
         let items = list.compactMap(Item.init).filter { $0.start != nil }
         for it in items where want[it.id] == nil {
-            guard let st = it.start, let en = it.end, st <= now, now < en else { continue }
+            guard let st = it.start, let en = it.end, st.addingTimeInterval(-lead) <= now, now < en else { continue }
             want[it.id] = Want(attrs: it.attrs, running: nil, at: nil)
         }
-        let next = items.filter { want[$0.id] == nil && $0.start! > now && $0.start! < now.addingTimeInterval(window) }
+        let next = items.filter { want[$0.id] == nil && $0.start!.addingTimeInterval(-lead) > now && $0.start! < now.addingTimeInterval(window) }
             .sorted { $0.start! < $1.start! }.prefix(ahead)
-        for it in next { want[it.id] = Want(attrs: it.attrs, running: nil, at: it.start) }
+        for it in next { want[it.id] = Want(attrs: it.attrs, running: nil, at: it.start!.addingTimeInterval(-lead)) }
 
         // Quelle che ci sono: si tiene una sola per missione, e solo se è ancora quella giusta.
         var kept: Set<String> = []
@@ -61,7 +64,7 @@ enum Live {
         for (id, w) in want where !kept.contains(id) {
             let content = ActivityContent(state: MissionActivity.ContentState(running: w.running), staleDate: w.running == nil ? w.attrs.end : nil)
             if let at = w.at {
-                let alert = AlertConfiguration(title: "\(w.attrs.title)", body: "\(WDate.say(at, "HH:mm"))", sound: .named("silenzio.caf"))
+                let alert = AlertConfiguration(title: "\(w.attrs.title)", body: "\(WDate.say(w.attrs.start ?? at, "HH:mm"))", sound: .named("silenzio.caf"))
                 _ = try? Activity.request(attributes: w.attrs, content: content, pushType: nil, style: .standard, alertConfiguration: alert, start: at)
             } else {
                 _ = try? Activity.request(attributes: w.attrs, content: content, pushType: nil)

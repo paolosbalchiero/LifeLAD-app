@@ -29,12 +29,13 @@ export const haptic = (k = 'tap') => {
 };
 
 // ---------- notifiche ----------
+// L'avviso prima di un impegno lo dà la Live Activity, 15 minuti prima col conto alla rovescia (core/live.js): qui niente "tra 15 min".
 // La pagina sa i dati, il guscio sa programmare: qui si manda l'elenco intero e il guscio sostituisce il suo.
 // Si rimanda solo quando cambia davvero, e quando l'app torna davanti (così l'elenco non invecchia).
 let last = '';
 export const syncReminders = (state, nowMs = Date.now()) => {
   if (!post) return null;
-  const list = reminders(state, nowMs).map(r => ({ ...r, at: Math.round(r.at / 1000) }));
+  const list = reminders(state, nowMs, { before: false }).map(r => ({ ...r, at: Math.round(r.at / 1000) }));
   const sign = JSON.stringify(list);
   if (sign === last) return null;
   last = sign;
