@@ -50,43 +50,47 @@ struct LiveButtons: View {
     let a: MissionActivity
     let s: MissionActivity.ContentState
     let dark: Bool
+    @Environment(\.colorScheme) private var scheme
+    /// Come i pulsanti della scheda di Adesso (ui/app.css, .btns): il principale pieno nella tinta scura della famiglia
+    /// con il segno nel colore della scheda, gli altri a contorno (Rizz, 30/12/2026: il nero stonava). Nella Dynamic Island,
+    /// sempre nera, valgono i colori del tema scuro.
     var body: some View {
         let f = WStyle.family(a.contact)
-        let soft = dark ? Color(0x2C2D31) : f.on.opacity(0.14)
-        let small = dark ? Color(0xF4F4F2) : f.on
-        let bigFill = dark ? f.k : WStyle.ink, bigMark = dark ? Color(0x141518) : WStyle.ground
         HStack(spacing: 4) {
             if s.running == nil {
                 if !dark {
-                    Link(destination: WLink.mission(a.mission)) { HexButton(symbol: "arrow.right", fill: soft, mark: small, size: 38) }
-                    Button(intent: LiveDoneIntent(a.mission)) { HexButton(symbol: "checkmark", fill: soft, mark: small, size: 38) }.buttonStyle(.plain)
+                    Link(destination: WLink.mission(a.mission)) { HexButton(symbol: "arrow.right", color: f.on, ground: f.c, filled: false, size: 38) }
+                    Button(intent: LiveDoneIntent(a.mission)) { HexButton(symbol: "checkmark", color: f.on, ground: f.c, filled: false, size: 38) }.buttonStyle(.plain)
                 }
                 if let st = a.start {
-                    Button(intent: LiveStartFromIntent(a.mission)) {
-                        ZStack {
-                            Hexagon().fill(soft)
-                            Text(WDate.say(st, "HH:mm")).font(WStyle.mono(10)).foregroundStyle(small)
-                        }.frame(width: 44, height: 44).contentShape(Hexagon())
-                    }.buttonStyle(.plain)
+                    Button(intent: LiveStartFromIntent(a.mission)) { HexButton(text: WDate.say(st, "HH:mm"), color: f.on, ground: f.c, filled: false, size: 46) }.buttonStyle(.plain)
                 }
-                Button(intent: LiveStartIntent(a.mission)) { HexButton(symbol: "play.fill", fill: bigFill, mark: bigMark, size: 48) }.buttonStyle(.plain)
+                Button(intent: LiveStartIntent(a.mission)) { HexButton(symbol: "play.fill", color: f.on, ground: f.c, filled: true, size: 48) }.buttonStyle(.plain)
             } else {
-                Button(intent: LiveStopIntent(a.mission)) { HexButton(symbol: "stop.fill", fill: soft, mark: small, size: 38) }.buttonStyle(.plain)
-                Button(intent: LiveDoneIntent(a.mission)) { HexButton(symbol: "checkmark", fill: bigFill, mark: bigMark, size: 48) }.buttonStyle(.plain)
+                Button(intent: LiveStopIntent(a.mission)) { HexButton(symbol: "stop.fill", color: f.on, ground: f.c, filled: false, size: 38) }.buttonStyle(.plain)
+                Button(intent: LiveDoneIntent(a.mission)) { HexButton(symbol: "checkmark", color: f.on, ground: f.c, filled: true, size: 48) }.buttonStyle(.plain)
             }
         }
+        .environment(\.colorScheme, dark ? .dark : scheme)
     }
 }
 
+/// Pieno: esagono nella tinta scura, segno nel colore della scheda. A contorno: bordo e segno nella tinta scura.
 struct HexButton: View {
-    let symbol: String
-    let fill: Color
-    let mark: Color
+    var symbol: String? = nil
+    var text: String? = nil
+    let color: Color
+    let ground: Color
+    let filled: Bool
     let size: CGFloat
     var body: some View {
         ZStack {
-            Hexagon().fill(fill)
-            Image(systemName: symbol).font(.system(size: size * 0.32, weight: .bold)).foregroundStyle(mark)
+            if filled { Hexagon().fill(color) } else { Hexagon().inset(by: 0.75).stroke(color, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round)) }
+            Group {
+                if let symbol { Image(systemName: symbol).font(.system(size: size * 0.32, weight: .bold)) }
+                else if let text { Text(text).font(WStyle.mono(9)).tracking(-0.3) }
+            }
+            .foregroundStyle(filled ? ground : color)
         }
         .frame(width: size, height: size)
         .contentShape(Hexagon())
@@ -94,8 +98,11 @@ struct HexButton: View {
 }
 
 /// Esagono con la punta in alto, come quelli dell'app (M12 3 19.79 7.5v9L12 21 4.21 16.5v-9Z su 24).
-struct Hexagon: Shape {
-    func path(in r: CGRect) -> Path {
+struct Hexagon: InsettableShape {
+    var inset: CGFloat = 0
+    func inset(by amount: CGFloat) -> Hexagon { var h = self; h.inset += amount; return h }
+    func path(in rect: CGRect) -> Path {
+        let r = rect.insetBy(dx: inset, dy: inset)
         let pts: [(Double, Double)] = [(12, 3), (19.79, 7.5), (19.79, 16.5), (12, 21), (4.21, 16.5), (4.21, 7.5)]
         var p = Path()
         for (i, q) in pts.enumerated() {
