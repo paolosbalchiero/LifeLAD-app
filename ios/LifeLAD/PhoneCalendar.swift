@@ -11,10 +11,11 @@ import UIKit
 enum PhoneCalendar {
     static let store = EKEventStore()
     static let link = "lifelad://open#m="
-    static let silent = Date(timeIntervalSinceReferenceDate: 0)
     private static let keyPrefix = "lad.cal."
     /// Il calendario unico della prima versione (v111): si toglie al primo allineamento con quelli per contatto.
     private static let oldKey = "lad.calendarId"
+    /// Segna che gli avvisi scritti fino al 31/12/2026 sono stati tolti da tutti gli eventi, anche passati.
+    private static let cleanKey = "lad.calNoAlarms"
 
     struct Cal { let id: String; let title: String; let color: UIColor }
 
@@ -30,6 +31,7 @@ enum PhoneCalendar {
         }
         let start = Date(timeIntervalSince1970: from), end = Date(timeIntervalSince1970: to)
         let existing = wanted.compactMap { find($0) }
+        dropAlarms(existing)
         var have: [String: EKEvent] = [:]
         var removed = 0
         if !existing.isEmpty {
@@ -80,12 +82,25 @@ enum PhoneCalendar {
             }
             dirty = true
         }
-        // Gli avvisi li dà solo LifeLAD (core/reminders.js; Pol, 29/12/2026: "tutto passa da lì"). Un evento senza avvisi
-        // prende quello predefinito di iOS (Impostazioni › Calendario), che suonerebbe all'ora dell'evento: per questo ne
-        // ha uno solo, fermo al 1/1/2001, che è già passato e non suona mai.
-        let alarms = ev.alarms ?? []
-        if alarms.count != 1 || alarms[0].absoluteDate != silent { ev.alarms = [EKAlarm(absoluteDate: silent)]; dirty = true }
+        // Gli avvisi li dà solo LifeLAD (core/reminders.js): negli eventi non se ne scrive nessuno, nemmeno finto (Pol,
+        // 31/12/2026). iOS può aggiungere il suo predefinito e un'app non può impedirlo: si spegne nelle Impostazioni.
+        if ev.hasAlarms { ev.alarms = nil; dirty = true }
         return dirty
+    }
+
+    /// Una volta sola: via gli avvisi dagli eventi di LifeLAD già scritti, compresi quelli fuori dalla finestra.
+    private static func dropAlarms(_ cals: [EKCalendar]) {
+        guard !cals.isEmpty, !UserDefaults.standard.bool(forKey: cleanKey) else { return }
+        let year: TimeInterval = 365 * 24 * 3600, now = Date()
+        let events = store.events(matching: store.predicateForEvents(withStart: now - year, end: now + year, calendars: cals))
+        do {
+            for ev in events where ev.hasAlarms && missionId(ev) != nil {
+                ev.alarms = nil
+                try store.save(ev, span: .thisEvent, commit: false)
+            }
+            try store.commit()
+            UserDefaults.standard.set(true, forKey: cleanKey)
+        } catch { /* Si riprova al prossimo allineamento. */ }
     }
 
     static func missionId(_ ev: EKEvent) -> String? {
