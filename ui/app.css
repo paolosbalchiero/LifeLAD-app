@@ -585,6 +585,20 @@ html.sheet-open, html.sheet-open body, html:has(.veil), html:has(.veil) body { o
 .dpanel .warn { color: var(--red); }
 .mvsheet h2 { font-size: 20px; }
 .mvsheet:not(.esheet) { gap: 18px; }
+.fitsheet { gap: 12px !important; max-height: calc(100dvh - 44px); overflow-y: auto; }
+.fitw { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 16px; }
+.fitw .mono { flex: none; }
+.fitw.hit { background: var(--c); color: var(--o); border: 1.5px solid var(--o); border-radius: 12px; padding: 8px 12px; }
+.fits { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.fitb { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; min-height: 52px; padding: 9px 16px; border-radius: 16px; background: color-mix(in srgb, var(--o) 11%, transparent); color: var(--o); text-align: left; box-shadow: var(--relief); }
+.fitb b { font-size: 16px; line-height: 1.2; }
+.fitb .mono { font-size: 13px; opacity: .8; }
+.fitb.on { background: var(--yellow); color: #141518; }
+.fitt { display: flex; gap: 8px; }
+.fitl { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--button-height); padding: 0 16px; border-radius: 16px; border: 1.5px solid var(--o); font-weight: 700; }
+.fitl input { min-width: 84px; padding: 0; border: 0; background: none; color: inherit; font: 600 16px var(--font-mono, monospace); outline: none; -webkit-appearance: none; appearance: none; }
+.fitt .go { flex: none; padding: 0 20px; }
+.fitt .go:disabled { opacity: .4; }
 .mvtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .mvtop .x { margin: -10px -8px 0 0; }
 .mvgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }

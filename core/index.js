@@ -54,3 +54,4 @@ export * from './sunday.js';
 export * from './remind.js';
 export * from './closeat.js';
 export * from './slots.js';
+export * from './fit.js';

@@ -30,6 +30,8 @@ import { closeAt, retimeDone, streakInfo, seasonView, trophies, begunAt, editEnt
 import { meSheet, entrySheet } from './character.js';
 import { feelRow, measureSheet, wipSheet } from './trend.js';
 import { gameDay, addDays, insideXp, tappaXp, buildToday, closeMission, startTimer, stopTimer, toggleStep, undoWrites, missionView, reopenMission, togglePick, unlockMission } from '../core/index.js';
+import { planMove, fitOptions, applyFit, applyW, endOptions, keepEnd, slotOf, slotClock, draftSlot } from '../core/index.js';
+import { endHtml, clashHtml, hours } from './fit.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { APP_VERSION } from './version.js';
 import { createPull } from './pull.js';
@@ -292,6 +294,7 @@ const screens = {
     <div id="plusSlot"></div>
     <div id="idkSlot"></div>
     <div id="offSlot"></div>
+    <div id="fitSlot"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>${sheet ? settingsSheet() : ''}`
 };
@@ -872,12 +875,59 @@ const dayWord = day => day === gameDay(Date.now()) ? t('ag.today') : new Date(`$
 
 const dayShort = day => new Date(`${day}T12:00:00Z`).toLocaleDateString(lang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' });
 const atText = at => phaseOf(at) ? `${t(`ph.${at}`)}, ${clock(phaseOf(at).start)}` : at;
-const moveTo = (id, { day, at = '' }) => {
-  const r = runAction(s => moveMission(s, id, { day, at }));
-  lateOpen = null;
-  paint();
-  if (r) showToast(t('ag.moved', { d: [day === gameDay(Date.now()) ? t('ag.today') : dayShort(day), atText(at)].filter(Boolean).join(' · ') }), r.undo);
+// Spostare (Pol, 31/12, core/fit.js): la fine resta ferma, si chiede solo quando il tempo non torna o quando copre altro.
+// `fit` tiene la domanda aperta. Finché non si sceglie niente è cambiato; chiudendo il foglio la missione resta dov'era.
+// Da Modifica (`saved`) il salvataggio è già fatto: chiudere il foglio vuol dire tenerli insieme.
+let fit = null;
+const askFit = next => {
+  fit = next;
+  const slot = document.getElementById('fitSlot');
+  if (!slot) return;
+  // L'avviso di prima non copre le scelte.
+  if (fit) { clearTimeout(toastTimer); document.getElementById('toast')?.classList.remove('on'); }
+  slot.innerHTML = !fit ? '' : fit.ends ? endHtml(fit.state.missions, fit.id, fit.slot, fit.ends) : clashHtml(fit.state.missions, fit.id, fit.clash);
 };
+const moveTo = (id, { day, at = '', mins = null }) => {
+  lateOpen = null;
+  const p = planMove(snapshot(), id, { day, at, mins });
+  if (!p) { paint(); return; }
+  const next = { id, day, at, ...p };
+  if (p.ask) { paint(); askFit(next); return; }
+  const clash = p.slot && fitOptions(p.state, id, p.before);
+  if (clash) { paint(); askFit({ ...next, ends: null, clash }); return; }
+  endMove(next, null);
+};
+// Scrive spostamento e scelta insieme, con un solo Annulla.
+const endMove = (f, choice) => {
+  const r = f.base.length || choice?.set.length || choice?.drop.length ? runAction(s => applyFit(s, f.base, choice)) : { undo: { day: null, ids: [], missions: {} } };
+  paint();
+  if (!r) return;
+  const undo = f.saved ? { ...r.undo, missions: { ...r.undo.missions, ...f.saved.missions } } : r.undo;
+  if (f.saved && !choice?.redate) { showToast(t('plus.saved'), undo); return; }
+  const slot = slotOf(store.all('missions')[f.id]), was = f.before && f.before.end - f.before.start;
+  // Durata cambiata da sé perché la fine è rimasta ferma: un tocco per dire fino a che ora.
+  const more = !choice && slot && was && !f.mins && slot.end - slot.start !== was
+    ? { label: t('fit.more'), fn: () => { const st = snapshot(), now = slotOf(st.missions[f.id]); if (now) askFit({ id: f.id, day: f.day, at: f.at || slotClock(now.start), state: st, slot: now, ends: endOptions(st.missions, now, { start: now.start, end: now.start + was }) }); } } : null;
+  showToast(t('ag.moved', { d: [f.day === gameDay(Date.now()) ? t('ag.today') : dayShort(f.day), slot ? hours(slot) : atText(f.at)].filter(Boolean).join(' · ') }), undo, more);
+  if (choice?.redate) { moveId = choice.redate; paintMove(); }
+};
+const leaveFit = fn => { const box = document.querySelector('.fitsheet'), f = fit; if (!f || f.gone) return; f.gone = true; (motionOk() ? sheetOut(box) : Promise.resolve()).then(() => { askFit(null); fn(f); }); };
+const pickFit = i => {
+  if (!fit || fit.gone) return;
+  if (fit.ends) { const e = fit.ends[i]; leaveFit(f => moveTo(f.id, { day: f.day, at: f.at, mins: e.mins })); return; }
+  // Intanto i dati possono essere cambiati: si ricalcola e vale solo se la scelta è ancora quella.
+  const o = fit.clash.options[i], s = snapshot(), r = fit.base.length ? applyFit(s, fit.base, null) : null;
+  const now = o.k === 'both' ? o : fitOptions(r ? applyW(s, r.writes) : s, fit.id, fit.before)?.options.find(x => x.k === o.k);
+  if (JSON.stringify(now) !== JSON.stringify(o)) { leaveFit(() => showToast(t('plus.failed'))); return; }
+  leaveFit(f => endMove(f, o));
+};
+root.addEventListener('input', e => {
+  if (e.target.id !== 'fitEnd' || !fit) return;
+  const n = spanMins(slotClock(fit.slot.start), e.target.value), go = document.querySelector('[data-act="fitTime"]');
+  go.disabled = !n;
+  go.dataset.mins = n || '';
+  go.textContent = n ? hours({ start: fit.slot.start, end: fit.slot.start + n }) : t('fit.ok');
+});
 // Conferma: il foglio esce come quando lo si trascina, poi la missione si sposta.
 const doMove = () => {
   if (!move) return;
@@ -1151,7 +1201,7 @@ const setField = (f, v) => {
   const d = plus.draft;
   if (f === 'at') { const dd = normalizeDay(String(v).slice(0, 10)); if (dd) d.at = romeMs(dd, Number(v.slice(11, 13)) * 60 + Number(v.slice(14, 16))); }
   else if (f === 'day') d.day = normalizeDay(v);
-  else if (f === 'mins') d.mins = Number(v) > 0 ? Math.round(Number(v)) : null;
+  else if (f === 'mins') { plus.anchor = null; d.mins = Number(v) > 0 ? Math.round(Number(v)) : null; }
   else if (f === 'weight') d.weight = Number(v);
   else if (f === 'event') {
     d.event = v === 'true';
@@ -1161,8 +1211,16 @@ const setField = (f, v) => {
     d.time ||= /^\d\d:/.test(d.planAt || '') ? d.planAt : '09:00';
   }
   else if (f === 'plan') { d.plan = normalizeDay(v) || ''; if (!d.plan) d.planAt = ''; }
-  else if (f === 'start') { if (d.event) d.time = v || '09:00'; else d.planAt = v; d.mins ||= 60; }
-  else if (f === 'end') { const n = spanMins(d.event ? d.time : d.planAt, v); if (n) d.mins = n; }
+  // La fine resta ferma (core/fit.js); se il tempo non torna si tiene la durata, e la fine si corregge lì accanto. Si conta
+  // sempre dall'orario di partenza: scrivendo l'ora passano anche valori a metà.
+  else if (f === 'start') {
+    plus.anchor ??= draftSlot(d);
+    if (d.event) d.time = v || '09:00'; else d.planAt = v;
+    d.mins ||= 60;
+    const now = plus.anchor && draftSlot(d);
+    if (now) d.mins = keepEnd(plus.anchor, now.start).mins || plus.anchor.end - plus.anchor.start;
+  }
+  else if (f === 'end') { plus.anchor = null; const n = spanMins(d.event ? d.time : d.planAt, v); if (n) d.mins = n; }
   else if (f === 'kind') {
     plus.swap = d.kind !== v;
     d.kind = v;
@@ -1215,9 +1273,12 @@ const doPlusGo = () => {
   const missions = store.all('missions');
   if (!plusOk(d, missions)) return;
   if (d.kind === 'edit') {
-    const r = runAction(s => updateMission(s, d.missionId, d));
+    const id = d.missionId, before = slotOf(missions[id]);
+    const r = runAction(s => updateMission(s, id, d));
     closePlus();
-    if (r) showToast(t('plus.saved'), r.undo);
+    const state = snapshot(), slot = slotOf(state.missions[id]), clash = r && slot && fitOptions(state, id, before);
+    if (clash) askFit({ id, day: d.event ? d.day : d.plan, at: '', state, before, slot, base: [], clash, saved: r.undo });
+    else if (r) showToast(t('plus.saved'), r.undo);
     return;
   }
   const r = runAction(s => applyDraft(s, d, Date.now()));
@@ -2904,6 +2965,9 @@ root.addEventListener('click', e => {
   else if (act === 'agAddPick' && agAdd?.eve) { const { day } = agAdd; agAdd = null; paintAgAdd(); haptic('done'); runAction(s => moveMission(s, el.dataset.id, { day, at: '' })); paint(); }
   else if (act === 'agAddPick') { const pre = agAdd ? { day: agAdd.day, at: agAdd.at || '' } : null; agAdd = null; paintAgAdd(); moveId = el.dataset.id; movePreset = pre; paintMove(); }
   else if (act === 'moveShut') { moveId = null; paintMove(); }
+  else if (act === 'fitShut') { const f = fit; askFit(null); if (f?.saved) endMove(f, null); }
+  else if (act === 'fitPick') { haptic('soft'); pickFit(Number(el.dataset.i)); }
+  else if (act === 'fitTime') { const mins = Number(el.dataset.mins); if (mins) { haptic('soft'); leaveFit(f => moveTo(f.id, { day: f.day, at: f.at, mins })); } }
   else if (act === 'contact') openContact(el.dataset.c, srcOf(el));
   else if (act === 'plusOpen' && !el.dataset.day && !el.dataset.c && !el.dataset.story) { plusPick = true; paintPick(); }
   else if (act === 'pickShut') { plusPick = false; setTimeout(paintPick); }
