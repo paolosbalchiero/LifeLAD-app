@@ -1,5 +1,5 @@
 import { createGitHub, createStore, GitHubError, createPrivateFiles } from '../store/index.js';
-import { haptic, syncReminders, syncSoon, syncWidget, takeTicks, takeReminders, takeLive, readHealth, inShell } from './native.js';
+import { haptic, syncReminders, syncSoon, syncWidget, takeTicks, takeReminders, takeLive, readHealth, clearShell, inShell } from './native.js';
 import { nextStep, sleepHours, cookView, chooseDish, eveningView, seeEvening, sundayView, seeSunday } from '../core/index.js';
 import { cookCard } from './cook.js';
 import { orderStory, storyPage, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine, sunElevation, tileOrder, tileSizes, packTiles, dropTile, saveTiles } from '../core/index.js';
@@ -63,7 +63,9 @@ let config = JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null');
 let store = null;
 let view = config ? 'home' : 'welcome';
 let step = 1;
-let draft = { repo: 'paolosbalchiero/lifelad', token: localStorage.getItem('lifelad.spike.tok') || '', expires: addDays(todayIso(), 30) };
+localStorage.removeItem('lifelad.spike.tok'); // chiave lasciata dalle pagine di prova, tolte il 31/12
+const DRAFT_REPO = 'paolosbalchiero/lifelad';
+let draft = { repo: DRAFT_REPO, token: '', expires: addDays(todayIso(), 30) };
 let error = '';
 let busy = false;
 let sheet = false;
@@ -294,6 +296,14 @@ const screens = {
   </div>${sheet ? settingsSheet() : ''}`
 };
 
+const armSignOut = async () => {
+  const s = store;
+  if (s?.status.pending) await Promise.race([s.flush(), new Promise(r => setTimeout(r, 8000))]);
+  if (s !== store || !sheet) return;
+  signOutArmed = s?.status.pending ? 'lose' : 'ok';
+  render();
+};
+
 const settingsSheet = () => {
   const d = daysLeft();
   const st = store?.status ?? { state: 'idle', pending: 0 };
@@ -306,7 +316,7 @@ const settingsSheet = () => {
     <div class="row"><button class="rowbtn" data-act="refresh">${t('refresh')}</button></div>
     <div class="row"><button class="rowbtn" data-act="changeKey">${t('changeKey')}</button></div>
     <div class="row"><b>${t('language')}</b><span class="langs">${LANGS.map(l => `<button class="pill${l === lang() ? ' on' : ''}" data-act="lang" data-lang="${l}">${l.toUpperCase()}</button>`).join('')}</span></div>
-    <div class="row"><button class="rowbtn danger" data-act="signOut">${signOutArmed ? t('signOutConfirm') : t('signOut')}</button></div>
+    <div class="row"><button class="rowbtn danger" data-act="signOut">${signOutArmed === 'lose' ? t('signOutLose', { n: st.pending }) : signOutArmed ? t('signOutConfirm') : t('signOut')}</button></div>
   </div></div>`;
 };
 
@@ -470,7 +480,7 @@ const paint = () => {
   $('dataAt').textContent = stale ? dataAt : '';
   $('sideData').textContent = dataAt;
   const d = daysLeft();
-  const warn = st.state === 'auth' ? t('keyBroken') : d !== null && d <= WARN_DAYS ? t('keyExpiring', { n: Math.max(d, 0) }) : '';
+  const warn = st.unsaved ? t('unsaved') : st.state === 'auth' ? t('keyBroken') : d !== null && d <= WARN_DAYS ? t('keyExpiring', { n: Math.max(d, 0) }) : '';
   $('warnSlot').innerHTML = warn ? `<button class="iconbtn" data-act="warn" aria-label="${esc(warn)}">${glyph.warning}</button>` : '';
   $('warnSlot').dataset.text = warn;
   $('updSlot').innerHTML = updateReady ? `<button class="updbar" data-act="appUpdate">${t('appUpdate')}</button>` : '';
@@ -2699,7 +2709,7 @@ const checkKey = async () => {
     if (!head.sha) throw new GitHubError(404);
     step = 3;
   } catch (e) {
-    error = e.status === 401 || e.status === 403 ? t('errAuth') : e.status === 404 ? t('errNotFound') : e.status === 0 ? t('errOffline') : t('errOther');
+    error = e.limited ? t('status.limit') : e.status === 401 || e.status === 403 ? t('errAuth') : e.status === 404 ? t('errNotFound') : e.status === 0 ? t('errOffline') : t('errOther');
   }
   busy = false;
   view = 'step';
@@ -2951,15 +2961,12 @@ root.addEventListener('click', e => {
   else if (act === 'warn') { const p = document.getElementById('warnPop'); p.innerHTML = p.innerHTML ? '' : `<p class="pop">${esc(document.getElementById('warnSlot').dataset.text)}</p>`; }
   else if (act === 'changeKey') { sheet = false; draft = { ...draft, repo: config.repo, token: '' }; view = 'step'; step = 1; render(); }
   else if (act === 'signOut') {
-    if (!signOutArmed) { signOutArmed = true; render(); return; }
-    localStorage.removeItem(CONFIG_KEY);
-    localStorage.removeItem('lifelad.store');
-    localStorage.removeItem(PIN_KEY);
-    localStorage.removeItem(MAPSHOW_KEY);
-    localStorage.removeItem(COOK_KEY);
-    localStorage.removeItem('lifelad.eve');
-    localStorage.removeItem(NAV_KEY);
-    localStorage.removeItem(ROADS_KEY);
+    // Prima si prova a salvare quello che è in coda; se non parte lo si dice, e serve un altro tocco per perderlo.
+    if (!signOutArmed || (store?.status.pending && signOutArmed !== 'lose')) { armSignOut(); return; }
+    store?.close();
+    for (const k of Object.keys(localStorage)) if (k.startsWith('lifelad.') && k !== 'lifelad.lang') localStorage.removeItem(k);
+    clearShell();
+    draft = { repo: DRAFT_REPO, token: '', expires: addDays(todayIso(), 30) };
     freshNav();
     mapShow = { ...MAP0 };
     plus = null;

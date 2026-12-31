@@ -53,8 +53,10 @@ export const createStore = ({
   let pending = [];
   let head = { sha: null, etag: null };
   let views = {};
-  let status = { state: 'idle', error: null, lastSync: null, pending: 0 };
+  // `unsaved`: ci sono modifiche che il dispositivo non è riuscito a mettere in memoria (vedi persist)
+  let status = { state: 'idle', error: null, lastSync: null, pending: 0, unsaved: false };
   let flushing = null;
+  let closed = false;
   const written = {}; // scritture andate a buon fine, per collezione
   const listeners = new Set();
 
@@ -64,7 +66,8 @@ export const createStore = ({
   const rebuild = () => {
     views = {};
     for (const name of collections) {
-      const ops = pending.filter(o => o.coll === name);
+      // senza la copia del server le sole modifiche in coda sembrerebbero tutti i dati: si aspetta che arrivi
+      const ops = base[name] ? pending.filter(o => o.coll === name) : [];
       views[name] = replay(base[name]?.file ?? empty(), ops);
     }
     status = { ...status, pending: pending.length };
@@ -80,20 +83,39 @@ export const createStore = ({
     emit();
   };
 
+  const keep = value => {
+    try { storage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
+  };
+
+  // Se la memoria del dispositivo è piena si tiene solo la coda: la copia dei dati si riscarica, le modifiche no.
+  // Se non entra nemmeno quella, le modifiche partono lo stesso e `unsaved` lo dice.
   const persist = () => {
+    if (closed) return;
     const files = Object.fromEntries(Object.entries(base).map(([n, b]) => [n, { text: serializeJsonl(b.file), sha: b.sha }]));
-    storage.setItem(key, JSON.stringify({ files, pending, head, lastSync: status.lastSync }));
+    const ok = keep({ files, pending, head, lastSync: status.lastSync }) || keep({ files: {}, pending, head: null, lastSync: null });
+    status = { ...status, unsaved: !ok && pending.length > 0 };
   };
 
   const restore = () => {
     const saved = storage.getItem(key);
     if (!saved) return false;
-    const s = JSON.parse(saved);
-    base = Object.fromEntries(Object.entries(s.files).map(([n, f]) => [n, { file: parseJsonl(f.text), sha: f.sha }]));
-    pending = fillPrev(base, s.pending ?? []);
-    head = s.head ?? { sha: null, etag: null };
-    status = { ...status, lastSync: s.lastSync ?? null };
-    return true;
+    let s;
+    try {
+      s = JSON.parse(saved);
+    } catch {
+      // Copia illeggibile: si riparte dal server. Il testo resta da parte, dentro può esserci una modifica mai partita.
+      try { storage.setItem(`${key}.rotta`, saved); } catch {}
+      return false;
+    }
+    // Una collezione rovinata si riscarica da sola; le altre e la coda restano.
+    for (const [n, f] of Object.entries(s?.files ?? {})) {
+      try { base[n] = { file: parseJsonl(f.text), sha: f.sha }; } catch {}
+    }
+    const whole = collections.every(n => base[n]);
+    pending = fillPrev(base, Array.isArray(s?.pending) ? s.pending : []);
+    head = (whole && s.head) || { sha: null, etag: null };
+    status = { ...status, lastSync: s?.lastSync ?? null };
+    return Object.keys(base).length > 0;
   };
 
   const fetchCollection = async name => {
@@ -108,14 +130,19 @@ export const createStore = ({
   };
 
   const fail = e => {
-    const state = e.status === 0 ? 'offline' : e.status === 401 || e.status === 403 ? 'auth' : 'error';
+    const state = e.status === 0 ? 'offline' : e.limited ? 'limit' : e.status === 401 || e.status === 403 ? 'auth' : 'error';
     setStatus({ state, error: e.message });
     return state;
   };
 
+  // Errori che valgono per tutto (rete, chiave, troppe richieste, GitHub giù): ci si ferma e si riprova più tardi.
+  // Gli altri riguardano una collezione sola: la si salta e le altre partono lo stesso.
+  const stopsAll = e => !e.status || e.limited || e.status === 401 || e.status === 403 || e.status >= 500;
+
   const flushOnce = async () => {
-    while (pending.length) {
-      const coll = pending[0].coll;
+    const skipped = new Map(); // collezione → cosa non è andato
+    while (pending.some(o => !skipped.has(o.coll))) {
+      const coll = pending.find(o => !skipped.has(o.coll)).coll;
       const ops = pending.filter(o => o.coll === coll);
       let done = false;
       for (let attempt = 0; attempt < MAX_RETRIES && !done; attempt++) {
@@ -133,26 +160,26 @@ export const createStore = ({
             try {
               await fetchCollection(coll);
             } catch (e2) {
-              fail(e2);
               persist();
+              fail(e2);
               return;
             }
             continue;
           }
-          fail(e);
-          persist();
-          return;
+          if (stopsAll(e)) {
+            persist();
+            fail(e);
+            return;
+          }
+          skipped.set(coll, { state: 'error', error: `${coll}: ${e.message}` });
+          break;
         }
       }
-      if (!done) {
-        setStatus({ state: 'conflict', error: `${coll}: troppi conflitti di fila` });
-        persist();
-        return;
-      }
+      if (!done && !skipped.has(coll)) skipped.set(coll, { state: 'conflict', error: `${coll}: troppi conflitti di fila` });
       persist();
       emit();
     }
-    setStatus({ state: 'ready', error: null });
+    setStatus(skipped.size ? [...skipped.values()][0] : { state: 'ready', error: null });
   };
 
   const flush = () => {
@@ -210,6 +237,8 @@ export const createStore = ({
     },
     set: (name, id, data, message) => write({ coll: name, id, op: 'set', data, message }),
     remove: (name, id, message) => write({ coll: name, id, op: 'delete', message }),
+    // Uscita dal dispositivo: un invio rimasto a metà non deve rimettere i dati in memoria.
+    close: () => { closed = true; listeners.clear(); },
     subscribe: fn => {
       listeners.add(fn);
       return () => listeners.delete(fn);

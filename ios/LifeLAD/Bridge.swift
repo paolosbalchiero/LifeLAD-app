@@ -24,7 +24,8 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     static let prefix = "lad."
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any], let k = body["k"] as? String else { return }
+        // Solo la pagina di LifeLAD: un riquadro dentro la pagina non può parlare col telefono.
+        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any], let k = body["k"] as? String else { return }
         switch k {
         case "haptic": haptic(body["s"] as? String ?? "tap")
         case "notify": Task { await schedule(body["list"] as? [[String: Any]] ?? []) }

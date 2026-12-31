@@ -135,6 +135,20 @@ export const readHealth = (timeout = 20000) => !post ? Promise.resolve(null) : n
   send({ k: 'health' });
 });
 
+// ---------- uscita da questo dispositivo ----------
+// Il telefono non deve tenere niente: via le notifiche, il widget, le Live Activity e gli impegni futuri scritti nel Calendario.
+// Rientrando si rimandano tutti, perché le firme ripartono da vuote.
+export const clearShell = (nowMs = Date.now()) => {
+  clearTimeout(timer);
+  last = lastCal = lastLive = lastWidget = '';
+  if (!post) return;
+  const none = { missions: {}, places: {}, log: {}, days: {}, game: {} };
+  send({ k: 'notify', list: [] });
+  send({ k: 'widget', data: widgetData(none, nowMs) });
+  send({ k: 'live', list: [], timer: null });
+  send({ k: 'calendar', ...calendarEvents(none, nowMs) });
+};
+
 // Risposte del guscio alla pagina: `reply` per le prove (notifiche in attesa), `ticks` per le spunte del widget.
 W.lad = { reply: () => {}, ticks: () => {}, health: () => {}, reminders: () => {}, live: () => {} };
 export const ask = (what, fn) => { W.lad.reply = fn; send({ k: 'ask', what }); };

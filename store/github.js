@@ -8,11 +8,16 @@ const encode = text => {
 };
 
 export class GitHubError extends Error {
-  constructor(status, message) {
+  constructor(status, message, limited = false) {
     super(message || `HTTP ${status}`);
     this.status = status;
+    this.limited = limited; // troppe richieste: la chiave è buona, basta aspettare
   }
 }
+
+// GitHub risponde 403 sia a una chiave senza permessi sia a troppe richieste: il secondo si riconosce da qui.
+const isLimited = (res, message) => res.status === 429 || (res.status === 403
+  && (res.headers.get('x-ratelimit-remaining') === '0' || res.headers.has('retry-after') || /rate limit/i.test(message ?? '')));
 
 export const createGitHub = ({ owner, repo, branch = 'main', token, fetch: f = globalThis.fetch }) => {
   const info = { rateRemaining: null, tokenExpires: null };
@@ -39,7 +44,7 @@ export const createGitHub = ({ owner, repo, branch = 'main', token, fetch: f = g
     info.tokenExpires = res.headers.get('github-authentication-token-expiration') ?? info.tokenExpires;
     if (res.status === 304) return { status: 304, etag: res.headers.get('etag') };
     const json = await res.json().catch(() => null);
-    if (!res.ok) throw new GitHubError(res.status, json?.message);
+    if (!res.ok) throw new GitHubError(res.status, json?.message, isLimited(res, json?.message));
     return { status: res.status, json, etag: res.headers.get('etag') };
   };
 

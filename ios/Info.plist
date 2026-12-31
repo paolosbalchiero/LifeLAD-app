@@ -18,10 +18,10 @@
 	<!-- Solo per le prove sul simulatore con un server sul Mac. -->
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>NSLocationWhenInUseUsageDescription</key><string>Per mostrarti sulla mappa e avvisarti vicino a una Scoperta. La posizione resta sul telefono.</string>
-	<key>NSRemindersFullAccessUsageDescription</key><string>Per portare in LifeLAD quello che chiedi a Siri di ricordarti, con la sua data; poi il promemoria viene segnato come completato.</string>
-	<key>NSCalendarsFullAccessUsageDescription</key><string>Per scrivere nel calendario "LifeLAD" gli impegni segnati nell'app che non sono già su Google, e tenerli aggiornati.</string>
+	<key>NSRemindersFullAccessUsageDescription</key><string>Per portare in LifeLAD quello che chiedi a Siri di ricordarti, con la sua data. Il promemoria resta aperto e viene completato quando chiudi la missione in LifeLAD.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key><string>Per scrivere i tuoi impegni di LifeLAD nei calendari "LifeLAD" del telefono, uno per contatto, e tenerli aggiornati.</string>
 	<key>NSCameraUsageDescription</key><string>Per la foto di una Scoperta.</string>
-	<key>NSHealthShareUsageDescription</key><string>Sonno, passi, calorie attive, battiti a riposo e allenamenti degli ultimi giorni, per il check-in e la missione degli allenamenti. Vanno solo nei tuoi dati privati.</string>
+	<key>NSHealthShareUsageDescription</key><string>Sonno, passi, calorie attive, battiti a riposo e allenamenti degli ultimi giorni, per il check-in e la missione degli allenamenti. Vengono salvati con i tuoi dati di LifeLAD, nel tuo repository privato su GitHub.</string>
 	<!-- Il widget apre l'app con lifelad://open#m=<id> (#t=, #d=): i link web non aprono un'app installata così. -->
 	<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>LifeLAD</string><key>CFBundleURLSchemes</key><array><string>lifelad</string></array></dict></array>
 	<!-- Live Activity delle missioni con orario (docs/design.md, "Live Activity"). -->
