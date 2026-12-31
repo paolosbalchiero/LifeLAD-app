@@ -3,7 +3,7 @@ import { haptic, syncReminders, syncSoon, syncWidget, takeTicks, takeReminders, 
 import { nextStep, sleepHours, cookView, chooseDish, eveningView, seeEvening, sundayView, seeSunday } from '../core/index.js';
 import { cookCard } from './cook.js';
 import { orderStory, storyPage, isBlocked, offHoursList, agendaDays, moveMission, unplanMission, quickMoves, PHASES, phaseOf, phaseAt, phaseFits, atMinute, clock, gameMinute, nextOnLine, endedOnLine, sunElevation, tileOrder, tileSizes, packTiles, dropTile, saveTiles } from '../core/index.js';
-import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission } from '../core/index.js';
+import { missionsBoard, contactBoard, findMissions, FAMILY, removeEntry, supersededBy, toSettle, absorbMission, dropMission, keepMission, deleteMission } from '../core/index.js';
 import { searchBox, results, contactPage, listSheetHtml } from './missions.js';
 import { missionsHero, missionsStick, missionsPage } from './roads.js';
 import { missionsNow } from '../core/index.js';
@@ -1172,6 +1172,23 @@ const toggleRow = (sel, key, prop) => {
     const row = document.querySelector(`${sel}.open`);
     if (row && !row.querySelector('.pedi')?.contains(document.activeElement)) row.querySelector('.pinp')?.focus({ preventScroll: true });
   }, 230);
+};
+
+// Elimina da Modifica: si chiude Modifica, poi la scheda (un passo indietro nel sentiero), poi la missione sparisce.
+// Un passo alla volta: due "indietro" insieme si mangiano a vicenda `skipPop`.
+const doDelete = id => {
+  const go = () => {
+    const r = runAction(s => deleteMission(s, id, Date.now()));
+    paint();
+    paintSheet();
+    if (r) { haptic('soft'); showToast(t('plus.deleted', { v: r.summary.title }), r.undo); }
+  };
+  closePlus();
+  setTimeout(() => {
+    if (openId !== id) return go();
+    backCard();
+    setTimeout(go, 340);
+  }, 80);
 };
 
 const doPlusGo = () => {
@@ -2806,6 +2823,14 @@ root.addEventListener('click', e => {
   else if (act === 'moodSet') runDay(s => saveMood(s, el.dataset.day, Number(el.dataset.m)));
   else if (act === 'entryEdit') { entryOpen = { day: el.dataset.day, id: el.dataset.e }; history.pushState({ entry: 1 }, ''); paintEntry(); }
   else if (act === 'entryShut') { entryOpen = null; document.getElementById('daySlot').innerHTML = ''; if (history.state?.entry) { skipPop = true; history.back(); } }
+  else if (act === 'entryDel') {
+    if (history.state?.entry) { skipPop = true; history.back(); }
+    entryOpen = null;
+    document.getElementById('daySlot').innerHTML = '';
+    const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e));
+    paint();
+    if (r) { haptic('soft'); showToast(t('removed', { xp: r.summary.xp }), r.undo); }
+  }
   else if (act === 'entrySave') { if (history.state?.entry) { skipPop = true; history.back(); } saveEntry(el.dataset.day, el.dataset.e); }
   else if (act === 'offOpen') { offOpen = true; history.pushState({ off: 1 }, ''); paint(); }
   else if (act === 'offShut') closeOff();
@@ -2860,7 +2885,6 @@ root.addEventListener('click', e => {
   else if (act === 'agAddPick' && agAdd?.eve) { const { day } = agAdd; agAdd = null; paintAgAdd(); haptic('done'); runAction(s => moveMission(s, el.dataset.id, { day, at: '' })); paint(); }
   else if (act === 'agAddPick') { const pre = agAdd ? { day: agAdd.day, at: agAdd.at || '' } : null; agAdd = null; paintAgAdd(); moveId = el.dataset.id; movePreset = pre; paintMove(); }
   else if (act === 'moveShut') { moveId = null; paintMove(); }
-  else if (act === 'rmEntry') { const r = runAction(s => removeEntry(s, el.dataset.day, el.dataset.e)); if (r) showToast(t('removed', { xp: r.summary.xp }), r.undo); }
   else if (act === 'contact') openContact(el.dataset.c, srcOf(el));
   else if (act === 'plusOpen' && !el.dataset.day && !el.dataset.c && !el.dataset.story) { plusPick = true; paintPick(); }
   else if (act === 'pickShut') { plusPick = false; setTimeout(paintPick); }
@@ -2883,6 +2907,7 @@ root.addEventListener('click', e => {
   else if (plus && act === 'stepMove') { const i = Number(el.dataset.i), j = i + Number(el.dataset.d), a = plus.draft.steps; if (a[j]) { [a[i], a[j]] = [a[j], a[i]]; plus.stepOpen = String(j); paintPlus(); } }
   else if (plus && act === 'stepDel') { plus.draft.steps.splice(Number(el.dataset.i), 1); plus.stepOpen = null; paintPlus(); }
   else if (plus && act === 'plusGo') doPlusGo();
+  else if (plus && act === 'missionDel') doDelete(plus.draft.missionId);
   else if (act === 'mhome') { const xy = homePt(); mapView?.view && mapView.center(xy, HOME_W); }
   else if (act === 'mhere') goHere();
   else if (act === 'mapSheet') mapSheet?.toggle();

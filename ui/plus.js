@@ -1,5 +1,5 @@
 // Il + e Modifica (tavola 10: anteprima A, la matita apre le righe B; scelta di Pol il 22/12). Solo disegno.
-import { FAMILY, LAD_CONTACTS, LAD_TO_OLD, OLD_TO_LAD, missionContact, estimate, closeXp, calendarDay, minuteOfDay, isWaitStep, below, orderStory } from '../core/index.js';
+import { FAMILY, LAD_CONTACTS, LAD_TO_OLD, OLD_TO_LAD, missionContact, estimate, closeXp, calendarDay, minuteOfDay, isWaitStep, below, orderStory, canDelete } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { esc, dm } from './today.js';
@@ -161,7 +161,8 @@ export const editHtml = (p, { missions, today, stories, xp, places = {} }) => {
   if (d.kind === 'edit') rows.push(rowHtml('notes', t('plus.r.notes'), esc((d.notes || '—').slice(0, 40)) + (d.notes.length > 40 ? '…' : ''), `<textarea class="pinp pta" rows="4" data-f="notes">${esc(d.notes)}</textarea>`, p.open === 'notes'));
   return `<div class="prows${p.swap ? ' slide' : ''}">${compose ? `<button class="pback" data-act="plusBack">${glyph.back}<span>${t('plus.preview')}</span></button>` : ''}${rows.join('')}</div>
   ${d.kind === 'edit' ? stepsHtml(d, p.stepOpen) : ''}
-  ${bigBtn(goLabel(d, missions), compose ? xp : 0, plusOk(d, missions))}`;
+  ${bigBtn(goLabel(d, missions), compose ? xp : 0, plusOk(d, missions))}
+  ${d.kind === 'edit' && canDelete(m) ? `<button class="delbtn" data-act="missionDel">${t('plus.remove')}</button>` : ''}`;
 };
 
 // Passi di una missione in Modifica: tocca un passo per cambiarlo, + in fondo.

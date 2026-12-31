@@ -2080,3 +2080,6 @@ html.agdragging, html.agdragging body { overflow: hidden; touch-action: none; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, select, [contenteditable="true"], .stitle, .note, .rpn li { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 
+
+/* Elimina (31/12/2026): in fondo a Modifica e a Correggi, staccato dal pulsante principale. */
+.delbtn { display: block; margin: 6px auto 0; min-height: var(--min-touch-target); padding: 0 20px; color: var(--red); font-weight: 700; font-size: 15px; }

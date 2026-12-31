@@ -1,6 +1,8 @@
 // La scheda missione (docs/design.md, tavola 5 D): cosa mostrare e le azioni che non stanno in Oggi.
 import { uncooked } from './cook.js';
+import { gcalOf } from './calsync.js';
 import { gameDay } from './dates.js';
+import { newId } from './today.js';
 import { isBlocked, isDone, isWaiting, restsToday, unlockAt, chunkOf, unmarkRepeat } from './missions.js';
 import { isLater } from './phase.js';
 import { needNow } from './next.js';
@@ -10,7 +12,7 @@ import { comboXp } from './xp.js';
 import { wanted } from './wanted.js';
 import { flattenLog } from './progress.js';
 import { orderStory } from './story.js';
-import { openKids } from './tree.js';
+import { openKids, kidsOf, tappaCloses } from './tree.js';
 
 const strip = ({ id, ...data }) => data;
 
@@ -145,5 +147,52 @@ export const unlockMission = (state, id) => {
     writes: [{ coll: 'missions', id, data: { ...strip(m), unlocked: true }, message: `Sbloccata: ${m.title}` }],
     summary: { kind: 'unlock' },
     undo: { missions: { [id]: strip(m) } }
+  };
+};
+
+// Elimina (Pol, 31/12/2026): una missione inserita per sbaglio sparisce con tutte le sue voci del registro, come se non
+// fosse mai esistita. "Non serve" invece la archivia. Chi portava a lei porta dove portava lei; il timer su di lei si ferma.
+// Non per quelle nate da Google Calendar o da un promemoria: tornerebbero da sole al controllo dopo.
+export const canDelete = m => Boolean(m) && !gcalOf(m) && !m.reminder;
+export const deleteMission = (state, id, nowMs, rand = Math.random) => {
+  const m = state.missions[id];
+  if (!canDelete(m)) return null;
+  const { [id]: gone, ...after } = state.missions;
+  const changed = new Map(), prev = { [id]: strip(m) }, logs = { ...(state.log || {}) }, removed = [];
+  for (const x of Object.values(after)) {
+    if (x.to !== id && x.prereqId !== id) continue;
+    const nx = { ...x, ...(x.to === id ? { to: after[m.to] ? m.to : '' } : {}), ...(x.prereqId === id ? { prereqId: '' } : {}) };
+    after[x.id] = nx;
+    changed.set(x.id, { data: strip(nx), message: `Eliminata: ${m.title}` });
+    prev[x.id] = strip(x);
+  }
+  for (const [d, doc] of Object.entries(logs)) {
+    const out = (doc.entries || []).filter(e => e.missionId === id);
+    if (!out.length) continue;
+    removed.push({ day: d, entries: out });
+    logs[d] = { ...doc, entries: doc.entries.filter(e => e.missionId !== id) };
+  }
+  // Era l'ultimo ramo aperto di una tappa: con gli altri già chiusi la tappa si chiude, come con "Non serve".
+  const p = after[m.to], kids = p?.tappa && m.status !== 'done' ? kidsOf(after, p.id) : [];
+  const tc = kids.length ? tappaCloses(after, [kids[0].id], nowMs, ms => newId('e', ms, rand), logs) : { writes: [], added: [] };
+  for (const w of tc.writes) { changed.set(w.id, w); prev[w.id] ??= strip(state.missions[w.id]); }
+  const day = gameDay(nowMs), touched = new Set(removed.map(r => r.day));
+  if (tc.added.length) { logs[day] = { ...(logs[day] || {}), entries: [...(logs[day]?.entries || []), ...tc.added] }; touched.add(day); }
+  const uc = uncooked(state, m), tm = state.game?.timer;
+  const running = tm?.active && tm.missionId === id;
+  const message = `Eliminata: ${m.title}`;
+  // Le voci tolte da oggi vanno in `restore`: l'annullamento le rimette insieme a togliere i bonus aggiunti.
+  removed.sort((a, b) => (b.day === day) - (a.day === day));
+  const [first, ...more] = removed;
+  return {
+    writes: [
+      { coll: 'missions', id, op: 'delete', message },
+      ...[...changed].map(([x, w]) => ({ coll: 'missions', id: x, data: w.data, message: w.message })),
+      ...[...touched].map(d => logs[d].entries.length ? { coll: 'log', id: d, data: strip(logs[d]), message } : { coll: 'log', id: d, op: 'delete', message }),
+      ...(running ? [{ coll: 'game', id: 'timer', data: { active: false }, message }] : []),
+      ...(uc?.writes || [])
+    ],
+    summary: { kind: 'delete', title: m.title, xp: tc.added.reduce((s, e) => s + e.xp, 0) - removed.flatMap(r => r.entries).reduce((s, e) => s + (e.xp || 0), 0) },
+    undo: { missions: prev, day, ids: tc.added.map(e => e.id), restore: first || null, ...(more.length ? { more } : {}), ...(running ? { timer: strip(tm) } : {}), ...(uc ? { docs: uc.docs } : {}) }
   };
 };
