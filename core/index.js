@@ -53,3 +53,4 @@ export * from './live.js';
 export * from './sunday.js';
 export * from './remind.js';
 export * from './closeat.js';
+export * from './slots.js';

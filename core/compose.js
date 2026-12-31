@@ -4,6 +4,7 @@ import { gameDay } from './dates.js';
 import { closeMission, toggleStep, startTimer, newId } from './today.js';
 import { closeXp, timerXp, OLD_TO_LAD } from './rules.js';
 import { below } from './tree.js';
+import { slotOf } from './slots.js';
 
 export const LAD_TO_OLD = Object.fromEntries(Object.entries(OLD_TO_LAD).map(([o, n]) => [n, o]));
 const WEIGHT_TYPE = { 1: 'free', 2: 'secondaria', 3: 'storia' };
@@ -46,6 +47,7 @@ export const draftFromMission = m => ({
   mins: Number(m.mins) || null, event: m.type === 'evento',
   day: m.type === 'evento' ? (m.when || '').slice(0, 10) || null : m.due || null,
   time: m.type === 'evento' ? (m.when || '').slice(11, 16) || null : null,
+  plan: m.type === 'evento' ? '' : m.plan || '', planAt: m.type === 'evento' ? '' : m.planAt || '',
   weight: m.weight || TYPE_WEIGHT[m.type] || 2, story: m.story || '', to: m.to || '', people: m.people || '', placeId: m.placeId || '',
   links: (m.links || []).filter(l => l?.u), notes: m.notes || '', steps: (m.steps || []).map(s => ({ ...s }))
 });
@@ -158,7 +160,9 @@ export const updateMission = (state, id, d) => {
     steps: (d.steps || m.steps || []).filter(s => (s.t || '').trim()).map(s => ({ ...s, t: s.t.trim() }))
   };
   // Data cambiata a mano: il giorno messo prima con Sposta non vale più.
-  if (m.plan && (data.due || '') !== (m.due || '')) Object.assign(data, { plan: '', planAt: '' });
+  const planned = 'plan' in d && !d.event && ((d.plan || '') !== (m.plan || '') || (d.planAt || '') !== (m.planAt || ''));
+  if (planned) Object.assign(data, { plan: d.plan || '', planAt: d.plan ? d.planAt || '' : '' });
+  else if (m.plan && (d.event || (data.due || '') !== (m.due || ''))) Object.assign(data, { plan: '', planAt: '' });
   if ((d.placeId ?? m.placeId ?? '') !== (m.placeId || '')) data.placeId = d.placeId;
   if ('weight' in m) data.weight = d.event ? 'E' : d.weight;
   // Porta a (albero, 26/12): solo una missione della stessa storyline, mai sé stessa né uno dei suoi rami.
@@ -167,5 +171,11 @@ export const updateMission = (state, id, d) => {
   if (ok) data.to = to; else delete data.to;
   return { writes: [{ coll: 'missions', id, data, message: `Modificata: ${data.title}` }], undo: { day: null, ids: [], missions: { [id]: strip(m) } }, summary: { kind: 'edit', title: data.title } };
 };
+
+// Il pezzo di tempo che la bozza occuperebbe, per dire subito a cosa si sovrappone; null se non ha un'ora.
+export const draftSlot = d => slotOf({
+  id: d.missionId, title: d.title, status: 'open', type: d.event ? 'evento' : 'secondaria', mins: d.mins,
+  when: d.event && d.day ? `${d.day}T${d.time || '09:00'}` : '', plan: d.event ? '' : d.plan, planAt: d.planAt
+});
 
 export const draftLadContact = d => d.contact ? (OLD_TO_LAD[d.contact] || d.contact) : null;

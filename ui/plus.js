@@ -1,5 +1,5 @@
 // Il + e Modifica (tavola 10: anteprima A, la matita apre le righe B; scelta di Pol il 22/12). Solo disegno.
-import { FAMILY, LAD_CONTACTS, LAD_TO_OLD, OLD_TO_LAD, missionContact, estimate, closeXp, calendarDay, minuteOfDay, isWaitStep, below, orderStory, canDelete } from '../core/index.js';
+import { FAMILY, LAD_CONTACTS, LAD_TO_OLD, OLD_TO_LAD, missionContact, estimate, closeXp, calendarDay, minuteOfDay, isWaitStep, below, orderStory, canDelete, draftSlot, clashes, nextSlot, slotClock, phaseOf, bareTitle } from '../core/index.js';
 import { t, lang } from './i18n.js';
 import { icon, glyph } from './draw.js';
 import { esc, dm } from './today.js';
@@ -26,6 +26,12 @@ export const whenText = (d, today) => {
     return d.kind === 'time' && d.mins ? `${w} · ${hm(at - d.mins * 60000)}–${hm(at)}` : `${w} · ${hm(at)}`;
   }
   if (d.kind === 'timer') return t('plus.now');
+  const slot = d.kind === 'edit' ? draftSlot(d) : null;
+  if (slot || (d.kind === 'edit' && !d.event && d.plan)) {
+    const day = d.event ? d.day : d.plan;
+    const w = day === today ? t('plus.today') : day === nextDay(today) ? t('plus.tomorrow') : `${wd(day)} ${dm(day)}`;
+    return slot ? `${w} · ${slotClock(slot.start)}–${slotClock(slot.end)}` : phaseOf(d.planAt) ? `${w} · ${t(`ph.${d.planAt}`)}` : w;
+  }
   if (!d.day) return t('plus.noDate');
   const w = d.day === today ? t('plus.today') : d.day === nextDay(today) ? t('plus.tomorrow') : `${wd(d.day)} ${dm(d.day)}`;
   return d.event ? `${w} · ${d.time || '09:00'}` : t('plus.byDay', { d: w });
@@ -105,6 +111,17 @@ const whichHtml = (p, missions) => {
   </div>`;
 };
 
+// Inizio, fine e a cosa si sovrappone (Pol, 31/12). Inizio e durata sono i dati, la fine si ricava.
+const timeHtml = (d, missions) => {
+  const slot = draftSlot(d), next = nextSlot(missions, slot), hit = missions[d.missionId]?.status === 'done' ? [] : clashes(missions, slot);
+  const hours = x => `${slotClock(x.start)}–${slotClock(x.end)}`;
+  return `<div class="ptwo"><label class="ptime"><span class="mono">${t('plus.start')}</span><input class="pinp" type="time" data-f="start" value="${slot ? slotClock(slot.start) : ''}"></label>
+    <label class="ptime"><span class="mono">${t('plus.end')}</span><input class="pinp" type="time" data-f="end" value="${slot ? slotClock(slot.end) : ''}"${slot ? '' : ' disabled'}></label></div>
+    ${slot ? `<div class="pquick">${[30, 60, 90, 120, 180].map(n => `<button class="${Number(d.mins) === n ? 'on' : ''}" data-act="plusSet" data-f="mins" data-v="${n}">${n < 60 ? `${n}′` : `${n / 60}h`.replace('.', ',')}</button>`).join('')}</div>` : ''}
+    ${next && next.start !== slot.end ? `<button class="puntil" data-act="plusSet" data-f="mins" data-v="${next.start - slot.start}"><span>${esc(t('plus.until', { v: bareTitle(next.title) }))}</span><b class="mono">${slotClock(next.start)}</b></button>` : ''}
+    ${hit.length ? `<div class="pclash" role="status">${glyph.warning}<div>${t('plus.clash')} ${hit.map(x => `<b>${esc(bareTitle(x.title))}</b> <span class="mono">${hours(x)}</span>`).join('<br>')}</div></div>` : ''}`;
+};
+
 // ---------- righe B ----------
 const seg = (field, opts, cur) => `<div class="pseg">${opts.map(([v, l]) => `<button class="${String(cur) === String(v) ? 'on' : ''}" data-act="plusSet" data-f="${field}" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
 
@@ -130,14 +147,18 @@ export const editHtml = (p, { missions, today, stories, xp, places = {} }) => {
     whenEd = `<div class="pquick">${[['now', t('plus.now')], ['hour', t('plus.hourAgo')], ['morning', t('plus.morning')], ['yevening', t('plus.yEvening')]].map(([v, l]) => `<button data-act="plusAt" data-v="${v}">${esc(l)}</button>`).join('')}</div>
       <input class="pinp" type="datetime-local" data-f="at" value="${localDT(at)}">`;
   } else if (d.kind !== 'timer') {
+    const edit = d.kind === 'edit';
     whenEd = `${seg('event', [['false', t('plus.due')], ['true', t('plus.appointment')]], !!d.event)}
       <div class="pquick">${[['', t('plus.noDate')], [today, t('plus.today')], [nextDay(today), t('plus.tomorrow')]].map(([v, l]) => `<button class="${(d.day || '') === v ? 'on' : ''}" data-act="plusSet" data-f="day" data-v="${v}">${esc(l)}</button>`).join('')}</div>
-      <div class="ptwo"><input class="pinp" type="date" data-f="day" value="${d.day || ''}">${d.event ? `<input class="pinp" type="time" data-f="time" value="${d.time || '09:00'}">` : ''}</div>`;
+      <div class="ptwo"><input class="pinp" type="date" data-f="day" value="${d.day || ''}">${d.event && !edit ? `<input class="pinp" type="time" data-f="time" value="${d.time || '09:00'}">` : ''}</div>
+      ${edit && d.event && d.day ? timeHtml(d, missions) : ''}
+      ${edit && !d.event ? `<span class="mono psubl">${t('plus.doIt')}</span><div class="pquick">${[['', '—'], [today, t('plus.today')], [nextDay(today), t('plus.tomorrow')]].map(([v, l]) => `<button class="${(d.plan || '') === v ? 'on' : ''}" data-act="plusSet" data-f="plan" data-v="${v}">${esc(l)}</button>`).join('')}</div>
+      <input class="pinp" type="date" data-f="plan" value="${d.plan || ''}">${d.plan ? timeHtml(d, missions) : ''}` : ''}`;
   }
   if (whenEd) rows.push(rowHtml('when', t('plus.r.when'), esc(whenText(d, today)), whenEd, p.open === 'when'));
   if (isNew) rows.push(rowHtml('contact', t('plus.r.contact'), c ? `${icon(c, 'ic')}${esc(t(`contact.${c}`))}` : '—',
     `<div class="pcons">${LAD_CONTACTS.map(k => `<button class="fam-${FAMILY[k]}${c === k ? ' on' : ''}" data-act="plusSet" data-f="contact" data-v="${k}">${icon(k, 'ic')}<span>${esc(t(`contact.${k}`))}</span></button>`).join('')}</div>`, p.open === 'contact'));
-  if (d.kind === 'time' || (isNew && d.kind !== 'timer')) rows.push(rowHtml('mins', t('plus.r.mins'), d.mins ? `${d.mins} min` : '—',
+  if (d.kind === 'time' || (isNew && d.kind !== 'timer' && !(d.kind === 'edit' && draftSlot(d)))) rows.push(rowHtml('mins', t('plus.r.mins'), d.mins ? `${d.mins} min` : '—',
     `<div class="pquick">${[10, 15, 30, 45, 60, 90, 120].map(n => `<button class="${Number(d.mins) === n ? 'on' : ''}" data-act="plusSet" data-f="mins" data-v="${n}">${n}</button>`).join('')}</div><input class="pinp pshort" type="number" min="1" max="600" inputmode="numeric" data-f="mins" value="${d.mins || ''}">`, p.open === 'mins'));
   if (isNew && d.kind !== 'time' && d.kind !== 'timer' && !d.event) rows.push(rowHtml('weight', t('plus.r.weight'), dots(d.weight),
     seg('weight', [[1, t('plus.w1')], [2, t('plus.w2')], [3, t('plus.w3')]], d.weight), p.open === 'weight'));
@@ -179,7 +200,7 @@ const stepsHtml = (d, open) => `<section class="psteps"><div class="sech"><h3>${
 // Il foglio intero. La frase (se c'è) resta ferma: si ridisegna solo il corpo.
 export const plusSheetHtml = (p, ctx) => `<div class="veil msheet-veil plus-veil" data-act="plusShut"><div class="msheet plus" role="dialog" aria-modal="true" aria-label="${p.draft.kind === 'edit' ? t('plus.editTitle') : t('plus.title')}" data-act="noop">
   <div class="shgrab"><span class="grab" aria-hidden="true"></span><button class="x" data-act="plusShut" aria-label="${t('close')}">${glyph.close}</button></div>
-  <div class="phead"><h2>${p.draft.kind === 'edit' ? t('plus.editTitle') : t('plus.title')}</h2>${p.ctxLabel ? `<span class="mono muted">${esc(p.ctxLabel)}</span>` : ''}</div>
+  <div class="phead${p.draft.kind === 'edit' ? ' stick' : ''}"><h2>${p.draft.kind === 'edit' ? t('plus.editTitle') : t('plus.title')}</h2>${p.ctxLabel ? `<span class="mono muted">${esc(p.ctxLabel)}</span>` : ''}${p.draft.kind === 'edit' ? `<button class="psave" data-act="plusGo">${t('plus.go.save')}</button>` : ''}</div>
   ${p.draft.kind === 'edit' ? '' : `<div class="pfield"><textarea id="plusText" rows="2" placeholder="${t('plus.placeholder')}" autocapitalize="sentences" enterkeyhint="done">${esc(p.text)}</textarea></div>`}
   <div id="plusBody">${p.view === 'edit' ? editHtml(p, ctx) : previewHtml(p, ctx)}</div>
 </div></div>`;

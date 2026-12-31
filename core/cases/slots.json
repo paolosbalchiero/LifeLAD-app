@@ -1,0 +1,20 @@
+[
+  { "name": "finisce quando comincia l'altro: si toccano, non si sovrappongono", "slot": "a", "missions": [
+    { "id": "a", "type": "evento", "when": "2026-05-04T14:30", "mins": 150 }, { "id": "b", "type": "evento", "when": "2026-05-04T17:00", "mins": 120 }],
+    "start": "14:30", "end": "17:00", "clashes": [], "next": "b" },
+  { "name": "spostato con la sua durata, copre quello dopo", "slot": "a", "missions": [
+    { "id": "a", "type": "evento", "when": "2026-05-04T14:30", "mins": 240 }, { "id": "b", "type": "evento", "when": "2026-05-04T17:00", "mins": 120 }, { "id": "c", "type": "secondaria", "plan": "2026-05-04", "planAt": "19:00", "mins": 60 }],
+    "start": "14:30", "end": "18:30", "clashes": ["b"], "next": "b" },
+  { "name": "un lavoro con un'ora precisa occupa il tempo come un impegno", "slot": "a", "missions": [
+    { "id": "a", "type": "evento", "when": "2026-05-04T18:30", "mins": 60 }, { "id": "c", "type": "secondaria", "plan": "2026-05-04", "planAt": "19:00", "mins": 60 }],
+    "start": "18:30", "end": "19:30", "clashes": ["c"], "next": "c" },
+  { "name": "una fase della giornata, una chiusa e una tolta non occupano niente", "slot": "a", "missions": [
+    { "id": "a", "type": "evento", "when": "2026-05-04T14:30", "mins": 60 }, { "id": "b", "type": "secondaria", "plan": "2026-05-04", "planAt": "primo-pomeriggio", "mins": 60 },
+    { "id": "c", "type": "evento", "when": "2026-05-04T15:00", "mins": 60, "status": "done" }, { "id": "d", "type": "evento", "when": "2026-05-04T15:00", "mins": 60, "dropped": true }],
+    "start": "14:30", "end": "15:30", "clashes": [], "next": null },
+  { "name": "passa la mezzanotte e tocca il giorno dopo; un lavoro all'una sta nella sera prima", "slot": "a", "missions": [
+    { "id": "a", "type": "evento", "when": "2026-05-04T21:30", "mins": 510 }, { "id": "b", "type": "evento", "when": "2026-05-05T05:00", "mins": 30 }, { "id": "c", "type": "secondaria", "plan": "2026-05-04", "planAt": "01:00", "mins": 15 }],
+    "start": "21:30", "end": "06:00", "clashes": ["c", "b"], "next": "c" },
+  { "name": "senza durata vale un'ora, come nel Calendario", "slot": "a", "missions": [{ "id": "a", "type": "evento", "when": "2026-05-04T10:00" }],
+    "start": "10:00", "end": "11:00", "clashes": [], "next": null }
+]

@@ -779,6 +779,15 @@ html.plus-open, html.plus-open body { overflow: hidden; }
 @media (min-width: 900px) { .msheet.plus { animation-name: plusIn; } @keyframes plusIn { from { transform: translateX(30%); opacity: 0; } to { transform: none; opacity: 1; } } }
 .phead { display: flex; align-items: baseline; gap: 10px; }
 .phead h2 { font-size: 20px; font-weight: 800; }
+.phead.stick { position: sticky; top: -8px; z-index: 2; align-items: center; background: var(--background); margin-top: -8px; padding: 12px 0 6px; }
+@media (min-width: 900px) { .phead.stick { top: -18px; padding-top: 18px; margin-top: -14px; } }
+.psave { margin-left: auto; min-height: var(--min-touch-target); padding: 0 20px; border-radius: var(--radius-pill); background: var(--ink); color: var(--background); font-weight: 800; font-size: 15px; box-shadow: var(--relief-ink); }
+.ptime { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ptime .mono, .psubl { color: var(--secondary-ink); }
+.psubl { margin-top: 6px; }
+.puntil { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: var(--min-touch-target); padding: 8px 14px; border-radius: 12px; background: var(--neutral); box-shadow: var(--relief); font-weight: 700; font-size: 14px; text-align: left; }
+.pclash { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--yellow); font-size: 14px; line-height: 1.4; }
+.pclash .gl { flex: none; width: 20px; height: 20px; }
 .pfield textarea { width: 100%; resize: none; border: 2px solid var(--ink); border-radius: 18px; padding: 12px 14px; font: 600 18px/1.3 var(--font-sans); color: var(--ink); background: var(--background); min-height: 58px; outline: none; }
 .pfield textarea::placeholder { color: var(--secondary-ink); font-weight: 500; }
 #plusBody { display: flex; flex-direction: column; gap: 12px; }

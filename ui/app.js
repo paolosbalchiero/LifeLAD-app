@@ -22,7 +22,7 @@ import { emptyTrails, pushCard, packNav, readNav, TRAIL_MS, onlyTransit } from '
 import { prepTransit, pickKind, inMilan, unproject, isDone } from '../core/index.js';
 import { trophySheet, streakSheet, nightsSheet, quartersSheet, watchPick, quarterName, NIGHT_FROM, NIGHT_TO, nightPos } from './detail.js';
 import { trophyView, monthView, dayLog, nightsView, parseHealth, mergeHealth, chooseNight, saveNight, saveEnergy, quarterDone, quarterMission, newQuarterMission, picksOf } from '../core/index.js';
-import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, romeMs, calendarDay, linkName, cleanTitle, isWaitStep } from '../core/index.js';
+import { parsePhrase, emptyDraft, draftFromPhrase, draftFromMission, applyDraft, updateMission, draftXp, spanMins, romeMs, calendarDay, linkName, cleanTitle, isWaitStep } from '../core/index.js';
 import { plusSheetHtml, plusBodyHtml, plusOk } from './plus.js';
 import { waitingList, resumeWait, discardTimer, habitList, logHabit, suggest } from '../core/index.js';
 import { eveningSheet, sundaySheet, briefSheet, waitStrips, habitsSection, idkCard, idkLink, idkSheet, energyPick, idkBody, offSheet } from './oggi.js';
@@ -1153,7 +1153,16 @@ const setField = (f, v) => {
   else if (f === 'day') d.day = normalizeDay(v);
   else if (f === 'mins') d.mins = Number(v) > 0 ? Math.round(Number(v)) : null;
   else if (f === 'weight') d.weight = Number(v);
-  else if (f === 'event') { d.event = v === 'true'; if (d.event && !d.time) d.time = '09:00'; }
+  else if (f === 'event') {
+    d.event = v === 'true';
+    if (!d.event) return;
+    // Un lavoro con giorno e ora che diventa impegno li tiene.
+    if (d.plan) d.day = d.plan;
+    d.time ||= /^\d\d:/.test(d.planAt || '') ? d.planAt : '09:00';
+  }
+  else if (f === 'plan') { d.plan = normalizeDay(v) || ''; if (!d.plan) d.planAt = ''; }
+  else if (f === 'start') { if (d.event) d.time = v || '09:00'; else d.planAt = v; d.mins ||= 60; }
+  else if (f === 'end') { const n = spanMins(d.event ? d.time : d.planAt, v); if (n) d.mins = n; }
   else if (f === 'kind') {
     plus.swap = d.kind !== v;
     d.kind = v;
