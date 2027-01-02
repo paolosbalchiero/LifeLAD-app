@@ -107,3 +107,14 @@ test('steps sit in the commitment where they were done', () => {
   assert.deepEqual(c.list.map(x => `${x.k} ${x.day} ${x.s}-${x.e} [${x.steps}]`), ['time 2026-12-20 570-630 [0]', 'time 2026-12-21 870-960 [1]', 'plan 2026-12-22 1080-1140 []']);
   assert.deepEqual([c.loose, c.left], [[2], [3]]);
 });
+
+test('the day bar knows which appointments are not certain: unanswered invites and blocked ones', () => {
+  const ev = (id, hm, x = {}) => ({ id, title: id, contact: 'persone', type: 'evento', when: `${DAY}T${hm}`, mins: 60, status: 'open', ...x });
+  const s = { ...base(), missions: Object.fromEntries([ev('kart', '10:00', { unsure: true }), ev('gara', '12:00', { prereqId: 'casco' }), ev('te', '15:00'), ev('pizza', '19:00', { unsure: true, status: 'done', doneAt: at('20:00') }),
+    { id: 'casco', title: 'Casco', contact: 'casa', type: 'free', status: 'open' }].map(m => [m.id, m])) };
+  const maybe = (st, now = at('09:00')) => { const l = dayLineOf(st, DAY, now); return Object.fromEntries([...l.passedEvents, ...l.events].map(e => [e.id, e.maybe || ''])); };
+  assert.deepEqual(maybe(s), { pizza: '', kart: 'unsure', gara: 'blocked', te: '' });
+  assert.equal(maybe({ ...s, game: { timer: { active: true, missionId: 'kart', start: at('10:00') } } }, at('10:20')).kart, '', 'with the timer on it is happening');
+  s.missions.casco.status = 'done';
+  assert.equal(maybe(s).gara, '');
+});

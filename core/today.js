@@ -66,7 +66,12 @@ export const dayLineOf = ({ missions, log, days, game }, day, nowMs) => {
   const timer = !rel && game?.timer?.active ? game.timer : null;
   const tomorrow = addDays(day, 1);
   const onLine = Object.values(missions).filter(m => !m.dropped && startOnLine(m, day) != null)
-    .map(m => { const st = startOnLine(m, day); return { id: m.id, kind: 'event', start: st, end: st + (Number(m.mins) || 60), done: isDone(m, day) }; })
+    .map(m => {
+      const st = startOnLine(m, day), done = isDone(m, day);
+      // Non ancora certo (Pol, 2/1/2027): invito senza risposta (`unsure`) o impegno bloccato, tratteggiato sulla barra. Col timer acceso è certo.
+      const maybe = done || timer?.missionId === m.id ? null : isBlocked(m, missions, nowMs) ? 'blocked' : m.unsure ? 'unsure' : null;
+      return { id: m.id, kind: 'event', start: st, end: st + (Number(m.mins) || 60), done, ...(maybe ? { maybe } : {}) };
+    })
     .sort((a, b) => a.start - b.start);
   const hm = v => /^\d{1,2}:\d{2}$/.test(v || '') ? Number(v.split(':')[0]) * 60 + Number(v.split(':')[1]) : null;
   const night = days?.[day] || {}, wake = hm(night.wake);

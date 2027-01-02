@@ -50,3 +50,15 @@ test('calendar: known events are left alone, moved ones follow, new ones are cre
   assert.deepEqual(run(nw), []);
   assert.equal(situation(s, NOW).calendar.length, 2);
 });
+test('calendar: an invite without a yes is unsure until it is accepted', () => {
+  const s = state(), run = e => planWrites(s, { ...ok, events: [e] }, NOW).writes.filter(w => w.coll === 'missions');
+  const ev = { gcal: 'abc123', when: '2026-12-22T18:00', mins: 60 };
+  const [w] = run({ ...ev, rsvp: 'needsAction' });
+  assert.equal(w.data.unsure, true);
+  s.missions.ev = { ...w.data, id: 'ev' };
+  assert.deepEqual(run({ ...ev, rsvp: 'tentative' }), []);
+  assert.deepEqual(run(ev), [], 'without the answer nothing changes');
+  assert.equal(run({ ...ev, rsvp: 'accepted' })[0].data.unsure, false);
+  assert.equal(run({ gcal: 'n', title: 'Kart', when: '2026-12-24T17:00', contact: 'persone', rsvp: 'needsAction' })[0].data.unsure, true);
+  assert.match(errs({ ...ok, events: [{ ...ev, rsvp: 'boh' }] }), /rsvp/);
+});

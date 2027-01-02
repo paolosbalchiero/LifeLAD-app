@@ -1,7 +1,8 @@
 // L'attività del mattino di Claude (docs/mattina.md nel repository dei dati).
 //   node tools/mattina.mjs leggi  <cartella dati> [--at ISO]              → la situazione di oggi, in JSON
 //   node tools/mattina.mjs scrivi <cartella dati> <piano.json> [--at ISO] → controlla e scrive resoconto e impegni
-// piano.json: { checked: { calendar: n | null, mail: n | null }, notes: [fino a 5], mails: [{ t, who, at, missionId, u }], dishes: [{ id, t, ico, mins, for, ing: [{ p, q, soon }], steps: [] }], events: [{ gcal, title, when, mins, contact, people, place, link, missionId }] }
+// piano.json: { checked: { calendar: n | null, mail: n | null }, notes: [fino a 5], mails: [{ t, who, at, missionId, u }], dishes: [{ id, t, ico, mins, for, ing: [{ p, q, soon }], steps: [] }], events: [{ gcal, title, when, mins, contact, people, place, link, missionId, rsvp }] }
+// `rsvp`: la risposta di Pol all'invito, come la scrive Calendar (needsAction, tentative, accepted): senza un sì l'impegno è `unsure`, tratteggiato in Oggi.
 // `checked`: quanti eventi e quante mail sono stati guardati, null se il controllo non è riuscito (e allora una nota dice perché).
 // Le missioni le organizza Pol (29/12/2026): niente coda. Se qualcosa non torna non scrive niente.
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
@@ -30,7 +31,7 @@ export const situation = (state, nowMs) => {
     events: { today: line.events.map(ev), tomorrow: next.events.map(ev) },
     dues: line.dues.map(x => ({ id: x.id, title: missions[x.id].title, due: x.due })),
     off: today.wanted.missions.map(id => ({ id, title: missions[id].title })),
-    calendar: Object.values(missions).filter(m => m.type === 'evento' && m.when >= day).map(m => ({ id: m.id, gcal: gcalOf(m), title: m.title, when: m.when, mins: m.mins || 0, done: isDone(m, day) })),
+    calendar: Object.values(missions).filter(m => m.type === 'evento' && m.when >= day).map(m => ({ id: m.id, gcal: gcalOf(m), title: m.title, when: m.when, mins: m.mins || 0, done: isDone(m, day), ...(m.unsure ? { unsure: true } : {}) })),
     // CookLAD: la dispensa e cosa si è cucinato negli ultimi giorni. Solo se è acceso (game/cook).
     ...(cookOn(state.game) ? { cook: {
       pantry: Object.values(state.pantry || {}).filter(p => Number(p.qty) > 0).map(p => ({ id: p.id, name: p.name, qty: p.qty, unit: p.unit || '', where: p.where || '', expiry: p.expiry || null, soon: runsOut(p, day), notes: p.notes || '' })),
@@ -62,15 +63,17 @@ export const planWrites = (state, plan, nowMs, rand = Math.random) => {
     const n = `impegno ${i + 1}`;
     if (!text(e.gcal, 200)) return errors.push(`${n}: manca l'id di Calendar`);
     if (!WHEN.test(e.when || '') || e.when.slice(0, 10) < day) return errors.push(`${n}: giorno e ora non validi o passati`);
+    if (e.rsvp != null && !['needsAction', 'tentative', 'accepted'].includes(e.rsvp)) return errors.push(`${n}: rsvp è needsAction, tentative o accepted`);
+    const unsure = e.rsvp ? e.rsvp !== 'accepted' : null;
     const known = byCal.get(e.gcal) || (e.missionId && missions[e.missionId]);
     if (e.missionId && !missions[e.missionId]) return errors.push(`${n}: la missione ${e.missionId} non esiste`);
     if (known) {
       if (known.type !== 'evento') return errors.push(`${n}: ${known.id} non è un impegno`);
       // Anche la durata segue Google (Pol, 29/12/2026: il Capodanno durava 0 e nel Calendario occupava un'ora).
       const sameMins = !(Number(e.mins) > 0) || Number(known.mins) === Number(e.mins);
-      if (known.status === 'done' || known.dropped || (known.when === e.when && gcalOf(known) && sameMins)) return;
+      if (known.status === 'done' || known.dropped || (known.when === e.when && gcalOf(known) && sameMins && (unsure === null || unsure === !!known.unsure))) return;
       if (known.when !== e.when) changes.push({ id: known.id, k: 'moved', from: known.when });
-      return writes.push({ coll: 'missions', id: known.id, data: { ...strip(known), when: e.when, gcal: e.gcal, ...(Number(e.mins) > 0 && (known.when !== e.when || !sameMins) ? { mins: Number(e.mins) } : {}), ...(known.due && known.due < e.when.slice(0, 10) ? { due: e.when.slice(0, 10) } : {}) } });
+      return writes.push({ coll: 'missions', id: known.id, data: { ...strip(known), when: e.when, gcal: e.gcal, ...(unsure === null ? {} : { unsure }), ...(Number(e.mins) > 0 && (known.when !== e.when || !sameMins) ? { mins: Number(e.mins) } : {}), ...(known.due && known.due < e.when.slice(0, 10) ? { due: e.when.slice(0, 10) } : {}) } });
     }
     const twin = Object.values(missions).find(m => m.type === 'evento' && m.when === e.when && !m.dropped);
     if (twin) return errors.push(`${n}: alla stessa ora c'è già ${twin.id}; se è lo stesso metti missionId`);
@@ -80,7 +83,7 @@ export const planWrites = (state, plan, nowMs, rand = Math.random) => {
     changes.push({ id, k: 'new' });
     byCal.set(e.gcal, { id, type: 'evento', when: e.when, gcal: e.gcal });
     writes.push({ coll: 'missions', id, data: { title: e.title.trim(), contact: e.contact, type: 'evento', when: e.when, mins: Number(e.mins) > 0 ? Number(e.mins) : 60, people: e.people || '', place: e.place || '', gcal: e.gcal,
-      links: /^https:\/\/(www|calendar)\.google\.com\//.test(e.link || '') ? [{ t: 'Evento su Google Calendar', u: e.link }] : [], ctx: e.ctx || [], energy: 1, boss: false, meta: false, repeat: '', due: '', story: '', notes: '', steps: [], prereqId: '', prereqText: '', status: 'open', createdAt: nowMs + i } });
+      links: /^https:\/\/(www|calendar)\.google\.com\//.test(e.link || '') ? [{ t: 'Evento su Google Calendar', u: e.link }] : [], ctx: e.ctx || [], energy: 1, boss: false, meta: false, repeat: '', due: '', story: '', notes: '', steps: [], prereqId: '', prereqText: '', status: 'open', createdAt: nowMs + i, ...(unsure ? { unsure: true } : {}) } });
   });
   const dishes = plan.dishes || [];
   if (dishes.length && !cookOn(state.game)) errors.push('piatti: CookLAD è spento');

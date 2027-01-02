@@ -1223,6 +1223,8 @@ html { scroll-padding-top: 16px; }
   /* Leggero rilievo (Pol, 26/12): due impegni attaccati si distinguono senza spazio vuoto. --relief è in fondo al file. */
   box-shadow: var(--relief); }
 .dev.done, .dev.past { opacity: .4; }
+/* Non confermato o bloccato (Pol, 2/1/2027): solo il bordo, come i lavori con l'ora. */
+.dev.maybe { border: 1.5px dashed var(--k); background: transparent; box-shadow: none; }
 .dev.live { opacity: 1; filter: brightness(1.18); animation: devLive 2s ease-in-out infinite; }
 .dev.sel, .dtk.sel, .dtm.sel, .dpl.sel { outline: 2px solid var(--ink); outline-offset: 2px; }
 .dtm { position: absolute; top: 9px; bottom: 9px; border-radius: 6px; padding: 0; background: repeating-linear-gradient(90deg, var(--ink) 0 6px, color-mix(in srgb, var(--ink) 55%, transparent) 6px 12px); background-size: 24px 100%; animation: dtmRun 1.2s linear infinite; }
@@ -1251,7 +1253,7 @@ html { scroll-padding-top: 16px; }
 .bye { pointer-events: none; }
 .dbub::before { content: ''; position: absolute; top: -6px; left: calc(var(--x) - 6px); width: 12px; height: 12px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
 .dbub .mono { font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
-.dbub .mono .gl { width: 12px; height: 12px; }
+.dbub .mono .gl { width: 12px; height: 12px; flex: none; }
 .dbub b { font-size: 15px; line-height: 1.25; }
 .dbo { align-self: flex-start; margin-top: 4px; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1.5px solid currentColor; font-weight: 700; font-size: 14px; }
 .dbo .gl { width: 14px; height: 14px; margin-right: 5px; }
